@@ -72,6 +72,9 @@ $oldFree = 'E64FD1FA92AD836ED044B6D22D2FB881AC65738EF99747B946D4A53D9B4681A9'
 $oldExpandedFree = '1072B88E3AAF3582C6BC8CE97071626A476FE4C172669B85091573EBDE7ECEBB'
 # Last DLL shipped in the combined project's 27267753 release.
 $priorModHash += '055B2D5C9136AF30AAFEA6D8CABA93D0D80F7DE995855DB0AE6F41081B6738FE'
+$priorModHash += '6A86AF1F72E3F8AD5DFE49A1EFEB0B56A10767AA88FAF41CC64719F5C5FEBAB4'
+# Matching release from the other DirtyTools distribution.
+$priorModHash += '5CECC7B210145D25C7873C811BA2760124B4C569137DF7401BD14357F579FDB4'
 $allowed = @{ $mod = $priorModHash }
 $allowed["$catalogues\free.toml"] = @($oldFree)
 $allowed["$catalogues\expanded-free.toml"] = @($oldExpandedFree)

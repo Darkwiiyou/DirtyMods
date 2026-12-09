@@ -5,6 +5,7 @@ namespace menu {
     void ReleaseFlightMouse();
     bool Visible();
     void Toggle();
+    void Close();
     void ModSettingsButton();
     void Style();
     void Tick();          // every frame

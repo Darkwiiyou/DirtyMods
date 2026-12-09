@@ -496,6 +496,21 @@ static LRESULT CALLBACK HkWndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     if (m == WM_KILLFOCUS || (m == WM_ACTIVATEAPP && !w)) menu::ReleaseFlightMouse();
     const auto mode = OverlayMouseMode();
+    // Own the entire Escape press. Auto-repeat and key-up can arrive after
+    // the overlay closes and would otherwise open the game's pause menu.
+    static bool escapeHeld=false;
+    if (m==WM_KILLFOCUS || (m==WM_ACTIVATEAPP && !w)) escapeHeld=false;
+    if (w==VK_ESCAPE && (m==WM_KEYDOWN || m==WM_SYSKEYDOWN)) {
+        if (firstPress) {
+            escapeHeld=mode!=menu::MouseMode::Closed;
+            if (escapeHeld && keys::Capturing()<0) menu::Close();
+        }
+        if (escapeHeld) return 0;
+    }
+    if (w==VK_ESCAPE && (m==WM_KEYUP || m==WM_SYSKEYUP) && escapeHeld) {
+        escapeHeld=false;
+        return 0;
+    }
     if (mode != menu::MouseMode::Closed) {
         const bool camera = mode == menu::MouseMode::Camera;
         // Deliver releases even during camera look so a drag that started on

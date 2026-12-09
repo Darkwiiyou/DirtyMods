@@ -405,11 +405,56 @@ void testReplace() {
     }
     std::puts("Replace: exposed layers, flags, volume tallies, radius, repeat stamp and guest guard passed.");
 }
+static void excavateLayers() {
+    using namespace fixture;
+    for (bool native:{false,true}) {
+        Earthworks tool;
+        reset(tool);
+        double totals[2]={10,20};
+        field(build.tally,uintptr_t(totals));
+        field(build.tally+8,uintptr_t(totals+2));
+        materialTallies=native?totals:nullptr;
+        const int centre=16*32+16;
+        Cell& a=cells[centre];
+        a.depth[0]=a.depth[1]=1;
+        a.material[0]=0x80; // gravel under sand
+        a.material[1]=0x41;
+        Cell& b=cells[centre+1];
+        b.depth[0]=1; b.material[0]=0x80;
+        const Cell outside=cells[0]=a;
+        tool.mode=2;
+        tool.tonnes=100;
+        tool.run(); // selected gravel cannot dig through sand
+        assert(writes==1 && a.depth[0]==1 && a.depth[1]==1 && b.depth[0]==0);
+        assert(totals[0]==10-0.0625 && totals[1]==20);
+        b.depth[0]=1; b.material[0]=0x80;
+        totals[0]=10;
+        tool.excavateAll=true;
+        tool.tonnes=0.22;
+        tool.run();
+        assert(a.depth[1]==0 && a.material[1]==0 && a.depth[0]>0 && a.depth[0]<1);
+        assert(a.material[0]==0x80 && b.depth[0]>0 && b.depth[0]<1);
+        const double removed=earth::mass((2.0-a.depth[0]-b.depth[0])*0.0625,1800)+0.1;
+        assert(removed<=tool.tonnes && tool.tonnes-removed<1e-7);
+        assert(std::abs(earth::mass(10-totals[0],1800)+earth::mass(20-totals[1],1600)-removed)<1e-10);
+        tool.tonnes=100;
+        tool.run();
+        assert(a.depth[0]==0 && b.depth[0]==0 && totals[0]==10-0.125 && totals[1]==20-0.0625);
+        assert(!std::memcmp(&cells[0],&outside,sizeof(Cell)));
+        int prev=writes;
+        tool.run();
+        assert(writes==prev && std::strstr(tool.note,"Removed 0"));
+        materialTallies=nullptr;
+    }
+    std::puts("Capped excavation: selected surface, mixed-density layers, partial and exhausted footprints, native and manual tallies passed.");
+}
+
 int main(int argc, char** argv) {
     testReplace();
     testLargeRestoreSweep();
     testRestorePreviewBudget();
     testRestoreBlockEviction();
+    excavateLayers();
     replayAlreadyDug();
     replaySiteRain();
     using namespace fixture;
@@ -421,7 +466,9 @@ int main(int argc, char** argv) {
         assert(!cells[0].depth[0] && cells[16*32+16].depth[0]>cells[16*32+20].depth[0]);
         tool.mode=2;tool.tonnes=0.9;tool.run();
         assert(std::abs(volume()-0.5)<1e-5 && std::abs(volume()-ledger)<1e-7);
-        const int prev=writes;tool.tonnes=15;tool.run();assert(writes==prev);
+        tool.tonnes=15;tool.run();
+        assert(volume()==0 && std::abs(ledger)<1e-7);
+        const int prev=writes;tool.run();assert(writes==prev);
     }
     reset(tool);tool.mode=1;tool.centre.x=0;tool.run();
     assert(writes && std::abs(volume()-1)<1e-5);

@@ -44,6 +44,7 @@ namespace menu {
     MouseMode Mouse() { return g_mouse.load(); }
     bool Visible() { return Mouse() != MouseMode::Closed; }
     void Toggle() { g_mouse = Visible() ? MouseMode::Closed : MouseMode::Cursor; }
+    void Close() { g_mouse = MouseMode::Closed; }
     void ReleaseFlightMouse() {
         MouseMode camera = MouseMode::Camera;
         if (g_mouse.compare_exchange_strong(camera, MouseMode::Cursor)) ClipCursor(nullptr);
@@ -321,6 +322,11 @@ namespace menu {
                     for (int page=0; page<PageCount(tab); ++page)
                         if (!strcmp(PageName(tab,page),"Keys")) { SetTab(tab); SetPage(tab,page); }
             }
+            if (ImGui::IsItemHovered()) {
+                if (keys::Vk(keys::FlyMouse))
+                    ImGui::SetTooltip("While flying, press %s for freelook. Press it again for the menu cursor.",keys::Name(keys::FlyMouse));
+                else ImGui::SetTooltip("Bind the flight cursor key here to use freelook while flying.");
+            }
         }
         {
             ImVec2 back = ImGui::GetCursorScreenPos();
@@ -329,7 +335,7 @@ namespace menu {
             ImGui::SetCursorScreenPos(a);
             if (ImGui::InvisibleButton("##close", ImVec2(c, c))) Toggle();
             bool hov = ImGui::IsItemHovered();
-            if (hov) ImGui::SetTooltip("Put the trainer away (%s brings it back)", keys::Name(keys::Menu));
+            if (hov) ImGui::SetTooltip("Close DirtyTools (Esc). %s opens it again.", keys::Name(keys::Menu));
             float in = hov ? 2 * k : 3.5f * k;
             dl->AddLine(ImVec2(a.x + in, a.y + in), ImVec2(a.x + c - in, a.y + c - in), ui::kRed, 4.2f * k);
             dl->AddLine(ImVec2(a.x + c - in, a.y + in), ImVec2(a.x + in, a.y + c - in), ui::kRed, 4.2f * k);

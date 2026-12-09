@@ -194,6 +194,7 @@ int availableSelection(const MaterialIds& ids, int selected, int exclude = -1) {
 
 struct Earthworks final : Feature {
     int material=1, mode=0;
+    bool excavateAll=false;
     int replacement=0;
     float radius=5.0f;
     double tonnes=10.0;
@@ -374,7 +375,14 @@ struct Earthworks final : Feature {
         const auto& m=earth::materials[material];
         MaterialIds ids{};
         if (mode!=4) ids=siteMaterials(false);
-        const int id=mode==4?0:ids[material];
+        const bool removing=mode==2;
+        const bool anyMaterial=removing && excavateAll;
+        const int id=(mode==4 || anyMaterial)?0:ids[material];
+        // Terrain IDs are assigned by the loaded site. Zero density marks an
+        // unknown material, which also shields the layers beneath it.
+        std::array<double,32> densities{};
+        if (removing) for (size_t i=0;i<ids.size();++i)
+            if (ids[i]>=0 && (anyMaterial || ids[i]==id)) densities[ids[i]]=earth::materials[i].density;
         if (id<0) return say("This site does not expose the selected material.");
         const int destination=ids[replacement];
         if (mode==replaceMode && (destination<0 || destination==id))
@@ -397,7 +405,6 @@ struct Earthworks final : Feature {
             return say("The target does not match the staging ground grid.");
         if (!((mode==4 || mode==replaceMode || (std::isfinite(tonnes)&&tonnes>0)) && radius>=1 && radius<=16))
             return say("Enter positive metric tonnes and a radius from 1 to 16 metres.");
-        const bool removing=mode==2;
         const double requested=earth::volume(tonnes,m.density);
         std::vector<Tile> brushTiles;
         auto& tiles=mode==4 ? restoreTiles : brushTiles;
@@ -505,9 +512,22 @@ struct Earthworks final : Feature {
                     tiles.push_back(t);
                     continue;
                 }
-                t.layer=earth::slot(t.before,id,removing);
+                if (removing) {
+                    t.layer=earth::top(t.before);
+                    for (int j=t.layer;j>=0;--j) {
+                        const double density=densities[t.before.material[j]&31];
+                        if (!density) break;
+                        t.weight+=earth::mass(t.before.depth[j]*area,density);
+                    }
+                    if (t.weight>0) {
+                        totalWeight+=t.weight;
+                        tiles.push_back(t);
+                    }
+                    continue;
+                }
+                t.layer=earth::slot(t.before,id,false);
                 if(t.layer<0) continue;
-                t.weight=removing?t.before.depth[t.layer]:weight;
+                t.weight=weight;
                 totalWeight+=t.weight;
                 tiles.push_back(t);
             }
@@ -516,20 +536,50 @@ struct Earthworks final : Feature {
             commitColumns(get,set,ground,tallies,area,tiles,preview,apply,w,x0,z0,dx,dz);
             return;
         }
-        if (tiles.empty()) return say("No editable surface for that material inside the brush.");
-        if (removing && requested>totalWeight*area+1e-9) {
-            std::snprintf(note,sizeof note,"Only %.3f t of exposed %s in this brush. Reduce the quantity.",earth::mass(totalWeight*area,m.density),m.name);
+        if (tiles.empty()) return say(removing?"Removed 0 metric tons. No matching surface inside the brush.":"No editable surface for that material inside the brush.");
+        if (removing) {
+            // Share one stamp budget in proportion to the removable mass in each
+            // column, cutting through its layers from the surface down.
+            const double fraction=std::min(1.0,tonnes/totalWeight);
+            double remaining=tonnes;
+            for (auto& tile:tiles) {
+                tile.after=tile.before;
+                double budget=totalWeight<=tonnes ? remaining : std::min(remaining,tile.weight*fraction);
+                for (int j=tile.layer;j>=0 && budget>0;--j) {
+                    const double density=densities[tile.before.material[j]&31];
+                    if (!density) break;
+                    const double tonsPerMetre=earth::mass(area,density);
+                    const double depth=tile.before.depth[j];
+                    const double layerMass=depth*tonsPerMetre;
+                    float retained=0;
+                    if (layerMass>budget) {
+                        const double target=depth-budget/tonsPerMetre;
+                        retained=static_cast<float>(target);
+                        if (retained<target) retained=std::nextafter(retained,tile.before.depth[j]);
+                    }
+                    tile.after.depth[j]=retained;
+                    if (retained==0) tile.after.material[j]=0;
+                    const double removed=(depth-retained)*tonsPerMetre;
+                    budget-=removed;
+                    remaining-=removed;
+                    if (retained>0) break;
+                }
+            }
+            tiles.erase(std::remove_if(tiles.begin(),tiles.end(),[](const Tile& t){
+                return std::memcmp(t.before.depth,t.after.depth,sizeof(t.before.depth))==0;
+            }),tiles.end());
+            commitColumns(get,set,ground,tallies,area,tiles,preview,apply,w,x0,z0,dx,dz,&densities);
             return;
         }
         const double scale=requested/(totalWeight*area);
         double planned=0;
         for(auto& t:tiles) {
             const double delta=t.weight*scale;
-            if (!std::isfinite(delta) || (!removing && delta>8)) return say("Increase the brush radius or reduce tonnes to keep the deposit below 8 m.");
+            if (!std::isfinite(delta) || delta>8) return say("Increase the brush radius or reduce tonnes to keep the deposit below 8 m.");
             t.after=t.before;
             auto& depth=t.after.depth[t.layer];
             if (depth==0) t.after.material[t.layer]=static_cast<unsigned char>(id);
-            depth=float(std::max(0.0,double(depth)+(removing?-delta:delta)));
+            depth=float(double(depth)+delta);
             if (depth==0) t.after.material[t.layer]=0;
             planned+=(double(depth)-t.before.depth[t.layer])*area;
         }
@@ -559,11 +609,12 @@ struct Earthworks final : Feature {
             double target=before+applied;
             if(!game::WriteAt(ledger,target)) stopped=true;
         } else if(std::abs((after-before)-applied)>std::max(1e-6,std::abs(applied)*1e-5)) stopped=true;
-        std::snprintf(note,sizeof note,"%s %.3f t %s %s across %zu columns.",stopped?"Stopped; verified":"Applied",
-            earth::mass(std::abs(applied),m.density),m.name,removing?"removed":"added",count);
+        std::snprintf(note,sizeof note,"%s %.3f t %s added across %zu columns.",stopped?"Stopped; verified":"Applied",
+            earth::mass(std::abs(applied),m.density),m.name,count);
     }
     void commitColumns(ReadColumn get,SetColumn set,uintptr_t ground,const uintptr_t ledger[2],double area,const std::vector<Tile>& tiles,
-                 RestorePreview* preview,bool apply,uint32_t width,double x0,double z0,double dx,double dz) {
+                 RestorePreview* preview,bool apply,uint32_t width,double x0,double z0,double dx,double dz,
+                 const std::array<double,32>* excavationDensities=nullptr) {
         std::array<double,32> initial{},delta{};
         std::array<bool,32> used{};
         const size_t n=std::min<size_t>(32,(ledger[1]-ledger[0])/sizeof(double));
@@ -618,6 +669,16 @@ struct Earthworks final : Feature {
             if(!game::ReadAt(addr,value) || !std::isfinite(value)) ledgerMatch=false;
             else if(value==initial[i]) {if(!game::WriteAt(addr,value+delta[i])) ledgerMatch=false;}
             else if(std::abs(value-initial[i]-delta[i])>std::max(1e-6,std::abs(delta[i])*1e-5)) ledgerMatch=false;
+        }
+        if (excavationDensities) {
+            double removed=0;
+            for (size_t i=0;i<n;++i) removed+=earth::mass(-delta[i],(*excavationDensities)[i]);
+            std::snprintf(note,sizeof note,"Removed %.3f of %.3f metric tons across %zu columns.",removed,tonnes,count);
+            size_t usedChars=std::strlen(note);
+            if (failure) std::snprintf(note+usedChars,sizeof(note)-usedChars," Stopped while %s.",failure);
+            else if (!ledgerMatch) std::strcat(note," Material tally verification failed.");
+            else if (changed) std::snprintf(note+usedChars,sizeof(note)-usedChars," Skipped %zu changed columns.",changed);
+            return;
         }
         const char* verb=mode==replaceMode?"Replaced":"Restored";
         if (failure) std::snprintf(note,sizeof note,"%s %zu/%zu columns. Stopped at column %u while %s.",verb,count,tiles.size(),failedColumn,failure);
@@ -714,7 +775,8 @@ struct Earthworks final : Feature {
         }
         ImGui::Combo("Brush",&mode,brushNames,int(std::size(brushNames)));
         MaterialIds ids{};
-        if(mode!=4) {
+        if(mode==2) ImGui::Checkbox("All materials",&excavateAll);
+        if(mode!=4 && !(mode==2 && excavateAll)) {
             ids = siteMaterials(mode == 3);
             const int selected = availableSelection(ids, material);
             if (selected < 0) {
@@ -739,7 +801,7 @@ struct Earthworks final : Feature {
             }
             ui::Hint("Swap the full exposed layer wherever it matches. Ground height stays the same.");
         }
-        if(mode!=4 && mode!=replaceMode) ImGui::InputDouble(mode==3?"Tonnes per hold (limit)":"Metric tonnes per stamp",&tonnes,1,10,"%.3f");
+        if(mode!=4 && mode!=replaceMode) ImGui::InputDouble(mode==2?"Remove up to (metric tons per stamp)":mode==3?"Tonnes per hold (limit)":"Metric tonnes per stamp",&tonnes,1,10,"%.3f");
         ui::Slider("Radius",&radius,1,16,"%.1f m");
         if(mode==3) {
             const int alternative = availableSelection(ids, secondary, material);
@@ -759,7 +821,8 @@ struct Earthworks final : Feature {
             ui::Slider("Release height",&height,1,40,"%.1f m");
             ui::Slider("Rain rate",&rate,0.05f,20,"%.2f t/s");
         }
-        if(mode!=4 && mode!=replaceMode && std::isfinite(tonnes)&&tonnes>0) {
+        if(mode==2) ui::Hint("Each stamp removes available material from the surface down, up to the limit.");
+        if(mode!=4 && mode!=replaceMode && !(mode==2 && excavateAll) && std::isfinite(tonnes)&&tonnes>0) {
             double density = earth::materials[material].density;
             if (mode == 3 && mix) density = std::lerp(density, earth::materials[secondary].density, share / 100.0);
             ui::Dim("%.3f cubic metres at %.0f kg/m3",earth::volume(tonnes,density),density);
@@ -804,7 +867,7 @@ bool earth::DrawBrushCanvas() {
     ImGui::Begin("##earthworks_tools",nullptr,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove);
     if (tool.mode==4) ImGui::Text("Restore  |  %.1f m",tool.radius);
     else if (tool.mode==replaceMode) ImGui::Text("Replace %s with %s  |  %.1f m",materials[tool.material].name,materials[tool.replacement].name,tool.radius);
-    else ImGui::Text("%s  |  %s  |  %.1f m",brushNames[tool.mode],materials[tool.material].name,tool.radius);
+    else ImGui::Text("%s  |  %s  |  %.1f m",brushNames[tool.mode],tool.mode==2 && tool.excavateAll?"All materials":materials[tool.material].name,tool.radius);
     ImGui::TextUnformatted(tool.mode==3?"Hold LMB to rain. Wheel adjusts radius.":"Click to stamp. Drag to paint. Wheel adjusts radius.");
     if (tool.mode==4) {
         if (tool.aimed[0]) ImGui::TextUnformatted(tool.aimed);

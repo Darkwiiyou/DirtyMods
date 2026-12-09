@@ -20,6 +20,10 @@ For a custom game path, use **Manage → Browse local files** in Steam. Open Pow
 
 Load a local site and press **Ctrl+F6** to open the menu. **F3** toggles flight on foot. Choose **World → Earthworks** for terrain brushes or **Creative → Shop materials** for placement. Open **Hotkeys** to change a binding. [Full control notes](README.txt)
 
+In **World → Earthworks → Excavate**, set **Remove up to (metric tons per stamp)**. Choose **All materials** to cut through successive layers, or select one material to stop at a different layer. Each click or drag stamp shares one limit across its footprint. If less material is available, the stamp removes that amount and reports the result.
+
+**Esc** closes DirtyTools. While assigning a hotkey, the first Esc cancels the assignment. Hover over **Hotkeys** to see the freelook binding. The default is backtick, which switches between the camera and the menu cursor while flying.
+
 ## Update or uninstall
 
 Close the game and run the new installer to update. It backs up recognized older files, keeps custom active catalogues and reports backup paths. To remove DirtyTools, restore the stock catalogue from the Shop page if you enabled an override, close the game, then move `mods/DirtyTools` outside the game. Player settings live under `%LOCALAPPDATA%\DirtyTools`.
