@@ -1,0 +1,18 @@
+@echo off
+setlocal
+set "ground_fixture=%~f1"
+cd /d "%~dp0.."
+call tools\vsenv.bat || exit /b 1
+if not exist build mkdir build
+cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Ithird_party\imgui tests\earthworks_test.cpp /Fobuild\earthworks_test.obj /Fe:build\earthworks_test.exe || exit /b 1
+if defined ground_fixture (
+    build\earthworks_test.exe "%ground_fixture%"
+) else (
+    build\earthworks_test.exe
+)
+if errorlevel 1 exit /b 1
+cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX tests\rock_test.cpp /Fobuild\rock_test.obj /Fe:build\rock_test.exe || exit /b 1
+build\rock_test.exe || exit /b 1
+cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX tests\creative_test.cpp /Fobuild\creative_test.obj /Fe:build\creative_test.exe || exit /b 1
+build\creative_test.exe
+exit /b %errorlevel%

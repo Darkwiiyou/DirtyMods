@@ -1,0 +1,272 @@
+// Included inside the build-specific station adapter. Public handles never expose engine pointers.
+namespace dirtyvehicles {
+#ifdef DIRTYLIB_VEHICLE_FIXTURE
+const char* fixtureRegistry;
+void fixtureBodyPose(GradePose*,const uintptr_t*,int);
+#endif
+constexpr unsigned maxSlots=1024;
+struct Instance {
+    uintptr_t machine=0, definition=0;
+    DirtyVehicleInfo info{};
+    DirtyVehicleVec position{}, velocity{};
+    int positionTick=-1;
+    bool hasVelocity=false;
+    std::map<std::string,AxisValue,std::less<>> overrides;
+};
+struct World {
+    uintptr_t session=0, walker=0;
+    int tick=-1;
+    std::string path;
+};
+World world;
+std::vector<Instance> slots;
+uint64_t generation=0;
+std::atomic<DWORD> messageThread{0};
+bool requested=false;
+
+bool siteReady() {
+    if(!nativeReady || !messageThread || GetCurrentThreadId()!=messageThread) return false;
+    game::Update();
+    return game::OnMainThread() && game::Known() && !strcmp(game::B().id,"48a77946f76f") && game::Session();
+}
+
+bool currentWorld(World& next) {
+    if(!siteReady()) return false;
+    unsigned char network=1, guest=1;
+    int player=-1;
+    uintptr_t path[2]{};
+    char bytes[1024]{};
+    if(!game::Read(game::B().networked,network) || network || !game::Read(game::B().guest,guest) || guest ||
+       !game::Read(game::B().local_player,player) || player!=0 || !game::Read(game::B().creative_tick,next.tick) ||
+       next.tick<0 || !game::Read(game::B().site_path,path) || !path[0] || path[1]==0 || path[1]>=sizeof(bytes) ||
+       !game::CopyIn(path[0],bytes,path[1])) return false;
+    next.session=game::Session();
+    next.walker=game::Walker();
+    next.path.assign(bytes,path[1]);
+    return next.walker!=0;
+}
+
+void updateWorld(World next,size_t count) {
+    if(next.session!=world.session || next.walker!=world.walker || next.path!=world.path || next.tick<world.tick)
+        slots.clear();
+    slots.resize(std::min(count,size_t(maxSlots)));
+    world=std::move(next);
+}
+
+bool syncWorld() {
+    if(GetCurrentThreadId()!=messageThread) return false;
+    requested=true;
+    World next;
+    if(!currentWorld(next)) {updateWorld({},0); return false;}
+    updateWorld(std::move(next),game::MachineCount());
+    return true;
+}
+
+// Match the exact definition pointer to a registered format-2 vehicle before
+// accessing format-2-only fields; stock machines still offer seat, ID and velocity.
+uintptr_t registeredDefinition(uintptr_t machine,const char* type) {
+    uintptr_t definition=0;
+    if(!game::ReadAt(machine+0x1048,definition) || !definition) return 0;
+    __try {
+#ifdef DIRTYLIB_VEHICLE_FIXTURE
+        auto registry=fixtureRegistry;
+#else
+        auto registry=reinterpret_cast<const char*(*)()>(image+0x3afcc0)();
+#endif
+        auto items=*reinterpret_cast<const Vector<VehicleItem>*>(registry+0x18);
+        auto n=items.end-items.begin;
+        if(!items.begin || n<1 || n>4096) return 0;
+        for(ptrdiff_t i=0;i<n;++i)
+            if(items.begin[i].definition==definition && matches(items.begin[i].id,type)) return definition;
+    } __except(EXCEPTION_EXECUTE_HANDLER) {}
+    return 0;
+}
+
+void observe(Instance& row,int slot,uintptr_t machine,const char* type,const char* name) {
+    if(row.machine==machine && !strcmp(row.info.vehicleClass,type) && !strcmp(row.info.name,name)) return;
+    row={};
+    if(!machine) return;
+    row.machine=machine;
+    row.info.handle=(++generation<<10)|slot;
+    row.info.slot=slot;
+    strcpy_s(row.info.vehicleClass,type);
+    strcpy_s(row.info.name,name);
+    row.definition=registeredDefinition(machine,type);
+}
+void sample(Instance& row,DirtyVehicleVec now,int tick) {
+    if(row.positionTick==tick) return;
+    row.hasVelocity=row.positionTick>=0 && tick>row.positionTick;
+    if(row.hasVelocity) {
+        const double hz=60./(tick-row.positionTick);
+        row.velocity={(now.x-row.position.x)*hz,(now.y-row.position.y)*hz,(now.z-row.position.z)*hz};
+    }
+    row.position=now;
+    row.positionTick=tick;
+}
+Instance* refresh(int slot) {
+    if(slot<0 || size_t(slot)>=slots.size()) return nullptr;
+    auto& row=slots[slot];
+    uintptr_t machine=game::Machine(slot);
+    char type[81]{},name[128]{};
+    if(!machine || !game::MachineClass(slot,type,sizeof type) || !game::MachineName(slot,name,sizeof name) ||
+       !strcmp(type,"walker")) {row={};return nullptr;}
+    observe(row,slot,machine,type,name);
+    if(row.positionTick!=world.tick) {
+        game::Vec3 p{};
+        if(game::MachinePos(slot,p)) sample(row,{p.x,p.y,p.z},world.tick);
+        else {row.hasVelocity=false;row.positionTick=-1;}
+    }
+    return &row;
+}
+Instance* resolve(DirtyVehicle handle) {
+    if(!handle || !syncWorld()) return nullptr;
+    auto row=refresh(int(handle&(maxSlots-1)));
+    return row && row->info.handle==handle ? row : nullptr;
+}
+int enumerate(DirtyVehicleInfo* out,uint32_t capacity) {
+    if((capacity && !out) || !syncWorld()) return -1;
+    unsigned count=0;
+    for(unsigned i=0;i<slots.size();++i) if(auto row=refresh(i)) {
+        if(out && count<capacity) out[count]=row->info;
+        ++count;
+    }
+    return capacity ? int(std::min(count,capacity)) : int(count);
+}
+DirtyVehicle atSlot(int32_t slot) {
+    if(!syncWorld()) return 0;
+    auto row=refresh(slot);
+    return row ? row->info.handle : 0;
+}
+DirtyVehicle seat() {
+    if(!syncWorld()) return 0;
+    auto row=refresh(game::Seat());
+    return row ? row->info.handle : 0;
+}
+DirtyVehicle attachment(DirtyVehicle id,int32_t direction) {
+    auto row=resolve(id);
+    if(!row || !row->definition || (direction!=0 && direction!=1)) return 0;
+    uintptr_t parent=0;
+    if(!direction && (!game::ReadAt(row->machine+0xfc8,parent) || !parent)) return 0;
+    for(unsigned i=0;i<slots.size();++i) {
+        if(!direction && game::Machine(i)!=parent) continue;
+        auto candidate=refresh(i);
+        if(!candidate || candidate==row) continue;
+        if(!direction) return candidate->info.handle;
+        // The carrier's +0xfd0 is not necessarily a Machine*. The attached
+        // format-2 tool has an unambiguous back-reference to its parent.
+        if(candidate->definition && game::ReadAt(candidate->machine+0xfc8,parent) && parent==row->machine)
+            return candidate->info.handle;
+    }
+    return 0;
+}
+bool span(uintptr_t machine,uintptr_t offset,size_t stride,int index,uintptr_t& address) {
+    uintptr_t bounds[3]{};
+    if(index<0 || !game::ReadAt(machine+offset,bounds) || !bounds[0] ||
+       bounds[1]<bounds[0] || bounds[2]<bounds[1]) return false;
+    auto bytes=bounds[1]-bounds[0];
+    if(bytes%stride || bytes>4096*stride || size_t(index)>=bytes/stride) return false;
+    address=bounds[0]+size_t(index)*stride;
+    return true;
+}
+bool readPose(uintptr_t machine,int index,DirtyVehiclePose& out) {
+    uintptr_t entry=0;
+    if(!span(machine,0x1058,128,index,entry)) return false;
+    __try {
+        uintptr_t host[]={0,machine,world.session+0x49e0};
+        alignas(32) GradePose pose{};
+        using ReadPose=void(*)(GradePose*,const uintptr_t*,int);
+#ifdef DIRTYLIB_VEHICLE_FIXTURE
+        fixtureBodyPose(&pose,host,index);
+#else
+        reinterpret_cast<ReadPose>(image+0x19b300)(&pose,host,index);
+#endif
+        for(auto v:{pose.position,pose.right,pose.up,pose.forward})
+            if(!std::isfinite(v[0])||!std::isfinite(v[1])||!std::isfinite(v[2]))return false;
+        auto vec=[](const double* v){return DirtyVehicleVec{v[0],v[1],v[2]};};
+        out={vec(pose.position),vec(pose.right),vec(pose.up),vec(pose.forward)};
+        return true;
+    } __except(EXCEPTION_EXECUTE_HANDLER) {return false;}
+}
+int pose(DirtyVehicle id,int32_t index,DirtyVehiclePose* out) {
+    auto row=resolve(id);
+    return row && row->definition && out && readPose(row->machine,index,*out);
+}
+int position(DirtyVehicle id,DirtyVehicleVec* out) {
+    auto row=resolve(id);
+    if(!row || !out || row->positionTick!=world.tick) return 0;
+    *out=row->position;
+    return 1;
+}
+int velocity(DirtyVehicle id,DirtyVehicleVec* out) {
+    auto row=resolve(id);
+    if(!row || !out || !row->hasVelocity) return 0;
+    *out=row->velocity;
+    return 1;
+}
+bool readWheel(uintptr_t machine,int index,DirtyWheelContact& out) {
+    uintptr_t contact=0,normal=0;
+    uint8_t touching=0;float load=0;
+    if(!span(machine,0x418,1,index,contact) || !span(machine,0x128,sizeof(float),index,normal) ||
+       !game::ReadAt(contact,touching) || !game::ReadAt(normal,load) || !std::isfinite(load)) return false;
+    out={touching!=0,load};
+    return true;
+}
+int wheel(DirtyVehicle id,int32_t index,DirtyWheelContact* out) {
+    auto row=resolve(id);
+    return row && row->definition && out && readWheel(row->machine,index,*out);
+}
+bool declared(uintptr_t definition,const char* name) {
+    __try {
+        auto rows=*reinterpret_cast<const Vector<char>*>(definition+0x520);
+        const auto bytes=rows.end-rows.begin;
+        if(!rows.begin || bytes<0 || bytes>0xb0*256 || bytes%0xb0) return false;
+        for(auto p=rows.begin;p!=rows.end;p+=0xb0)
+            if(p[0x41]==0 && matches(*reinterpret_cast<const GameString*>(p),name))return true;
+    } __except(EXCEPTION_EXECUTE_HANDLER) {}
+    return false;
+}
+bool setOverride(const char* owner,Instance& row,const char* name,float value) {
+    std::lock_guard guard(registryLock);
+    Key key{row.info.vehicleClass,name};
+    auto global=axes.find(key);
+    if(global!=axes.end() && global->second.owner!=owner) return false;
+    auto [claim,inserted]=instanceClaims.try_emplace(key,owner);
+    if(claim->second!=owner) return false;
+    row.overrides[name]={owner,value};
+    axesActive=true;
+    return true;
+}
+int setAxis(const char* owner,DirtyVehicle id,const char* name,float value) {
+    if(!identifier(owner) || !identifier(name) || !std::isfinite(value) || fabs(value)>1) return 0;
+    auto row=resolve(id);
+    if(!row || !row->definition || !declared(row->definition,name) || !ensureAxisProvider())return 0;
+    return setOverride(owner,*row,name,value);
+}
+int clearAxis(const char* owner,DirtyVehicle id,const char* name) {
+    if(!identifier(owner) || !identifier(name))return 0;
+    auto row=resolve(id);
+    if(!row)return 0;
+    auto it=row->overrides.find(name);
+    if(it==row->overrides.end() || it->second.owner!=owner)return 0;
+    row->overrides.erase(it);return 1;
+}
+// Called by the existing named-control reader on its simulation thread.
+bool value(const char* site,ptrdiff_t slot,const char* machine,const char* name,float* out) {
+    if(GetCurrentThreadId()!=messageThread || !requested || world.session!=reinterpret_cast<uintptr_t>(site) ||
+       slot<0 || size_t(slot)>=slots.size())return false;
+    auto& row=slots[slot];
+    if(row.machine!=reinterpret_cast<uintptr_t>(machine) || row.overrides.empty())return false;
+    int tick=-1;
+    unsigned char network=1,guest=1;
+    if(!game::ReadAt(world.session+game::B().creative_tick,tick) || tick<world.tick ||
+       !game::ReadAt(world.session+game::B().networked,network) || network ||
+       !game::ReadAt(world.session+game::B().guest,guest) || guest || game::Walker()!=world.walker)return false;
+    auto it=row.overrides.find(name);
+    if(it==row.overrides.end())return false;
+    *out=it->second.value;return true;
+}
+void maintain() {
+    if(!requested || !syncWorld())return;
+    for(size_t i=0;i<slots.size();++i)if(slots[i].machine)refresh(int(i));
+}
+}

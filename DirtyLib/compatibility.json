@@ -1,0 +1,18 @@
+{
+  "abi": 1,
+  "build": "27267753",
+  "exe_sha256": "bde071012dc9fd1dff41ebf5cc85c10862aa9f9600db3478d3d045487915f16f",
+  "pack_sha256": "624607ffe89a395dcea25eacc10a2a762266a470a9aa474123cdaf98152a0fbf",
+  "client_contracts": [
+    "mjdt10-grade-v1",
+    "mjdt10-tracks-v1",
+    "mjdt10-push-v1",
+    "nativeasphalt-paver-v1",
+    "vehicle-instances-v1",
+    "terrain-batches-v1",
+    "model-pose-v1",
+    "model-pose-owner-v1",
+    "station-category-v1",
+    "station-trailer-reload-v1"
+  ]
+}

@@ -1,0 +1,124 @@
+// Disposable-game test DLL. The Python harness checks the executable digest
+// before launching. Serialize our operations with the game's own TOML writer.
+#include "../src/features/creative_schedule.h"
+#include "../src/features/pipe_placement.h"
+#include <windows.h>
+#include <cstdio>
+#include <initializer_list>
+
+DWORD WINAPI probe(void*) {
+    const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
+    auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(image + dos->e_lfanew);
+    if (nt->FileHeader.TimeDateStamp != 1796746653 || nt->OptionalHeader.SizeOfImage != 0x2116000)
+        return 3;
+    using Init = void(*)(creative::Operation*);
+    struct Text { char* data; size_t size; char storage[16]; };
+    using Serialize = Text*(*)(Text*, const creative::Operation*);
+    auto init = reinterpret_cast<Init>(image + 0x19e9580);
+    auto destroy = reinterpret_cast<Init>(image + 0x19e9e20);
+    auto serialize = reinterpret_cast<Serialize>(image + 0x650380);
+    // All allocated output strings use the game's sized deallocator.
+    auto release = reinterpret_cast<void(*)(void*,size_t)>(image + 0x1b444e0);
+    using Append = void(*)(creative::Schedule*,const creative::Operation*);
+    auto append = reinterpret_cast<Append>(image + 0x1ae1500);
+    creative::Schedule rows{};
+    FILE* out = nullptr;
+    if (fopen_s(&out,"creative-rows.toml","wb") || !out) return 1;
+    // Use the native end-eye locations as an independent check on the barrel axis.
+    // The two "end eye" records sit directly above the rim centres.
+    struct Eye {
+        char prefix[16];
+        float point[4];
+        char middle[40];
+        Text label, secondary;
+        char tail[8];
+    };
+    static_assert(sizeof(Eye)==0x90 && offsetof(Eye,label)==0x48);
+    struct Eyes { Eye *begin, *end, *capacity; };
+    alignas(32) double spot[4]={8,20,-17,0};
+    FILE* report=nullptr;
+    if (fopen_s(&report,"creative-pipe.txt","w") || !report) return 10;
+    for (auto size : placement::stockPipe) {
+        Eyes eyes{};
+        reinterpret_cast<void(*)(Eyes*,float,float)>(image+0x3a7a60)(&eyes,size.bore,size.length);
+        for (float yaw : {0.f,0.6f,-0.8f,1.5707963f,3.1415926f}) {
+            rocks::Pose native{};
+            reinterpret_cast<void(*)(rocks::Pose*,const placement::PipeSize*,const double*,float)>(
+                image+0x3aa2a0)(&native,&size,spot,yaw);
+            auto preview=placement::upright({spot[0],spot[1]+size.radius()+0.01,spot[2]},yaw);
+            int ends=0;
+            for (auto eye=eyes.begin;eye!=eyes.end;++eye) {
+                if (std::strcmp(eye->label.data,"end eye")) continue;
+                // Use record order to choose the positive and negative ends.
+                auto rim=placement::pipePoint(preview,(ends++ ? -0.5 : 0.5)*size.length);
+                auto delta=native.worldVector(eye->point[0],eye->point[1],eye->point[2]);
+                double error=std::hypot(native.origin[0]+delta.x-rim.x,native.origin[2]+delta.z-rim.z);
+                fprintf(report,"%.3f %.6f %.9f\n",size.length,yaw,error);
+            }
+            if (ends!=2) return 11;
+        }
+        for (auto eye=eyes.begin;eye!=eyes.end;++eye) {
+            for (auto str : {&eye->label,&eye->secondary})
+                if (str->data!=str->storage) release(str->data,*reinterpret_cast<size_t*>(str->storage)+1);
+        }
+        release(eyes.begin,(eyes.capacity-eyes.begin)*sizeof(Eye));
+    }
+    fclose(report);
+    for (int row = 0; row < 4; ++row) {
+        creative::Operation op{};
+        init(&op);
+        auto object = row == 3 ? creative::Object::Rock : creative::Object::Tree;
+        bool ok = op.configure(object,row%3,row==3 ? 1.25f : 2.0f,8.5f,-17.75f,creative::nextTick(498664));
+        if (!ok) { destroy(&op); fclose(out); return 2; }
+        append(&rows,&op);
+        destroy(&op);
+        auto address=rows.end-sizeof(op);
+        if (!creative::ownsTail(rows,address)) return 6;
+        auto queued = reinterpret_cast<const creative::Operation*>(address);
+        int tick=0;
+        std::memcpy(&tick,queued->data,sizeof(tick));
+        if (tick!=498665 || *reinterpret_cast<const char* const*>(queued->data+8)!=reinterpret_cast<const char*>(queued->data+0x18)) return 7;
+        Text line{};
+        serialize(&line,queued);
+        // The native encoder emits the fields after the tool name. Take the
+        // key from the game dispatch table indexed by the operation's tool ID.
+        auto id = std::to_integer<unsigned>(queued->data[0x28]);
+        if (id >= 111) return 4;
+        const char* key = *reinterpret_cast<const char* const*>(image + 0x1d797c8 + 24*id);
+        if (std::strcmp(key,reinterpret_cast<const char*>(queued->data+0x18))!=0) return 5;
+        fprintf(out,"{ tool = \"%s\"",key);
+        fwrite(line.data,1,line.size,out);
+        fputs(" }\n",out);
+        if(line.data != line.storage) {
+            size_t capacity;
+            std::memcpy(&capacity,line.storage,sizeof(capacity));
+            release(line.data,capacity+1);
+        }
+        rows.end=address;
+        destroy(reinterpret_cast<creative::Operation*>(address));
+    }
+    release(reinterpret_cast<void*>(rows.begin),rows.capacity-rows.begin);
+    // The stock purchase handler uses this board's category 3 for physical
+    // materials. Verify both pipe IDs and all the individual attachments.
+    struct Kind { const char* id; const char* title; const char* heading; unsigned char category, pad[7]; };
+    struct Board { const Kind* kinds; size_t count; } board{};
+    reinterpret_cast<void(*)(Board*)>(image+0x459ce0)(&board);
+    if (!board.kinds || board.count>1024) return 8;
+    for (const auto& item : creative::shopItems) {
+        const Kind* found=nullptr;
+        for (size_t i=0;i<board.count;++i)
+            if (std::strcmp(board.kinds[i].id,item.id)==0) found=&board.kinds[i];
+        if (!found) return 9;
+        fprintf(out,"# shop %s %u\n",item.id,found->category);
+    }
+    fclose(out);
+    return 0;
+}
+BOOL WINAPI DllMain(HINSTANCE dll,DWORD reason,void*) {
+    if(reason==DLL_PROCESS_ATTACH) {
+        DisableThreadLibraryCalls(dll);
+        if(auto t=CreateThread(nullptr,0,probe,nullptr,0,nullptr)) CloseHandle(t);
+    }
+    return TRUE;
+}

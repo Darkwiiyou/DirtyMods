@@ -1,0 +1,121 @@
+#pragma once
+#include "creative_schedule.h"
+#include "teleport.h"
+#include "../log.h"
+#include <iterator>
+
+namespace creative {
+// Compare occupied bytes so vector reallocation alone cannot report a placement.
+inline bool rosterBytes(uintptr_t offset, size_t& bytes) {
+    uintptr_t bounds[3]{};
+    if (!game::Read(offset,bounds) || bounds[0] > bounds[1] || bounds[1] > bounds[2]) return false;
+    bytes = bounds[1] - bounds[0];
+    return true;
+}
+
+struct Edit {
+    uintptr_t session{}, row{}, roster{};
+    long long site{};
+    int tick{};
+    size_t before{};
+};
+
+inline const char* scheduleEdit(Edit& pending, Object object, int kind, float size, const game::Vec3& hit, float heading=0) {
+    const auto& b = game::B();
+    using Init = void (*)(void*);
+    using Append = void (*)(uintptr_t, const Operation*);
+    auto init = reinterpret_cast<Init>(game::Fn(b.creative_init));
+    auto destroy = reinterpret_cast<Init>(game::Fn(b.creative_destroy));
+    auto append = reinterpret_cast<Append>(game::Fn(b.creative_append));
+    if (!init || !destroy || !append || !game::Fn(b.creative_reader)) return "Site scheduling unavailable.";
+    unsigned char mode = 1, busy = 1;
+    int now = -1;
+    uintptr_t worker = 0;
+    Schedule rows{};
+    if (!game::Read(0, mode) || mode || !game::Read(b.creative_tick, now) || !nextTick(now))
+        return "Site simulation is unavailable.";
+    if (!game::Read(b.creative_rebuild, worker) || worker || !game::Read(b.creative_busy, busy) || busy)
+        return "Site rebuild in progress.";
+    if (!game::Read(b.creative_schedule, rows) || !rows.valid() ||
+        (rows.end-rows.begin)/sizeof(Operation) >= 65536) return "Site edit schedule unavailable.";
+    Edit edit{};
+    edit.session = game::Session();
+    edit.site = tp::SiteKey();
+    edit.tick = nextTick(now);
+    edit.roster = object == Object::Tree ? b.trees : b.rocks;
+    if (!edit.site || !rosterBytes(edit.roster, edit.before)) return "Site objects unavailable.";
+    Operation op{};
+    init(&op);
+    const bool valid = op.configure(object, kind, size, float(hit.x), float(hit.z), edit.tick, heading, float(hit.y));
+    if (valid) append(edit.session + b.creative_schedule, &op);
+    destroy(&op);
+    if (!valid) return "Invalid placement.";
+    Schedule after{};
+    if (!game::Read(b.creative_schedule, after) || !after.valid() ||
+        after.end-after.begin != rows.end-rows.begin+sizeof(Operation)) return "Could not confirm the queued edit.";
+    edit.row = after.end-sizeof(Operation);
+    pending = edit;
+    return "Queued for the next simulation tick.";
+}
+
+// The returned slot is the delivery ID. A class match alone could pick a pipe
+// that was already on site. Snapshot occupied slots before asking the station.
+inline const char* deliver(int item, game::Vec3 hit, float heading) {
+    const auto& b = game::B();
+    auto address = game::Fn(b.creative_deliver);
+    if (!address || !game::Fn(b.place_at)) return "Station delivery unavailable on this build.";
+    if (game::Seat() >= 0) return "Step out of the cab to place shop items.";
+    const size_t n = game::MachineCount();
+    uintptr_t start = 0, occupied[1024]{};
+    if (!n || n > std::size(occupied) || !game::Read(b.machines, start) ||
+        !game::CopyIn(start, occupied, n*sizeof(*occupied))) return "Could not read the site roster.";
+    const char* id = shopItems[item].id;
+    // libstdc++ string passed by const reference. The native reader copies the
+    // identifier; long identifiers use caller-owned external storage.
+    struct Name { const char* data; size_t size; union { char local[16]; size_t capacity; }; } name{};
+    name.size = std::strlen(id);
+    if (name.size < sizeof(name.local)) {
+        std::memcpy(name.local, id, name.size+1);
+        name.data = name.local;
+    } else { name.data = id; name.capacity = name.size; }
+    using CanDeliver = const char* (*)(uintptr_t, int, const Name*);
+    using Deliver = int (*)(uintptr_t, const Name*, void*, bool);
+    auto canDeliver = reinterpret_cast<CanDeliver>(game::Fn(b.can_spawn));
+    if (!canDeliver) return "Station eligibility unavailable.";
+    if (auto why = canDeliver(game::Session(), 0, &name)) return why;
+    const int slot = reinterpret_cast<Deliver>(address)(game::Session(), &name, nullptr, false);
+    if (slot < 0) return "Station refused delivery. Check for clear delivery space.";
+    if (size_t(slot) >= game::MachineCount() || (size_t(slot) < n && occupied[slot]) || !game::Machine(slot))
+        return "No fresh delivery slot confirmed. Nothing moved.";
+    char actual[64]{};
+    if (!game::MachineClass(slot, actual, sizeof actual) || !matchesDelivery(id, actual))
+        return "Delivery class unconfirmed. Item left at the delivery spot.";
+    if (!game::Place(slot, hit, heading)) return "Move refused. Item left at the delivery spot.";
+    game::Vec3 at{};
+    if (!game::MachinePos(slot, at) || !(std::hypot(at.x-hit.x, at.z-hit.z) < 2.0))
+        return "Delivered. Target position unconfirmed.";
+    return "Shop item placed.";
+}
+
+inline void finishEdit(Edit& edit, const char*& status, bool cancel = false) {
+    if (!edit.row || !game::OnMainThread()) return;
+    const auto& b=game::B();
+    if (game::Session()!=edit.session || tp::SiteKey()!=edit.site) { edit={}; return; }
+    int now=-1;
+    if (!game::Read(b.creative_tick,now) || (!cancel && now>=edit.tick-1 && now<=edit.tick)) return;
+    Schedule rows{};
+    int tick=-1;
+    if (game::Read(b.creative_schedule,rows) && ownsTail(rows,edit.row) &&
+        game::ReadAt(edit.row,tick) && tick==edit.tick) {
+        // Drop only our own last element; vector capacity stays game-owned.
+        using Destroy = void(*)(uintptr_t);
+        auto destroy = reinterpret_cast<Destroy>(game::Fn(b.creative_destroy));
+        if (destroy && game::Write(b.creative_schedule+sizeof(uintptr_t),edit.row)) destroy(edit.row);
+    }
+    size_t after=0;
+    status = now>edit.tick && rosterBytes(edit.roster,after) && after>edit.before ?
+        (edit.roster==b.trees ? "Tree added." : "Boulder added.") : "No new object confirmed.";
+    Log("Creative scheduled tick %d: %s",edit.tick,status);
+    edit={};
+}
+}
