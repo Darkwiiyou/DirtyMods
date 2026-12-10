@@ -57,6 +57,10 @@ In **World → Earthworks → Excavate**, set **Remove up to (metric tons per st
 
 On a local site, step out of the cab and open **Creative → Shop materials** to place a pipe or attachment. Choose **Pick placement on ground**, hold R and move the mouse to rotate, then click to confirm. Right-click cancels placement. The station checks delivery space and limits. Trees and boulders use the same ground picker. **World → Rocks** lets you move, break or remove individual rocks.
 
+Under **Creative > Trees**, choose **Move an existing tree** or **Delete an existing tree** and click the ground at its trunk. To move it, click clear ground at the destination. The tool replants a standing pine, birch or oak with its original size and orientation. To delete a tree, check its outline and click **Confirm deletion**.
+
+To remove a delivered pipe, bucket, fork attachment, breaker or claw, step out of the cab and choose **Shop materials > Delete an existing shop item**. Click the item, check the selection, then confirm. Right-click cancels before confirmation.
+
 Use **Game → HUD** to position the speed display. The + and − buttons move it one pixel, and right-clicking a slider centres that axis. The **Shop** page controls the live catalogue and the catalogue used at next startup. With DirtyLib installed, **Game → Keys → Open DirtyLib mod settings** opens its shared menu.
 
 </details>

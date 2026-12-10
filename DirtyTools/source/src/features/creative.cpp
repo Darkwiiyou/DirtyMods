@@ -1,5 +1,6 @@
 #include "creative.h"
 #include "creative_placement.h"
+#include "creative_objects.h"
 #include "placement_ghost.h"
 #include "placement_aim.h"
 #include "rocks.h"
@@ -29,7 +30,14 @@ struct Creative : Feature {
     float scale = 1.f, half = 0.6f;
     uintptr_t session = 0;
     long long site = 0;
-    bool released = false, movingPipe=false;
+    enum class Action { Place, MovePipe, MoveTree, DeleteTree, DeleteShop };
+    Action action=Action::Place;
+    bool released=false, pickedTree=false;
+    Tree sourceTree{};
+    ShopTarget shop{};
+    Transplant transplant{};
+    HWND editWindow{};
+    bool finishPosted=false;
     placement::Aim aim{};
     placement::Pipe sourcePipe{};
     placement::PipeTarget pipeTarget{};
@@ -43,25 +51,70 @@ struct Creative : Feature {
     const char* status = "";
     const char* Name() override { return "Place objects and shop materials"; }
     const char* Tab() override { return "Creative"; }
-    void Reset() override { session = 0; site = 0; released = false; movingPipe=false; sourcePipe={}; aim.begin(); ticket = 0; status = ""; }
+    void Reset() override { session = 0; site = 0; released = false; action=Action::Place; pickedTree=false; shop={}; sourcePipe={}; aim.begin(); ticket = 0; status = ""; }
     void Shutdown() override { finishEdit(edit, status, true); Reset(); }
     void Tick() override {
         if (!game::OnMainThread()) return;
         finishEdit(edit, status);
-        if (ticket && GetTickCount64()-posted>2000) { ticket=0; status="Delivery timed out. Click to retry."; }
+        if (transplant.session && (transplant.session!=game::Session() || transplant.site!=tp::SiteKey())) {
+            transplant={}; finishPosted=false;
+        }
+        if (transplant.session && !edit.row && !finishPosted && editReady())
+            finishPosted=PostMessageW(editWindow,DeliveryMessage(),0,0)!=0;
+        if (ticket && GetTickCount64()-posted>2000) { ticket=0; status="Edit timed out. Click to retry."; }
         if (session && (!menu::Visible() || session != game::Session() || site != tp::SiteKey() || !localSite())) Reset();
     }
     void receive(UINT_PTR message, bool duringPresent) {
+        if (!message && finishPosted) {
+            finishPosted=false;
+            if (!transplant.session || duringPresent) return;
+            game::Update();
+            if (localSite() && !editReady()) return;
+            status=localSite() ? transplant.finish() : "Tree move cancelled after site change.";
+            transplant={}; pickedTree=false;
+            Log("Creative tree move: %s",status);
+            return;
+        }
         if (!ticket || message!=ticket) return;
         ticket=0;
         game::Update();
-        if (duringPresent || GetTickCount64()-posted>2000 || !menu::Visible() || category!=2 ||
+        if (duringPresent || GetTickCount64()-posted>2000 || !menu::Visible() ||
             !input::GameFocused() || menu::Mouse()!=menu::MouseMode::Cursor || !localSite() || session!=game::Session() || site!=tp::SiteKey()) {
-            status="Delivery cancelled."; return;
+            status="Edit cancelled."; return;
         }
-        status=movingPipe ? placement::movePipe(sourcePipe,pipeTarget,heading) : deliver(item,destination,heading);
-        if (movingPipe) { sourcePipe={}; aim.begin(); }
-        Log("Creative %s at X %.2f Z %.2f: %s",shopItems[item].id,destination.x,destination.z,status);
+        switch (action) {
+        case Action::MoveTree:
+            status=transplant.begin(edit,sourceTree,destination);
+            break;
+        case Action::DeleteTree:
+            status=eraseTree(sourceTree)==TreeRemoval::Removed?"Selected tree deleted.":"Deletion unconfirmed. Check the tree and its attachments.";
+            pickedTree=false;
+            break;
+        case Action::DeleteShop:
+            status=eraseShopItem(shop); shop={};
+            break;
+        case Action::MovePipe:
+            status=placement::movePipe(sourcePipe,pipeTarget,heading);
+            sourcePipe={}; aim.begin();
+            break;
+        case Action::Place:
+            status=deliver(item,destination,heading);
+            break;
+        }
+        Log("Creative edit: %s",status);
+    }
+    void post(game::Vec3 point) {
+        if (ticket || edit.row || transplant.session) { status="Waiting for the previous edit."; return; }
+        editWindow=static_cast<HWND>(ImGui::GetMainViewport()->PlatformHandleRaw);
+        UINT msg=DeliveryMessage();
+        if (!editWindow || GetWindowThreadProcessId(editWindow,nullptr)!=GetCurrentThreadId() || !msg) {
+            status="The game window is unavailable."; return;
+        }
+        destination=point; heading=aim.yaw; posted=GetTickCount64();
+        if (++serial==0) ++serial;
+        ticket=serial;
+        if (!PostMessageW(editWindow,msg,ticket,0)) { ticket=0; status="Could not request the edit."; }
+        else status="Edit requested.";
     }
     void Draw() override {
         const char* categories[] = {"Trees", "Boulders", "Shop materials"};
@@ -81,17 +134,20 @@ struct Creative : Feature {
             }
             ui::Hint("Place on foot. Each click requests a free station delivery.");
         }
-        if (ui::Button("Pick placement on ground")) start(false);
-        if (category==2 && ui::Button("Move an existing pipe")) start(true);
+        if (ui::Button("Pick placement on ground")) start(Action::Place);
+        if (category==2 && ui::Button("Move an existing pipe")) start(Action::MovePipe);
+        if (category==0 && ui::Button("Move an existing tree")) start(Action::MoveTree);
+        if (category==0 && ui::Button("Delete an existing tree")) start(Action::DeleteTree);
+        if (category==2 && ui::Button("Delete an existing shop item")) start(Action::DeleteShop);
         if (category==1 && ui::Button("Move an existing boulder") && !rocks::StartMove())
             ui::Warn("Rock physics unavailable.");
     }
-    void start(bool move) {
+    void start(Action choice) {
         Reset();
         site=tp::SiteKey(); session=site ? game::Session() : 0;
         if (!session) return;
         if (category==1 && !world.bind()) { Reset(); ui::Warn("Rock shape unavailable."); return; }
-        movingPipe=move;
+        action=choice;
         if (category==2 && item<2) {
             pipeSize=placement::stockPipe[item];
             unsigned char ready=0;
@@ -102,7 +158,10 @@ struct Creative : Feature {
                 pipeSize=configured;
         }
         aim.begin();
-        status=move ? "Click the pipe you want to move." : "Click to place. Right-click to finish.";
+        if (action==Action::MoveTree || action==Action::DeleteTree) status="Click the ground at the base of a standing tree.";
+        else if (action==Action::DeleteShop) status="Click a pipe or attachment to select it.";
+        else if (action==Action::MovePipe) status="Click the pipe you want to move.";
+        else status="Click to place. Right-click to finish.";
     }
 
     void canvas() {
@@ -110,12 +169,23 @@ struct Creative : Feature {
         ImGui::SetNextWindowPos(ui::HudAnchor(), ImGuiCond_Always, {0,1});
         ImGui::Begin("##creative_place", nullptr, ImGuiWindowFlags_NoDecoration |
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove);
-        if (movingPipe) ImGui::TextUnformatted(sourcePipe.machine ? "Move selected pipe" : "Select a pipe");
+        const bool movingPipe=action==Action::MovePipe;
+        const bool treeTool=action==Action::MoveTree || action==Action::DeleteTree;
+        if (treeTool) ImGui::TextUnformatted(action==Action::MoveTree?"Move standing tree":"Delete standing tree");
+        else if (action==Action::DeleteShop) ImGui::TextUnformatted("Delete shop item");
+        else if (movingPipe) ImGui::TextUnformatted(sourcePipe.machine ? "Move selected pipe" : "Select a pipe");
         else if (category == 0) ImGui::Text("Plant %s  |  %.2fx", species[kind], scale);
         else if (category==2) ImGui::Text("Place %s",shopItems[item].label);
         else ImGui::Text("Place boulder  |  %.2f m across", half * 2);
         ImGui::TextUnformatted(status);
-        if (!movingPipe || sourcePipe.machine)
+        if ((action==Action::DeleteTree && pickedTree) || (action==Action::DeleteShop && shop.machine)) {
+            if (shop.machine) ImGui::Text("%s | slot %zu",shopItems[shop.item].label,shop.slot);
+            else ImGui::Text("Tree at X %.1f, Z %.1f",sourceTree.root.x,sourceTree.root.z);
+            ImGui::BeginDisabled(ticket || !input::GameFocused() || menu::Mouse()!=menu::MouseMode::Cursor);
+            if (ImGui::Button("Confirm deletion")) post({});
+            ImGui::EndDisabled();
+        }
+        if (action==Action::Place || (movingPipe && sourcePipe.machine))
             ImGui::Text("Hold R + move mouse to rotate  |  %.0f deg",aim.yaw*57.29578f);
         bool back = ImGui::Button("Back (RMB)");
         auto pos = ImGui::GetWindowPos(), sz = ImGui::GetWindowSize(), mouse = io.MousePos;
@@ -134,9 +204,60 @@ struct Creative : Feature {
         placement::Ghost ghost{view};
         const bool hold=ImGui::IsKeyDown(ImGuiKey_R);
         auto ray=view.ray(mouse.x,mouse.y);
-        bool ground=inWorld && !(hold && aim.valid) && tp::GroundRay(eye,ray,hit) &&
+        bool ground=inWorld && !(hold && aim.valid && (action==Action::Place || movingPipe)) && tp::GroundRay(eye,ray,hit) &&
             hit.x>=x0 && hit.x<x1 && hit.z>=z0 && hit.z<z1;
         const bool click=inWorld && released && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+        if (treeTool) {
+            if (pickedTree) {
+                const int treeKind=speciesKind(sourceTree.speciesIndex);
+                if (treeKind>=0) {
+                    ghost.tree(treePose(sourceTree,sourceTree.root),treeKind,sourceTree.scale);
+                    if (action==Action::MoveTree && ground)
+                        ghost.tree(treePose(sourceTree,hit),treeKind,sourceTree.scale);
+                }
+            }
+            if (!click || !ground || ticket || transplant.session || edit.row) return;
+            released=false;
+            if (pickedTree && action==Action::MoveTree) { post(hit); return; }
+            TreeList list;
+            if (!list.read() || !list.nearest(hit,2.0,sourceTree,pickedTree) || !pickedTree) {
+                pickedTree=false; status="No single standing tree at that point."; return;
+            }
+            status=action==Action::MoveTree?"Click clear ground for the new root.":"Check the selected tree, then confirm deletion.";
+            return;
+        }
+        if (action==Action::DeleteShop) {
+            if (shop.machine) {
+                auto m=placement::upright(shop.pos,0);
+                placement::Pipe pipe;
+                if (shop.item<2 && placement::readPipe(shop.slot,game::Fn(game::B().creative_pipe_setter),pipe))
+                    ghost.pipe(pipe.pose,pipe.size);
+                else if (shop.item>=2) ghost.attachment(m,shop.item);
+            }
+            if (!click || ticket) return;
+            released=false; shop={};
+            double nearest=ground?rocks::dot(rocks::subtract(hit,eye),ray)+0.05:1500.0;
+            for (size_t i=0,n=game::MachineCount();i<n;++i) {
+                ShopTarget candidate;
+                if (!shopAt(i,candidate)) continue;
+                if (candidate.item<2) {
+                    placement::Pipe pipe;
+                    if (!placement::readPipe(i,game::Fn(game::B().creative_pipe_setter),pipe) ||
+                        !placement::hitPipe(pipe,eye,ray,nearest)) continue;
+                } else {
+                    auto offset=rocks::subtract(candidate.pos,eye);
+                    double along=rocks::dot(offset,ray);
+                    double miss2=rocks::dot(offset,offset)-along*along;
+                    if (miss2>1.5*1.5 || along<0) continue;
+                    double entry=std::max(0.0,along-std::sqrt(std::max(0.0,1.5*1.5-miss2)));
+                    if (entry>=nearest) continue;
+                    nearest=entry;
+                }
+                shop=candidate;
+            }
+            status=shop.machine?"Check the selected item, then confirm deletion.":"No shop item under the pointer.";
+            return;
+        }
         if (movingPipe && !sourcePipe.machine) {
             if (!inWorld) return;
             double nearest=ground ? rocks::dot(rocks::subtract(hit,eye),ray) : 1500.;
@@ -185,18 +306,9 @@ struct Creative : Feature {
         }
         if (click) {
             released = false;
-            if (ticket || edit.row) { status="Waiting for the previous placement."; return; }
+            if (ticket || edit.row || transplant.session) { status="Waiting for the previous placement."; return; }
             if (category==2) {
-                auto wnd=static_cast<HWND>(ImGui::GetMainViewport()->PlatformHandleRaw);
-                UINT msg=DeliveryMessage();
-                if (!wnd || GetWindowThreadProcessId(wnd,nullptr)!=GetCurrentThreadId() || !msg) {
-                    status="The game window is unavailable."; return;
-                }
-                destination=hit; heading=aim.yaw; posted=GetTickCount64();
-                if (++serial==0) ++serial;
-                ticket=serial;
-                if (!PostMessageW(wnd,msg,ticket,0)) { ticket=0; status="Could not request delivery."; }
-                else status="Requesting station delivery.";
+                post(hit);
             } else status=scheduleEdit(edit, category==0 ? Object::Tree : Object::Rock,
                                        kind, category==0 ? scale : half, hit,aim.yaw);
             Log("Creative at X %.2f Z %.2f: %s", hit.x, hit.z, status);

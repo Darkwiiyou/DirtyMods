@@ -20,7 +20,8 @@ struct Edit {
     size_t before{};
 };
 
-inline const char* scheduleEdit(Edit& pending, Object object, int kind, float size, const game::Vec3& hit, float heading=0) {
+inline const char* scheduleEdit(Edit& pending, Object object, int kind, float size, const game::Vec3& hit, float heading=0,
+                                const float* treeRotation=nullptr) {
     const auto& b = game::B();
     using Init = void (*)(void*);
     using Append = void (*)(uintptr_t, const Operation*);
@@ -47,6 +48,8 @@ inline const char* scheduleEdit(Edit& pending, Object object, int kind, float si
     Operation op{};
     init(&op);
     const bool valid = op.configure(object, kind, size, float(hit.x), float(hit.z), edit.tick, heading, float(hit.y));
+    if (valid && object==Object::Tree && treeRotation)
+        std::memcpy(op.data+0x5f4,treeRotation,4*sizeof(float));
     if (valid) append(edit.session + b.creative_schedule, &op);
     destroy(&op);
     if (!valid) return "Invalid placement.";

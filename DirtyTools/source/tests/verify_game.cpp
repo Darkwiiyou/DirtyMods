@@ -64,7 +64,8 @@ int wmain(int argc, wchar_t** argv) {
         }
         if (b.creative_schedule &&
             (!game::Fn(b.creative_init) || !game::Fn(b.creative_destroy) || !game::Fn(b.creative_append) ||
-             !game::Fn(b.creative_reader) || !game::Fn(b.creative_deliver) || !game::Fn(b.creative_pipe_setter))) {
+             !game::Fn(b.creative_reader) || !game::Fn(b.creative_deliver) || !game::Fn(b.creative_pipe_setter) ||
+             !game::Fn(b.creative_item_interlock) || !game::Fn(b.creative_remove_slot) || !game::Fn(b.remove_tree))) {
             std::puts("Missing Creative tick schedule or station delivery.");
             compatible = false;
         }

@@ -1,5 +1,4 @@
-#include "../src/features/creative_placement.h"
-#include "../src/features/pipe_placement.h"
+#include "../src/features/creative_objects.h"
 #include <cassert>
 #include <cstdio>
 #include <string>
@@ -13,6 +12,7 @@ struct Site {
     uintptr_t worker=0;
     unsigned char busy=0;
     uintptr_t* slots=nullptr;
+    uintptr_t speciesTable[2]{};
 } site;
 creative::Operation rows[4]{};
 uintptr_t slots[4]{1,0,0,0};
@@ -47,6 +47,7 @@ uintptr_t Fn(const Code& c){return c.rva;}
 bool CopyIn(uintptr_t p,void* out,size_t n){ std::memcpy(out,reinterpret_cast<void*>(p),n);return true; }
 bool CopyOut(uintptr_t p,const void* in,size_t n){ std::memcpy(reinterpret_cast<void*>(p),in,n);return true; }
 int Seat(){return -1;}
+int Owner(size_t){return 0;}
 size_t MachineCount(){return 4;}
 uintptr_t Machine(size_t i){return slots[i];}
 bool MachineClass(size_t,char* out,size_t n){return strcpy_s(out,n,stockClass.c_str())==0;}
@@ -85,6 +86,116 @@ static void testPipeOrientation() {
     rolled.axis[0][1]*=-1;
     assert(std::abs(placement::pipeHeading(rolled)-0.6f)<1e-5);
     std::puts("Pipe selection, rolled heading and terrain-edge clearance passed for both sizes.");
+}
+namespace {
+using TreeRow=std::array<unsigned char,creative::TreeList::stride>;
+TreeRow grove[4]{};
+void grow(size_t index,int seed,game::Vec3 root) {
+    TreeRow& row=grove[index];
+    float scale=1.5f;
+    std::array<float,4> rotation{0,0.6f,0,0.8f};
+    int body=-1;
+    row={};
+    std::memcpy(row.data()+4,&scale,4);
+    std::memcpy(row.data()+8,&seed,4);
+    std::memcpy(row.data()+0x10,&rotation,sizeof rotation);
+    std::memcpy(row.data()+0xc0,&root,sizeof root);
+    std::memcpy(row.data()+0x2c4,&body,4);
+    row[0xe0]=1;
+}
+void removeTree(uintptr_t,size_t i) {
+    auto n=(site.trees[1]-site.trees[0])/sizeof(TreeRow);
+    assert(i<n);
+    grove[i]=grove[n-1];
+    site.trees[1]-=sizeof(TreeRow);
+}
+const char* interlock(uintptr_t,size_t){return allow ? nullptr : "set it down first";}
+void removeSlot(uintptr_t,size_t i){slots[i]=0;}
+bool attached(uintptr_t,int body){assert(body==37); return !allow;}
+void testExistingObjects() {
+    site.trees[0]=uintptr_t(grove);
+    site.trees[1]=uintptr_t(grove+2);
+    site.trees[2]=uintptr_t(grove+4);
+    alignas(8) unsigned char speciesRow[0x138]{};
+    Name oak{"oak",3};
+    std::memcpy(speciesRow,&oak,sizeof oak);
+    site.speciesTable[0]=uintptr_t(speciesRow);
+    site.speciesTable[1]=uintptr_t(speciesRow+sizeof speciesRow);
+    b.creative_species=offsetof(Site,speciesTable);
+    b.remove_tree.rva=uintptr_t(removeTree);
+    site.queue={uintptr_t(rows),uintptr_t(rows),uintptr_t(rows+4)};
+    grow(0,52,{0,0,0});
+    grow(1,91,{5,0,0});
+    creative::TreeList list;
+    creative::Tree selected,neighbor;
+    bool found=false;
+    assert(list.read() && list.nearest({.5,0,0},2,selected,found) && found && selected.seed==52);
+    assert(list.at(1,neighbor,found) && found);
+    assert(!list.nearest({2.5,0,0},3,selected,found));
+    assert(list.at(0,selected,found));
+    creative::Edit edit;
+    creative::Transplant move;
+    move.begin(edit,selected,neighbor.root);
+    assert(!edit.row);
+    game::Vec3 destination{10,0,0};
+    move.begin(edit,selected,destination);
+    assert(edit.row && move.session && creative::speciesKind(0)==2);
+    assert(!std::memcmp(rows[0].data+0x5f4,selected.rotation.data(),16));
+    assert(std::string(move.finish()).starts_with("Planting unconfirmed"));
+    assert(list.read() && list.count==2);
+    std::swap(grove[0],grove[1]);
+    grow(2,42,destination);
+    site.trees[1]+=sizeof(TreeRow);
+    site.tick+=2;
+    const char* status="";
+    creative::finishEdit(edit,status);
+    assert(!edit.row && std::string(move.finish())=="Selected tree moved.");
+    size_t index;
+    assert(list.read() && list.count==2 && !list.locate(selected,index) && list.locate(neighbor,index));
+    assert(creative::eraseTree(selected)==creative::TreeRemoval::Refused);
+    assert(creative::eraseTree(neighbor)==creative::TreeRemoval::Removed);
+    assert(list.read() && list.count==1 && list.nearest(destination,.05,selected,found) && found && selected.seed==42);
+
+    b.creative_item_interlock.rva=uintptr_t(interlock);
+    b.creative_remove_slot.rva=uintptr_t(removeSlot);
+    for (int item=2;item<int(std::size(creative::shopItems));++item) {
+        slots[1]=11; slots[2]=22; stockClass=creative::shopItems[item].id;
+        creative::ShopTarget target;
+        assert(creative::shopAt(2,target) && target.item==item);
+        allow=false;
+        assert(std::string(creative::eraseShopItem(target))=="set it down first" && slots[2]==22);
+        allow=true; slots[2]=33;
+        creative::eraseShopItem(target);
+        assert(slots[2]==33 && slots[1]==11);
+        slots[2]=22; stockClass="dozer";
+        creative::eraseShopItem(target);
+        assert(slots[2]==22);
+        stockClass=creative::shopItems[item].id;
+        assert(std::string(creative::eraseShopItem(target))=="Selected shop item deleted." && !slots[2] && slots[1]==11);
+    }
+    struct PipeFixture {
+        uintptr_t table;
+        placement::PipeSize size;
+        int body;
+        rocks::Pose pose;
+    };
+    uintptr_t methods[58]{};
+    methods[57]=1;
+    b.creative_pipe_setter.rva=1;
+    b.creative_pipe_dimensions=offsetof(PipeFixture,size);
+    b.creative_pipe_body=offsetof(PipeFixture,body);
+    b.creative_pipe_pose=offsetof(PipeFixture,pose);
+    b.rock_held.rva=uintptr_t(attached);
+    stockClass="pipe";
+    for (int item=0;item<2;++item) {
+        PipeFixture pipe{uintptr_t(methods),placement::stockPipe[item],37,placement::upright({},0.7f)};
+        slots[2]=uintptr_t(&pipe);
+        creative::ShopTarget target;
+        assert(creative::shopAt(2,target) && target.item==item);
+        assert(std::string(creative::eraseShopItem(target))=="Selected shop item deleted." && !slots[2] && slots[1]==11);
+    }
+    std::puts("Standing tree selection, replant, reordered roster, deletion and selected-slot shop removal passed.");
+}
 }
 int main(){
     testPipeOrientation();
@@ -140,5 +251,6 @@ int main(){
     assert(moved==count);
     returned=1;stockClass="pipe";refuseMove=true;
     assert(std::string(creative::deliver(0,hit,0.5f)).starts_with("Move refused"));
+    testExistingObjects();
     std::puts("Simulated Creative: scheduled 2x tree, busy site, tick lifecycle, foreign rows, 9 shop items, fresh/reused slots, wrong class, refusal and delivery fallback passed.");
 }
