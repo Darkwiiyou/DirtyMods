@@ -29,7 +29,6 @@ for folder in ("sdk","src","tests"):
 for name in ("build.h","build.cpp","staging_27212622.h","staging_27236198.h","staging_27267753.h","game.h","game.cpp","log.h","features/earthworks_math.h"):
     files["shared/"+name]=here/"shared"/name
 files["LICENSE-loader.txt"]=here/"LICENSE-loader.txt"
-files["AGENTS.md"]=here/"AGENTS.md"
 release=here/"Releases/DirtyLib-v1-27267753.zip"
 release.parent.mkdir(exist_ok=True)
 with ZipFile(release,"w",ZIP_DEFLATED) as archive:

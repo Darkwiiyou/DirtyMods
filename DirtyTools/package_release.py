@@ -9,7 +9,7 @@ here = Path(__file__).resolve().parent
 payload = here / "mods/DirtyTools/DirtyTools.dll"
 payload.parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(here / "source/build/DirtyTools.dll", payload)
-names = ["Install.cmd", "Install-DirtyTools.ps1", "README.txt", "README.md", "version.dll",
+names = ["Install.cmd", "Install-DirtyTools.ps1", "README.md", "version.dll",
          "LICENSE-imgui.txt", "LICENSE-trainer.txt", "mods/DirtyTools/DirtyTools.dll"]
 for profile in ("expanded", "free", "expanded-free"):
     names.append(f"mods/DirtyTools/catalogues/{profile}.toml")
@@ -24,7 +24,6 @@ with ZipFile(archive, "w", ZIP_DEFLATED) as out:
     for name in names:
         out.write(here / name, name)
     out.writestr("release.json", json.dumps(hashes, indent=2) + "\n")
-    out.write(here / "AGENTS.md", "AGENTS.md")
 with ZipFile(archive) as out:
     assert out.testzip() is None
 print(archive)
