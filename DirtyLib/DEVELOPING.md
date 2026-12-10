@@ -21,7 +21,25 @@ The exported signature is `const DirtyApi* DirtyLib_GetAPI(uint32_t version)` wi
 | `void enableDt10Grade(void)` | Requests the build-specific DT10 grade sensor adapter. It shares the game's input slot with generic axes. |
 | `int gradePanel(int toggle)` | Returns 0 inactive, 1 manual or 2 holding for a recently observed locally controlled DT10. A nonzero argument requests a short-lived toggle. |
 
-DirtyAction is `void (*)(int value)`. Identifiers accept 1â€“80 ASCII letters, digits, dots, underscores or hyphens. Registration strings are copied. Native menu callbacks execute on the game window thread. Keep callbacks short and keep their DLL loaded. The v1 lifecycle covers registration, queued application and process exit. There are no generic tick, vehicle-spawn, despawn, unload, unregister or rollback callbacks. The example in [README.md](README.md) uses the same interface as the shipping clients.
+DirtyAction is `void (*)(int value)`. Identifiers accept 1â€“80 ASCII letters, digits, dots, underscores or hyphens. Registration strings are copied. Native menu callbacks execute on the game window thread. Keep callbacks short and keep their DLL loaded. The v1 lifecycle covers registration, queued application and process exit. There are no generic tick, vehicle-spawn, despawn, unload, unregister or rollback callbacks.
+
+### Register a vehicle listing and a settings checkbox
+
+Include `sdk/client.hpp` and run registration on a worker after DLL initialization.
+
+```cpp
+void setWorkingRange(int checked) {
+    dirtyLib()->axis("MyGrader","my_grader","range_limit",checked ? 0.5f : 1.0f);
+}
+void registerGrader() {
+    auto api=dirtyLib();
+    if(!api || !api->offer("MyGrader","my_grader","Six-wheel grader",175000,1)) return;
+    if(api->menu("MyGrader","WorkingRange","Working range",1,setWorkingRange))
+        setWorkingRange(api->setting("MyGrader","WorkingRange",1));
+}
+```
+
+Supply my_grader through a game vehicle package. Declare range_limit as a control in that vehicle and read it in the vehicle's controller. DirtyLib scopes axis values by vehicle class and named control. A second owner cannot replace an existing binding. Mods can register actions, persistent checkboxes, settings or listings independently. Menu callbacks run on the game window thread and should return promptly. Call price() while the station is closed to queue a live change. offerState() reports absent, queued or applied. An offer waits for a matching native board ID. Delivery=1 also needs an empty slot or compatible existing single-vehicle shipment. Incompatible deliveries stay queued. See DirtyLib.log alongside the DLL for adapter and registration results.
 
 ## Optional machinery extensions
 

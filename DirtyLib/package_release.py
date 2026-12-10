@@ -20,7 +20,8 @@ for name,path in payload.items():
 assert manifest["version.dll"]=="daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa"
 (stage/"release.json").write_text(json.dumps(manifest,indent=2)+"\n")
 files={name:stage/name for name in [*payload,"release.json"]}
-for name in ("Build.cmd","Install.cmd","Install-DirtyLib.ps1","README.md","RUNTIME.md","DEVELOPING.md","VERIFICATION.md"):
+files["README.md"]=here.parent/"README.md"
+for name in ("Build.cmd","Install.cmd","Install-DirtyLib.ps1","DEVELOPING.md"):
     files[name]=here/name
 for folder in ("sdk","src","tests"):
     for path in sorted((here/folder).glob("*")):

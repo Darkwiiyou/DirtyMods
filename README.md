@@ -4,8 +4,8 @@ Two independent mods for the Windows x64 Steam staging branch of Dirt Town. Down
 
 | Mod | What it adds | Default key | Steam staging builds |
 | --- | --- | --- | --- |
-| [DirtyTools](DirtyTools/README.md) | Flight, teleport, terrain brushes, Creative placement and shop controls | **Ctrl+F6** | 27267753 and 27236198 |
-| [DirtyLib](DirtyLib/README.md) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | **F10** with the station closed | 27267753 |
+| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **Ctrl+F6** | 27267753 and 27236198 |
+| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | **F10** with the station closed | 27267753 |
 
 ## Install
 
@@ -21,6 +21,113 @@ If the installer asks for the game folder, right-click Dirt Town in Steam and se
 
 Both packages use the same `version.dll` beside `dirttown.exe`. If a different loader already occupies that path, the installer stops before copying. Check which existing mods depend on that loader before replacing it.
 
+## DirtyTools
+
+<details>
+<summary>Controls, brushes and Creative placement</summary>
+
+Load a local site and press **Ctrl+F6** to open the menu. Open **Hotkeys** to change a binding.
+
+| Action | Default control |
+| --- | --- |
+| Toggle flight on foot or in a vehicle | F3 |
+| Fly | WASD to move, Space to rise, Ctrl to descend, Shift to boost |
+| Turn a seated machine in flight | Q / E |
+| Teleport to the ground under the crosshair | F2 |
+| Jump forward | F4 |
+| Save or recall a position | Move → Teleport |
+| Pick a destination on the map | World → Map |
+
+**Esc** closes DirtyTools. While assigning a hotkey, the first Esc cancels the assignment. Hover over **Hotkeys** to see the freelook binding. The default is backtick, which switches between the camera and the menu cursor while flying.
+
+### Earthworks
+
+Choose **World → Earthworks → Paint with mouse**. Scroll to change the brush radius from 1 to 16 m. Right-click to return to settings. Pile, Spread and Excavate also support **Pick ground under crosshair → Apply brush once**. Terrain edits can persist in the site save.
+
+In **World → Earthworks → Excavate**, set **Remove up to (metric tons per stamp)**. Choose **All materials** to cut through successive layers, or select one material to stop at a different layer. Each click or drag stamp shares one limit across its footprint. If less material is available, the stamp removes that amount and reports the result.
+
+| Brush | How to use it |
+| --- | --- |
+| Pile / Spread | Click to deposit material at the centre or spread it evenly. Drag one brush radius to place another stamp. |
+| Rain | Hold the left button to release loose grains from 1–40 m. The blue footprint shows the landing area. **Mix two materials** sets the second material’s share by loose volume. The rate and per-hold mass limit apply to the whole mix. |
+| Replace | Choose the source and destination materials. Replace converts the full matching surface layer and preserves ground height. |
+| Restore | Pause over the ground for the preview. Green areas rise, amber areas lower, and blue indicates a layer change. Click or press Enter to restore, or drag to paint. For large brushes, keep the canvas open after release until the queued work finishes. |
+
+### Creative, HUD and shop
+
+On a local site, step out of the cab and open **Creative → Shop materials** to place a pipe or attachment. Choose **Pick placement on ground**, hold R and move the mouse to rotate, then click to confirm. Right-click cancels placement. The station checks delivery space and limits. Trees and boulders use the same ground picker. **World → Rocks** lets you move, break or remove individual rocks.
+
+Use **Game → HUD** to position the speed display. The + and − buttons move it one pixel, and right-clicking a slider centres that axis. The **Shop** page controls the live catalogue and the catalogue used at next startup. With DirtyLib installed, **Game → Keys → Open DirtyLib mod settings** opens its shared menu.
+
+</details>
+
+<details>
+<summary>Update, roll back or remove DirtyTools</summary>
+
+Close the game and run the new installer to update. It backs up recognized older files, keeps custom active catalogues and reports backup paths. To remove DirtyTools, restore the stock catalogue from the Shop page if you enabled an override, close the game, then move `mods/DirtyTools` outside the game. Player settings live under `%LOCALAPPDATA%\DirtyTools`.
+
+To roll back an upgrade, close Dirt Town and copy the previous DLL backup over `mods/DirtyTools/DirtyTools.dll`. If the installer also migrated an older shop catalogue, restore the corresponding catalogue backups it reported.
+
+</details>
+
+## DirtyLib
+
+Close the Forward Station and press **F10** to open the shared menu. Installed clients register their actions and settings. After changing a vehicle price, reopen the station to see it. Install vehicle packs separately to add machines to the game.
+
+<details>
+<summary>Menu key and station prices</summary>
+
+Choose **Mod menu key** in the popup to rebind F10. You can also edit `mods/DirtyLib/DirtyLib.ini` before launch. To set a vehicle price, enter a whole currency amount in its section, clear its free-price checkbox and choose **Apply station price**. Reopen the station to see the result. The DirtyTools free catalogue takes precedence.
+
+```ini
+[DirtyLib]
+MenuVK=121
+[MJDT10]
+StationPrice=980000
+[NativeAsphalt]
+StationPrice=150000
+```
+
+</details>
+
+<details>
+<summary>Update or remove DirtyLib</summary>
+
+Close the game and run the new installer to update. It keeps `mods/DirtyLib/DirtyLib.ini` and creates adjacent backups of replaced library files. To remove DirtyLib, first remove any clients that depend on it, then move `mods/DirtyLib` outside the game with the game closed.
+
+</details>
+
+## Build from source
+
+<details>
+<summary>Build DirtyTools</summary>
+
+Install Visual Studio with Desktop development with C++ and Python 3.11+. From the `DirtyTools/` source folder, copy the matching `version.dll` from the DirtyTools release ZIP beside `Install.cmd`. Generate the shop profiles from your own supported game pack, then build and package.
+
+```powershell
+python source/tools/prepare_shop.py "D:\SteamLibrary\steamapps\common\Dirt Town\data.pack" mods/DirtyTools/catalogues
+.\source\build.bat
+python package_release.py
+```
+
+The ZIP is written under `Releases/`. Run `source\tests\run.bat` with the local Valley rock fixtures in `source/tests/`. Pass a ground fixture path to include the captured block replay. To build the loader from source, run `source\modloader\build.bat`. [Staging 27267753 verification record](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyTools/source/tests/staging-27267753.md)
+
+</details>
+
+<details>
+<summary>Build DirtyLib</summary>
+
+Install Visual Studio with Desktop development with C++ and Python 3. From the `DirtyLib/` source folder, copy `version.dll` and `src/dt10_rig.inc` from the matching DirtyLib release ZIP to the same relative paths. The latter is the generated DT10 track geometry table. Run the following commands.
+
+```powershell
+.\Build.cmd
+python package_release.py
+```
+
+The build runs adapter, grade, track, vehicle and terrain checks. Packaging writes the installable ZIP under `Releases/`. [SDK guide](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/DEVELOPING.md) · [Vehicle SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/VEHICLES.md) · [Terrain SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/TERRAIN.md)
+
+</details>
+
 ## Credits
 
-The original Dirt Town Trainer is by keemm4 on Nexus Mods. DirtyTools is based on veilednet’s MIT-licensed v1.2 source. The packages retain the upstream license notices. [Original mod on Nexus Mods](https://www.nexusmods.com/dirttown/mods/66) · [Trainer source used by DirtyTools](https://github.com/veilednet/DirtTownTrainer/tree/fca9fc9a8c37ce532bc04375323e5350a522795b)
+The original Dirt Town Trainer is by keemm4 on Nexus Mods. DirtyTools includes MIT-licensed code from veilednet’s trainer and Dear ImGui. Both license notices ship with the mod. [Original mod on Nexus Mods](https://www.nexusmods.com/dirttown/mods/66) · [Upstream trainer source](https://github.com/veilednet/DirtTownTrainer/tree/fca9fc9a8c37ce532bc04375323e5350a522795b) · [Dear ImGui source](https://github.com/ocornut/imgui/tree/5635ee045a44345c42ab906d341018a3123568a6)
