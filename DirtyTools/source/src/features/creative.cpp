@@ -167,6 +167,7 @@ struct Creative : Feature {
     void canvas() {
         auto& io = ImGui::GetIO();
         ImGui::SetNextWindowPos(ui::HudAnchor(), ImGuiCond_Always, {0,1});
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::kPaperTop);
         ImGui::Begin("##creative_place", nullptr, ImGuiWindowFlags_NoDecoration |
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove);
         const bool movingPipe=action==Action::MovePipe;
@@ -187,10 +188,12 @@ struct Creative : Feature {
         }
         if (action==Action::Place || (movingPipe && sourcePipe.machine))
             ImGui::Text("Hold R + move mouse to rotate  |  %.0f deg",aim.yaw*57.29578f);
+        menu::FreelookHint();
         bool back = ImGui::Button("Back (RMB)");
         auto pos = ImGui::GetWindowPos(), sz = ImGui::GetWindowSize(), mouse = io.MousePos;
         ui::ReserveHud(sz.y);
         ImGui::End();
+        ImGui::PopStyleColor();
         if (back) { Reset(); return; }
         if (!input::GameFocused() || menu::Mouse() != menu::MouseMode::Cursor) { released = false; aim.rotating=false; return; }
         if (ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)) { Reset(); return; }

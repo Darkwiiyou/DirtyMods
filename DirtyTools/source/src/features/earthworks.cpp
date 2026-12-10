@@ -864,6 +864,7 @@ bool earth::DrawBrushCanvas() {
     const bool focused=input::GameFocused() && menu::Mouse()==menu::MouseMode::Cursor;
     ImGui::SetNextWindowPos(ui::HudAnchor(),ImGuiCond_Always,{0,1});
     ImGui::SetNextWindowBgAlpha(0.92f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::kPaperTop);
     ImGui::Begin("##earthworks_tools",nullptr,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove);
     if (tool.mode==4) ImGui::Text("Restore  |  %.1f m",tool.radius);
     else if (tool.mode==replaceMode) ImGui::Text("Replace %s with %s  |  %.1f m",materials[tool.material].name,materials[tool.replacement].name,tool.radius);
@@ -875,11 +876,13 @@ bool earth::DrawBrushCanvas() {
         if (tool.lastRestore[0]) ImGui::Text("Last stamp: %s",tool.lastRestore);
     }
     ImGui::TextUnformatted(tool.note);
+    menu::FreelookHint();
     const bool back=ImGui::Button("Back to settings (RMB)");
     const ImVec2 pos=ImGui::GetWindowPos(), size=ImGui::GetWindowSize(), mouse=io.MousePos;
     ui::ReserveHud(size.y);
     const bool overBar=mouse.x>=pos.x && mouse.y>=pos.y && mouse.x<pos.x+size.x && mouse.y<pos.y+size.y;
     ImGui::End();
+    ImGui::PopStyleColor();
     if (back || (focused && (ImGui::IsMouseClicked(ImGuiMouseButton_Right) || ImGui::IsKeyPressed(ImGuiKey_Escape)))) {
         tool.Reset(); return true;
     }

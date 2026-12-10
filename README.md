@@ -38,7 +38,7 @@ Load a local site and press **Ctrl+F6** to open the menu. Open **Hotkeys** to ch
 | Save or recall a position | Move → Teleport |
 | Pick a destination on the map | World → Map |
 
-**Esc** closes DirtyTools. While assigning a hotkey, the first Esc cancels the assignment. Hover over **Hotkeys** to see the freelook binding. The default is backtick, which switches between the camera and the menu cursor while flying.
+**Esc** closes DirtyTools. While assigning a hotkey, the first Esc cancels the assignment. With DirtyTools open on a site, press **Backtick** (the key below Esc on a US keyboard) to look around. Press it again to return to the cursor. This works on foot, in a machine, and while flying. The menu and toolbars show your current binding. Select **Hotkeys** to change it.
 
 ### Earthworks
 

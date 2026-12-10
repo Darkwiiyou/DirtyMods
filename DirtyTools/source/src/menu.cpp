@@ -3,7 +3,6 @@
 #include "input.h"
 #include "features/rocks.h"
 #include "features/creative.h"
-#include "features/fly.h"
 #include <atomic>
 #include "features/earthworks_rain.h"
 #include "paths.h"
@@ -45,7 +44,7 @@ namespace menu {
     bool Visible() { return Mouse() != MouseMode::Closed; }
     void Toggle() { g_mouse = Visible() ? MouseMode::Closed : MouseMode::Cursor; }
     void Close() { g_mouse = MouseMode::Closed; }
-    void ReleaseFlightMouse() {
+    void ReleaseCameraMouse() {
         MouseMode camera = MouseMode::Camera;
         if (g_mouse.compare_exchange_strong(camera, MouseMode::Cursor)) ClipCursor(nullptr);
     }
@@ -184,11 +183,14 @@ namespace menu {
         game::Update();
         for (Feature* f : Features()) f->Tick();
         const bool toggleMouse = keys::Pressed(keys::FlyMouse);
-        if (!fly::Active() || !input::GameFocused() || !keys::On() || keys::Capturing() >= 0)
-            ReleaseFlightMouse();
+        if (!game::Session() || !input::GameFocused() || !keys::On() || keys::Capturing() >= 0)
+            ReleaseCameraMouse();
         else if (Visible() && toggleMouse) {
-            if (Mouse() == MouseMode::Camera) ReleaseFlightMouse();
-            else g_mouse = MouseMode::Camera;
+            if (Mouse() == MouseMode::Camera) ReleaseCameraMouse();
+            else {
+                MouseMode cursor = MouseMode::Cursor;
+                g_mouse.compare_exchange_strong(cursor, MouseMode::Camera);
+            }
         }
         if (GetTickCount64() - g_lastSave > 2000) { g_lastSave = GetTickCount64(); SaveAll(); }
     }
@@ -255,6 +257,22 @@ namespace menu {
         dl->AddRectFilled(ImVec2(x0 + in, sy), ImVec2(x1 - in, sy + 5 * k), IM_COL32(88, 86, 80, 255), 2.5f * k);
     }
 
+    void FreelookHint() {
+        if (!game::Session()) return;
+        ImGui::BeginGroup();
+        if (!keys::On()) ImGui::TextUnformatted("Freelook is off. Enable hotkeys to use it.");
+        else if (!keys::Vk(keys::FlyMouse)) ImGui::TextUnformatted("Freelook has no key. Choose one in Hotkeys.");
+        else {
+            const char* key = keys::Vk(keys::FlyMouse) == VK_OEM_3 ? "Backtick (`)" : keys::Name(keys::FlyMouse);
+            ui::Key(key);
+            ImGui::SameLine();
+            ImGui::TextUnformatted(Mouse() == MouseMode::Camera ? "Freelook on - return to cursor" : "Press for freelook");
+        }
+        ImGui::EndGroup();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Freelook switches the mouse between looking around and using the menu or tool. Change the key in Hotkeys.");
+    }
+
     static void DrawContents() {
         const float scale = Scale();
         ImGui::GetStyle().FontScaleMain = scale;
@@ -273,14 +291,6 @@ namespace menu {
             ImGui::End();
         }
         if (!Visible()) return;
-        if (Mouse() == MouseMode::Camera) {
-            ImGui::SetNextWindowPos(ui::HudAnchor(), ImGuiCond_Always, {0,1});
-            ImGui::Begin("##flight_mouse", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration |
-                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing);
-            ImGui::Text("Flight camera  |  %s for menu cursor", keys::Name(keys::FlyMouse));
-            ui::ReserveHud(ImGui::GetWindowSize().y);
-            ImGui::End();
-        }
         if (creative::DrawCanvas()) return;
         if (rocks::DrawCanvas()) return;
         if (earth::DrawBrushCanvas()) return;
@@ -322,11 +332,7 @@ namespace menu {
                     for (int page=0; page<PageCount(tab); ++page)
                         if (!strcmp(PageName(tab,page),"Keys")) { SetTab(tab); SetPage(tab,page); }
             }
-            if (ImGui::IsItemHovered()) {
-                if (keys::Vk(keys::FlyMouse))
-                    ImGui::SetTooltip("While flying, press %s for freelook. Press it again for the menu cursor.",keys::Name(keys::FlyMouse));
-                else ImGui::SetTooltip("Bind the flight cursor key here to use freelook while flying.");
-            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Change your DirtyTools key bindings.");
         }
         {
             ImVec2 back = ImGui::GetCursorScreenPos();
@@ -347,6 +353,8 @@ namespace menu {
             dl->AddRectFilled(p, ImVec2(p.x + full, p.y + t), ui::kInk);
             ImGui::Dummy(ImVec2(full, t + 3 * k));
         }
+
+        FreelookHint();
 
         // under the rule: where you are on the left, the balance (as the game notes it) on the right
         double bal = 0;

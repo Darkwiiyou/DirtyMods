@@ -140,7 +140,7 @@ struct Fly : Feature {
         ImGui::SameLine(0, sp); ui::KeyHelp(keys::Name(keys::FlyUp), "up");
         ImGui::SameLine(0, sp); ui::KeyHelp(keys::Name(keys::FlyDown), "down");
         ImGui::SameLine(0, sp); ui::KeyHelp(keys::Name(keys::FlyFast), "fast");
-        ui::KeyHelp(keys::Name(keys::FlyMouse), "freelook / menu cursor while flying");
+        ui::KeyHelp(keys::Name(keys::FlyMouse), "freelook / menu cursor");
         ui::Key("Q"); ImGui::SameLine(0, 2); ui::KeyHelp("E", "turn the machine you are flying");
         if (on && have) ui::Note("flying at %.0f, %.0f, %.0f", pos.x, pos.y, pos.z);
         if (note[0]) ui::Warn("%s", note);

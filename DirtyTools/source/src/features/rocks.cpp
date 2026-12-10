@@ -102,6 +102,7 @@ struct RockEditor : Feature {
         else ImGui::TextUnformatted("Individual rocks");
         if (placing) ImGui::Text("Hold R + move mouse to rotate (%.0f deg). Click to place.",aim.yaw*57.29578f);
         else ImGui::TextUnformatted(status);
+        menu::FreelookHint();
         ImGui::BeginDisabled(!key || !focused);
         if (ImGui::Button(placing?"Cancel move":"Move")) { placing=!placing; aim.begin(); }
         ImGui::SameLine(); if (ImGui::Button("Break")) action=Break;

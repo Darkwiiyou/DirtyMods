@@ -19,7 +19,7 @@ namespace {
         { "flyup",      "Fly up (hold)",                       "Move",    VK_SPACE, 0, false },
         { "flydown",    "Fly down (hold)",                     "Move",    VK_CONTROL, 0, false },
         { "flyfast",    "Fly fast (hold)",                     "Move",    VK_SHIFT, 0, false },
-        { "flymouse",   "Toggle flight camera / menu cursor",  "Move",    VK_OEM_3, 0, false },
+        { "flymouse",   "Toggle freelook / menu cursor",  "Move",    VK_OEM_3, 0, false },
         { "unflip",     "Unflip the machine you are in",       "Vehicle", VK_F5, 0, false },
         { "boost",      "Engine boost (hold)",                 "Vehicle", VK_LMENU, 0, false },
         { "tomachine",  "Back to the machine you last drove",  "Vehicle", VK_BACK, 0, false },

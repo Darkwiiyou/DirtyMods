@@ -2,7 +2,8 @@
 namespace menu {
     enum class MouseMode { Closed, Cursor, Camera };
     MouseMode Mouse();
-    void ReleaseFlightMouse();
+    void ReleaseCameraMouse();
+    void FreelookHint();
     bool Visible();
     void Toggle();
     void Close();

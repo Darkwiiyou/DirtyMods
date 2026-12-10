@@ -135,7 +135,7 @@ static LRESULT CALLBACK HkWndProc(HWND, UINT, WPARAM, LPARAM);
 
 // everything InitRender made, however far it got
 static void DestroyRender() {
-    menu::ReleaseFlightMouse();
+    menu::ReleaseCameraMouse();
     WaitGpu();
     if (R.dx12) ImGui_ImplDX12_Shutdown();
     if (R.win32) ImGui_ImplWin32_Shutdown();
@@ -273,7 +273,7 @@ static void Shutdown() {
 }
 
 // SDL receives relative motion directly. The overlay only has to hand it
-// back, confine the cursor, and keep ImGui from interpreting flight as UI input.
+// back, confine the cursor, and keep ImGui from interpreting camera look as UI input.
 static void UpdateOverlayMouse() {
     using Mode = menu::MouseMode;
     static Mode previous = Mode::Closed;
@@ -450,7 +450,7 @@ static BOOL WINAPI HkSetCursorPos(int x, int y) {
     return oSetCursorPos(x, y);
 }
 
-// With the menu open, only flight camera mode passes mouse movement. Both modes filter world
+// With the menu open, only freelook mode passes mouse movement. Both modes filter world
 // clicks and wheel input. Releases still go through:
 // a button held down when the menu opened is let go as usual.
 static void FilterOverlayMouse(RAWINPUT* r, menu::MouseMode mode) {
@@ -494,7 +494,7 @@ static LRESULT CALLBACK HkWndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if ((m == WM_KEYDOWN || m == WM_SYSKEYDOWN) && firstPress) {
         if (keys::Capturing() < 0 && keys::Vk(keys::Menu) && (GetKeyState(VK_CONTROL) & 0x8000) && int(w) == keys::Vk(keys::Menu)) return 0;   // the menu key is the trainer's (Trainer::Tick toggles it); the game does not get it
     }
-    if (m == WM_KILLFOCUS || (m == WM_ACTIVATEAPP && !w)) menu::ReleaseFlightMouse();
+    if (m == WM_KILLFOCUS || (m == WM_ACTIVATEAPP && !w)) menu::ReleaseCameraMouse();
     const auto mode = OverlayMouseMode();
     // Own the entire Escape press. Auto-repeat and key-up can arrive after
     // the overlay closes and would otherwise open the game's pause menu.
