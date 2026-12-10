@@ -34,7 +34,11 @@ $supportedGameHashes = @(
     'BDE071012DC9FD1DFF41EBF5CC85C10862AA9F9600DB3478D3D045487915F16F' # 27267753
     '180D7EC06FF178C2AE2ADBF7DEE3D6D5CFC2D6E60701E0561C5132AE6148423E' # 27236198
 )
-if ((Get-FileHash -LiteralPath $exe).Hash -notin $supportedGameHashes) {
+$gameHash = (Get-FileHash -LiteralPath $exe).Hash
+if ($gameHash -eq '669F09A3627B38E7CA06119B6F39A6220142EA0DD7D417CF2765D531291C73E1') {
+    throw 'Steam staging 27290801 detected. DirtyTools gameplay features are unavailable on this build. DirtyLib station services are available as a separate download.'
+}
+if ($gameHash -notin $supportedGameHashes) {
     throw 'This DirtyTools release supports Steam staging builds 27267753 and 27236198. The game executable differs.'
 }
 if (Get-Process -Name dirttown -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq $exe }) {
@@ -79,6 +83,7 @@ $priorModHash += 'B86E313F4DE574BAFA593AAF21D9104B322D5FE2EB7B1A3176469CDDDAE2FC
 $priorModHash += '19333DE5E4CBB391D30738B4363F210AC6C00F1B5B566203BA93D52948BA068B'
 $priorModHash += 'BB445632C9F2B09F5110A047C5023D44778A2A9D9269996F08B1205A18B84C0D'
 $priorModHash += 'E56781278ACCAAE2FCB22C88D38380717CB4ED8EC6DCD4D3C401EE42D6F84A63'
+$priorModHash += '624A911243F7FAE326F71EC1EC2622681E0FD587F91978EBCD1A94451EBA32B7' # public r6
 $allowed = @{ $mod = $priorModHash }
 $allowed["$catalogues\free.toml"] = @($oldFree)
 $allowed["$catalogues\expanded-free.toml"] = @($oldExpandedFree)

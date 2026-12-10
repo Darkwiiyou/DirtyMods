@@ -33,15 +33,24 @@ $payloadRoot=$PSScriptRoot
 $compatibility='mods/DirtyLib/compatibility.json'
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'package_release.py') -PathType Leaf) {
     $payloadRoot=Join-Path $PSScriptRoot 'build/package'
+    $manifestName='compatibility.json'
+    $packageCommand='python package_release.py'
+    $stationManifest=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'compatibility-27290801.json') | ConvertFrom-Json
+    if ((Get-FileHash -LiteralPath $exe).Hash -eq $stationManifest.exe_sha256) {
+        $payloadRoot=Join-Path $PSScriptRoot 'build/package-27290801'
+        $manifestName='compatibility-27290801.json'
+        $packageCommand+=' --station-27290801'
+    }
     $staged=Join-Path $payloadRoot $compatibility
     if (!(Test-Path -LiteralPath $staged -PathType Leaf) -or
         !(Test-Path -LiteralPath (Join-Path $payloadRoot 'release.json') -PathType Leaf) -or
-        (Get-FileHash -LiteralPath $staged).Hash -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'compatibility.json')).Hash) {
-        throw 'Build and stage the current DirtyLib package first: run Build.cmd, then python package_release.py in the DirtyLib project folder. You can also run Install.cmd from the extracted release ZIP.'
+        (Get-FileHash -LiteralPath $staged).Hash -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $manifestName)).Hash) {
+        throw "In the DirtyLib project folder, run Build.cmd and then $packageCommand. You can also run Install.cmd from the extracted release ZIP."
     }
 }
 $support=Get-Content -Raw -LiteralPath (Join-Path $payloadRoot $compatibility) | ConvertFrom-Json
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $support.exe_sha256) {throw "DirtyLib requires the executable for build $($support.build)."}
+if ($support.edition -eq 'station' -and (Get-FileHash -LiteralPath (Join-Path $game 'data.pack')).Hash -ne $support.pack_sha256) {throw "DirtyLib requires the pack for build $($support.build)."}
 if (Get-Process dirttown -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq $exe }) {throw 'Close Dirt Town before installing DirtyLib.'}
 $manifest=Get-Content -Raw -LiteralPath (Join-Path $payloadRoot 'release.json') | ConvertFrom-Json
 $payloads=@('version.dll','mods/DirtyLib/DirtyLib.dll','mods/DirtyLib/compatibility.json')
@@ -82,4 +91,5 @@ try {
     foreach ($job in $pending) { if([IO.File]::Exists($job.stage)){[IO.File]::Delete($job.stage)} }
 }
 Write-Output "DirtyLib verified at $game\mods\DirtyLib\DirtyLib.dll"
+if ($support.edition -eq 'station') {Write-Output "Build $($support.build) supports station offers, prices and shipment registration. Vehicle and terrain services are unavailable."}
 

@@ -66,6 +66,13 @@ uintptr_t Fn(const Code&){return 0;}
 
 int main(){
     auto api=DirtyLib_GetVehicleAPI(1);
+    auto diagnostics=DirtyLib_GetDiagnosticsAPI(1);
+    assert(diagnostics&&diagnostics->size==sizeof(*diagnostics)&&!DirtyLib_GetDiagnosticsAPI(2));
+    DirtyTiming timing{sizeof(timing)};
+    assert(diagnostics->timing(DPROF_PAYLOAD,&timing)==1&&diagnostics->timing(DPROF_PHASE_COUNT,&timing)==-1);
+    DirtyWheelMotion wheelMotion{sizeof(wheelMotion)};
+    assert(diagnostics->wheelMotion(0,0,&wheelMotion)==0);
+    wheelMotion.size=0;assert(diagnostics->wheelMotion(0,0,&wheelMotion)==-1);
     assert(api && api->size==sizeof(*api) && !DirtyLib_GetVehicleAPI(2));
     assert(api->enumerate(nullptr,0)==-1 && !api->atSlot(0));
 
@@ -117,11 +124,48 @@ int main(){
     assert(!api->clearAxis("Rival",a,"hydraulic") && api->clearAxis("Test",a,"hydraulic"));
     assert(read(machines[0])&&value==.25f);
 
+    // Exercise the exported machinery table and actual native-step dispatcher.
+    // Only the terminal physics call is substituted; handles and binding are real.
+    auto machinery=DirtyLib_GetMachineryAPI(1);
+    assert(machinery&&machinery->size==sizeof(*machinery)&&!DirtyLib_GetMachineryAPI(2));
+    DirtyMachinerySpec spec{};spec.size=sizeof(spec);strcpy_s(spec.vehicleClass,"fixture");
+    spec.bodyCount=1;spec.wheelCount=2;spec.axisCount=1;strcpy_s(spec.axes[0],"hydraulic");
+    spec.suspensionHz=2;spec.dampingRatio=.6f;
+    std::array<char,0x130> bodySpec{};vectorAt(definition.data(),0x20,bodySpec.data(),bodySpec.size());
+    machineryadapter::hooked=true;
+    assert(machinery->registerRig("Test",&spec)==1 && machinery->registerRig("Test",&spec)==1);
+    assert(machinery->registerRig("Rival",&spec)==-2);
+    auto changed=spec;changed.suspensionHz=3;assert(machinery->registerRig("Test",&changed)==-2);
+    changed=spec;changed.axisCount=17;assert(machinery->registerRig("Test",&changed)==-1);
+    static float dispatched=0;
+    machineryadapter::original=+[](char*,void*,float,const dirtymachinery::CabInput* cab){dispatched=cab?cab->levers[0]:-9;};
+    DirtyMachineryCommand command{};command.size=sizeof(command);command.axisMask=1;command.axes[0]=.5f;
+    assert(machinery->submit("Rival",a,&command)==-2);
+    assert(machinery->submit("Test",a,&command)==1);
+    command.axes[0]=-.25f;assert(machinery->submit("Test",b,&command)==1);
+    command.axes[0]=NAN;assert(machinery->submit("Test",a,&command)==-1);
+    dirtymachinery::CabInput cab{};cab.levers[0]=.9f;cab.base[0]=17;
+    auto step=[&](uintptr_t machine){machineryadapter::step(reinterpret_cast<char*>(machine),siteMemory.data(),1.f/60,&cab);};
+    step(machines[0]);assert(dispatched==.5f && cab.levers[0]==.9f && cab.base[0]==17);
+    step(machines[1]);assert(dispatched==-.25f);
+    tick(42);step(machines[0]);assert(dispatched==.5f);
+    tick(43);step(machines[0]);assert(dispatched==.9f); // expiry fails through
+    command.axes[0]=.5f;assert(machinery->submit("Test",a,&command)==1);
+    assert(machinery->clear("Rival",a)==-2 && machinery->clear("Test",a)==1);
+    step(machines[0]);assert(dispatched==.9f);
+    command.axes[0]=.75f;assert(machinery->submit("Test",b,&command)==1);
+    int32_t pressed=0;float toggles[]={1};vectorAt(first.data(),0x10a0,toggles,1);
+    assert(machinery->cabToggle(a,"hydraulic",&pressed)==1 && pressed);
+    assert(!machinery->cabToggle(a,"missing",&pressed));
+    assert(machinery->bodyContact(a,-1,&pressed)==-1);
+    puts("Machinery: version, immutable registration, ownership, named channels, twin input isolation, caller data preservation, expiry, clear and cab reads passed.");
+
     GameString stockType{};
     copy(stockType,"stock_hauler",12);
     types[1]=&stockType;
     machines[1]=uintptr_t(replacement.data());
     assert(!api->wheel(b,0,&w) && !api->axis("Test",b,"hydraulic",1));
+    step(machines[1]);assert(dispatched==.9f && !machinery->submit("Test",b,&command));
     auto hauler=api->atSlot(1);
     DirtyVehicleVec position{};
     assert(hauler!=b && !api->pose(hauler,0,&pose));
@@ -131,6 +175,7 @@ int main(){
     machines[0]=0;assert(!api->atSlot(0));machines[0]=uintptr_t(first.data());
     assert(api->atSlot(0)!=a);
     auto current=api->atSlot(0);tick(1);assert(api->atSlot(0)!=current);
+    step(machines[0]);assert(dispatched==.9f);
     current=api->atSlot(0);walker=55;assert(api->atSlot(0)!=current);
     current=api->atSlot(0);siteMemory[8]=1;assert(!api->atSlot(0));
     siteMemory[8]=0;assert(api->atSlot(0)!=current);

@@ -61,6 +61,8 @@ namespace game {
         uintptr_t creative_pipe_dimensions=0, creative_pipe_body=0, creative_pipe_pose=0;
         uintptr_t creative_schedule = 0, creative_tick = 0, creative_rebuild = 0, creative_busy = 0;
         Code rock_chain_release{}; // Identifies the staging chain-end layout used by the rock and pipe editors.
+        Code creative_item_interlock{}, creative_remove_slot{};
+        uintptr_t creative_species=0;
         uintptr_t tuning_scan_begin=0xC80, tuning_scan_end=0x1000;
         // AvatarConfig walk, run, jump, swim, rock carrying mass and reach.
         uintptr_t foot_controls[6]{0x0C,0x14,0x28,0x4C,0xFC,0x100};

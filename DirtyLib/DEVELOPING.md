@@ -1,5 +1,12 @@
 # Developing a DirtyLib client
 
+Steam staging 27290801 supports station offers, price updates and same-ID shipment registration. Its compatibility manifest lists those capabilities. On 27267753 the full runtime adds four optional versioned interfaces. Clients can check availability before activating a feature.
+
+- [Simulation and lifecycle events](sdk/RUNTIME.md) report site, seat, roster and simulation changes.
+- [Machinery](sdk/MACHINERY.md) handles per-instance drive commands, wheel assembly, payload mass and contact.
+- [Material transfers](sdk/MATERIALS.md) let a client prepare, commit or cancel a measured transfer.
+- [Physics diagnostics](sdk/DIAGNOSTICS.md) expose wheel motion and timing samples.
+
 ## Dependency and lifecycle
 
 Build a 64-bit Windows DLL with the headers in sdk. Deploy the client under <game>/mods/<your-mod>/ and install DirtyLib v1. Supply native vehicle definitions, controllers and models as a separate game vehicle package. MJDT10/station/station.cpp and NativeAsphalt/station/station.cpp are complete clients in the original Dirt Town Modding project.
@@ -21,7 +28,7 @@ The exported signature is `const DirtyApi* DirtyLib_GetAPI(uint32_t version)` wi
 | `void enableDt10Grade(void)` | Requests the build-specific DT10 grade sensor adapter. It shares the game's input slot with generic axes. |
 | `int gradePanel(int toggle)` | Returns 0 inactive, 1 manual or 2 holding for a recently observed locally controlled DT10. A nonzero argument requests a short-lived toggle. |
 
-DirtyAction is `void (*)(int value)`. Identifiers accept 1â€“80 ASCII letters, digits, dots, underscores or hyphens. Registration strings are copied. Native menu callbacks execute on the game window thread. Keep callbacks short and keep their DLL loaded. The v1 lifecycle covers registration, queued application and process exit. There are no generic tick, vehicle-spawn, despawn, unload, unregister or rollback callbacks.
+DirtyAction is `void (*)(int value)`. Identifiers accept 1Ã¢â‚¬â€œ80 ASCII letters, digits, dots, underscores or hyphens. Registration strings are copied. Native menu callbacks execute on the game window thread. Keep callbacks short and keep their DLL loaded. The v1 lifecycle covers registration, queued application and process exit. There are no generic tick, vehicle-spawn, despawn, unload, unregister or rollback callbacks.
 
 ### Register a vehicle listing and a settings checkbox
 

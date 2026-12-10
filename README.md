@@ -5,11 +5,17 @@ Two independent mods for the Windows x64 Steam staging branch of Dirt Town. Down
 | Mod | What it adds | Default key | Steam staging builds |
 | --- | --- | --- | --- |
 | [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **Ctrl+F6** | 27267753 and 27236198 |
-| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | **F10** with the station closed | 27267753 |
+| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | **F10** with the station closed | 27267753 (full), 27290801 (station services) |
+
+## Steam staging 27290801
+
+Use **DirtyLib-v1-27290801.zip** for station offers, price changes and single-vehicle shipment registration. Vehicle physics, terrain editing and DirtyTools gameplay features still require a port. A test client on this build registered one station offer, changed its price and verified a single matching shipment in a disposable game. Purchase, delivery and driving on a playable site remain unverified.
+
+On **27267753**, the full DirtyLib edition adds simulation events, per-machine drive and payload control, measured material transfers and wheel diagnostics. DirtyTools retains the r6 gameplay features on both supported builds. Its installer now identifies 27290801 and explains which download works there.
 
 ## Install
 
-1. Close Dirt Town. Under **Assets**, download **DirtyTools-27267753.zip** or **DirtyLib-v1-27267753.zip** from [DirtyMods Releases](https://github.com/Darkwiiyou/DirtyMods/releases/latest).
+1. Close Dirt Town. Under **Assets**, download the DirtyLib ZIP matching your build or **DirtyTools-27267753.zip** for either supported DirtyTools build from [DirtyMods Releases](https://github.com/Darkwiiyou/DirtyMods/releases/latest).
 2. Right-click the ZIP, choose **Extract All**, open the extracted folder and double-click **Install.cmd**. The installer finds your Steam library and checks the game build. If you want both mods, extract each ZIP into its own folder and run both installers.
 3. Start Dirt Town through Steam and use the key shown above.
 
@@ -128,7 +134,7 @@ Install Visual Studio with Desktop development with C++ and Python 3. From the `
 python package_release.py
 ```
 
-The build runs adapter, grade, track, vehicle and terrain checks. Packaging writes the installable ZIP under `Releases/`. [SDK guide](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/DEVELOPING.md) · [Vehicle SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/VEHICLES.md) · [Terrain SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/TERRAIN.md)
+Run `python package_release.py --station-27290801` to package the station edition. The build also checks simulation events, machinery, material transfers and diagnostics. Packaging writes the installable ZIP under `Releases/`. [SDK guide](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/DEVELOPING.md) · [Vehicle SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/VEHICLES.md) · [Terrain SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/TERRAIN.md)
 
 </details>
 

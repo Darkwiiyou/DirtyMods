@@ -22,7 +22,19 @@ cl /nologo /O2 /MT /EHsc /std:c++17 tests\clients.cpp /Fobuild\clients.obj /Febu
 cl /nologo /O2 /MT /EHsc /std:c++17 /LD /DDIRTYLIB_NATIVE_CLIENT_TEST tests\clients.cpp /Fobuild\native_clients.obj /Febuild\native_clients.dll || exit /b 1
 cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\vehicle_instances.cpp /Fobuild\vehicle_instances.obj /Febuild\vehicle_instances.exe /link user32.lib advapi32.lib || exit /b 1
 build\vehicle_instances.exe || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\runtime_events.cpp /Fobuild\runtime_events.obj /Febuild\runtime_events.exe /link user32.lib || exit /b 1
+build\runtime_events.exe || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\machinery.cpp /Fobuild\machinery.obj /Febuild\machinery.exe /link user32.lib || exit /b 1
+build\machinery.exe || exit /b 1
 call tests\run-terrain.cmd || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\materials.cpp /Fobuild\materials.obj /Febuild\materials.exe || exit /b 1
+build\materials.exe || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\material_api.cpp /Fobuild\material_api.obj /Febuild\material_api.exe || exit /b 1
+build\material_api.exe || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\diagnostics.cpp /Fobuild\diagnostics.obj /Febuild\diagnostics.exe || exit /b 1
+build\diagnostics.exe || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\discharge.cpp /Fobuild\discharge.obj /Febuild\discharge.exe || exit /b 1
+build\discharge.exe || exit /b 1
 popd
 
 

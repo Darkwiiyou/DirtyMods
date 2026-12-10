@@ -16,6 +16,11 @@ bool nativeLever(const char*,const LeverName* name,double* value,bool* toggle) {
 int main() {
     auto api=DirtyLib_GetAPI(1);
     assert(api && !DirtyLib_GetAPI(2) && api->size==sizeof(*api));
+    auto runtime=DirtyLib_GetRuntimeAPI(1);
+    assert(runtime && runtime->size==sizeof(*runtime) && runtime->version==1 && !DirtyLib_GetRuntimeAPI(2));
+    DirtyRuntimeStatus runtimeStatus{sizeof(runtimeStatus)};
+    runtimeadapter::initialize();
+    assert(runtime->status(&runtimeStatus) && runtimeStatus.state==DIRTY_RUNTIME_UNSUPPORTED && !runtimeStatus.active);
     assert(!exactExecutable());
     assert(api->offer("Demo","custom_rig","First",150,1));
     assert(api->offer("Demo","custom_rig","First",150,1));

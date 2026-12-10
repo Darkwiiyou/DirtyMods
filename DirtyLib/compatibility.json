@@ -13,6 +13,10 @@
     "model-pose-v1",
     "model-pose-owner-v1",
     "station-category-v1",
-    "station-trailer-reload-v1"
+    "station-trailer-reload-v1",
+    "simulation-events-v1",
+    "machinery-physics-v1",
+    "material-transfers-v1",
+    "physics-diagnostics-v1"
   ]
 }

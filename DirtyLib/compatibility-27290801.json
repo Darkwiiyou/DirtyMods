@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "build": "27290801",
+  "exe_sha256": "669f09a3627b38e7ca06119b6f39a6220142ea0dd7d417cf2765d531291c73e1",
+  "pack_sha256": "5e8abf264947f3e25e741cf5937c1a087e21cb69e4c560aa150173dbacf9fe28",
+  "client_contracts": [],
+  "capabilities": ["station-offers", "station-prices", "station-shipments"],
+  "edition": "station"
+}
