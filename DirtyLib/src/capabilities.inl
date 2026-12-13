@@ -1,0 +1,121 @@
+#include "../sdk/dirtycapabilities.h"
+
+namespace dirtycaps {
+int query(uint32_t service,DirtyCapability* out){
+    if(!out||out->size<sizeof(*out)||!service||service>DIRTY_SERVICE_LAST)return 0;
+    *out={sizeof(*out),service,1,0,DIRTY_CAP_STARTING,{}};
+    auto result=[&](uint32_t state,const char* reason){
+        out->state=state;
+        std::strncpy(out->reason,reason,sizeof(out->reason)-1);
+        return 1;
+    };
+    if(!runtimeadapter::initialized)return result(DIRTY_CAP_STARTING,"Build selection in progress");
+    const bool legacy=nativeReady,staging=dirtyvehicles::staging;
+    out->build=stationLayout==&station45207?27345207:stationLayout==&station14317?27314317:stationLayout==&station90801?27290801:stationLayout==&station67753?27267753:0;
+    if(service==DIRTY_SERVICE_SETTINGS||service==DIRTY_SERVICE_TIMING)
+        return result(DIRTY_CAP_READY,"Process-local service");
+    if(!out->build)return result(DIRTY_CAP_UNSUPPORTED,"Executable or adapter unavailable");
+    if(service==DIRTY_SERVICE_SIMULATION_SDK)
+        return staging ? result(DIRTY_CAP_READY,"Additive machine registration and solo observations. Check plan and per-instance results")
+                       : result(DIRTY_CAP_UNSUPPORTED,"Requires a staging machine adapter");
+    if(service==DIRTY_SERVICE_SAVE_MIGRATION)
+        return result(DIRTY_CAP_UNSUPPORTED,"No migration for machines already purchased");
+    if(service==DIRTY_SERVICE_IMPORT||service==DIRTY_SERVICE_ADDITIVE_REVISION){
+        if(!staging)return result(DIRTY_CAP_UNSUPPORTED,"Live import requires a staging station build");
+        if(!drops::enabled())return result(DIRTY_CAP_DISABLED,"Live drops are disabled");
+        return dirtyvehicles::messageThread?result(DIRTY_CAP_READY,"Additive drops enabled; check individual result"):
+            result(DIRTY_CAP_STARTING,"Waiting for the game message thread");
+    }
+    if(service==DIRTY_SERVICE_STATION||service==DIRTY_SERVICE_ACTIONS)
+        return dirtyvehicles::messageThread?result(DIRTY_CAP_READY,"Game message service started; check individual request"):
+            result(DIRTY_CAP_STARTING,"Waiting for the game message thread");
+    if(service==DIRTY_SERVICE_NATIVE_FAMILIES){
+        const int provider=nativefamilies::providerState;
+        if(provider<0)return result(DIRTY_CAP_CONFLICT,"Native family provider could not attach");
+        if(provider>0)return result(DIRTY_CAP_READY,"Family dispatcher attached; check individual reader and item registration");
+        return result(DIRTY_CAP_REGISTER,"Check registration for the requested family and item");
+    }
+    if(service==DIRTY_SERVICE_RUNNING_GEAR){
+        std::lock_guard guard(dirtygear::mutex);
+        if(dirtygear::conflict)return result(DIRTY_CAP_CONFLICT,"Running gear adapter rejected");
+        return dirtygear::installed?result(DIRTY_CAP_READY,"Running gear provider installed"):
+            result(DIRTY_CAP_REGISTER,"Register running gear to attach the provider");
+    }
+    if(!legacy&&!staging)return result(DIRTY_CAP_UNSUPPORTED,"Station edition without a solo site adapter");
+    if(!staging&&(service==DIRTY_SERVICE_OUTLET||service==DIRTY_SERVICE_WHEEL_OWNER))
+        return result(DIRTY_CAP_UNSUPPORTED,"Requires a staging station profile");
+    if(service==DIRTY_SERVICE_SIMULATION){
+        DirtyRuntimeStatus status{sizeof(status)};
+        runtimeadapter::status(&status);
+        if(status.state!=DIRTY_RUNTIME_READY)return result(status.state,status.reason);
+    }
+    if(!legacy&&(service==DIRTY_SERVICE_ATTACHMENTS||service==DIRTY_SERVICE_WHEELS||
+        service==DIRTY_SERVICE_WHEEL_DIAGNOSTICS||service==DIRTY_SERVICE_CLASS_AXES||
+        service==DIRTY_SERVICE_MODEL_POSE||service==DIRTY_SERVICE_MACHINERY||
+        service==DIRTY_SERVICE_MATERIAL_TRANSFER))
+        return result(DIRTY_CAP_UNSUPPORTED,"No verified adapter for this operation on this build");
+    if(service==DIRTY_SERVICE_MODEL_POSE||service==DIRTY_SERVICE_CLASS_AXES||
+       (service==DIRTY_SERVICE_INSTANCE_AXES&&legacy)){
+        int provider=service==DIRTY_SERVICE_MODEL_POSE?dirtyvehicles::poseProvider.load():dirtyvehicles::axisProvider.load();
+        if(provider<0)return result(DIRTY_CAP_CONFLICT,"Native provider unavailable");
+        if(!provider)return result(DIRTY_CAP_REGISTER,"Provider attaches on first use");
+        if(service!=DIRTY_SERVICE_INSTANCE_AXES)return result(DIRTY_CAP_READY,"Provider attached");
+    }
+    if(service==DIRTY_SERVICE_MACHINERY||(service==DIRTY_SERVICE_INSTANCE_AXES&&staging)){
+        if(machineryadapter::cabConflict)return result(DIRTY_CAP_CONFLICT,"Cab provider unavailable");
+        if(!machineryadapter::hooked)return result(DIRTY_CAP_REGISTER,"Provider attaches on first compatible request");
+    }
+    if(GetCurrentThreadId()!=dirtyvehicles::messageThread)
+        return result(DIRTY_CAP_GAME_THREAD,"Query from a game-thread callback to check the current site");
+    dirtyvehicles::World world;
+    if(!dirtyvehicles::currentWorld(world)){
+        if(!dirtyvehicles::revisionMatches())return result(DIRTY_CAP_CONFLICT,"Site profile revision or anchor check failed");
+        return result(DIRTY_CAP_SOLO_SITE,"A loaded local solo site is required");
+    }
+    if(service==DIRTY_SERVICE_TERRAIN||service==DIRTY_SERVICE_MATERIAL_PROPERTIES||
+       service==DIRTY_SERVICE_MATERIAL_TRANSFER||service==DIRTY_SERVICE_OUTLET){
+        if(dirtyterrain::current()!=DTERR_OK)return result(DIRTY_CAP_CONFLICT,"Site grid or ledger unavailable");
+        if(dirtyterrain::context.poisoned)return result(DIRTY_CAP_CONFLICT,"Terrain rollback failed; reload the site");
+        if(service!=DIRTY_SERVICE_TERRAIN){
+            dirtymaterials::Catalog catalog;
+            if(!dirtymaterials::readCatalog(catalog))return result(DIRTY_CAP_CONFLICT,"Material density calibration unavailable");
+        }
+        if(service==DIRTY_SERVICE_OUTLET&&!dirtyoutlet::available(0))
+            return result(DIRTY_CAP_CONFLICT,"Native outlet or ledger unavailable, or unresolved emission");
+    }
+    if(service==DIRTY_SERVICE_OBSERVED_LIFECYCLE)return result(DIRTY_CAP_READY,"Sampled ticks only, no native physics phase");
+    if(service==DIRTY_SERVICE_INSTANCE_AXES&&staging)return result(DIRTY_CAP_READY,"Format-2 cab levers only");
+    return result(DIRTY_CAP_READY,"Solo game thread; check the operation result for this target");
+}
+}
+extern "C" __declspec(dllexport) const DirtyCapabilityApi* DirtyLib_GetCapabilityAPI(uint32_t version){
+    static const DirtyCapabilityApi api{sizeof(api),1,DIRTY_SERVICE_LAST,dirtycaps::query};
+    return version==1?&api:nullptr;
+}
+extern "C" __declspec(dllexport) const DirtyRuntimeApi* DirtyLib_GetObservedRuntimeAPI(uint32_t version){
+    static const DirtyRuntimeApi api{sizeof(api),1,runtimeadapter::observeSite,
+        +[](const char* owner,uint64_t token){return runtimeadapter::observed.unsubscribe(owner,token);},
+        +[](DirtyRuntimeStatus* out){return runtimeadapter::observed.status(out);}};
+    return version==1?&api:nullptr;
+}
+extern "C" __declspec(dllexport) int DirtyLib_GetWheelOwnerV1(DirtyVehicle handle,int32_t wheel,int32_t* body){
+    if(!dirtyvehicles::staging||!body||wheel<0||wheel>=64)return 0;
+    auto row=dirtyvehicles::resolve(handle);
+    if(!row||!row->definition)return 0;
+    uintptr_t contact=0,bodies[3]{};
+    uint32_t owner=0;
+    if(!dirtyvehicles::span(row->machine,0xf18,0x1a0,wheel,contact)||!game::ReadAt(contact,owner)||
+       owner==UINT32_MAX||!game::ReadAt(row->machine+0x1078,bodies)||!bodies[0]||
+       bodies[1]<bodies[0]||bodies[2]<bodies[1]||(bodies[1]-bodies[0])%224||
+       bodies[1]-bodies[0]>128*224)return 0;
+    int32_t selected=-1;
+    for(auto p=bodies[0];p<bodies[1];p+=224){
+        uint32_t id=0;
+        if(!game::ReadAt(p,id))return 0;
+        if(id!=owner)continue;
+        if(selected!=-1)return 0;
+        selected=int32_t((p-bodies[0])/224);
+    }
+    if(selected<0)return 0;
+    *body=selected;return 1;
+}

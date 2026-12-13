@@ -7,7 +7,7 @@
 // mouse capture lets go while the menu is open, and on GetRawInputData / GetRawInputBuffer so the
 // camera stays still: SDL3 reads the mouse on a raw-input thread of its own, never through the game
 // window's WM_INPUT, so the window hook alone cannot hold the mouse back.
-// Insert toggles the menu. It stays loaded for as long as the game runs (inject.py can still ask it to unload).
+// F6 toggles the menu. It stays loaded for as long as the game runs (inject.py can still ask it to unload).
 #include <windows.h>
 #include <d3d12.h>
 #include <dxgi1_4.h>
@@ -19,6 +19,7 @@
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx12.h"
 #include "menu.h"
+#include "overlay_input.h"
 #include "ui.h"
 #include "keys.h"
 #include "hooks.h"
@@ -273,7 +274,7 @@ static void Shutdown() {
 }
 
 // SDL receives relative motion directly. The overlay only has to hand it
-// back, confine the cursor, and keep ImGui from interpreting camera look as UI input.
+// back, confine the cursor, and keep the tool's screen point fixed during camera look.
 static void UpdateOverlayMouse() {
     using Mode = menu::MouseMode;
     static Mode previous = Mode::Closed;
@@ -282,11 +283,18 @@ static void UpdateOverlayMouse() {
     const Mode mode = menu::Mouse();
     auto& io = ImGui::GetIO();
     if (mode != previous) {
-        io.ClearEventsQueue();
-        io.ClearInputKeys();
-        io.ClearInputMouse();
+        if (mode==Mode::Closed || previous==Mode::Closed) {
+            io.ClearEventsQueue();
+            io.ClearInputKeys();
+            io.ClearInputMouse();
+        }
         if (mode == Mode::Camera && GetForegroundWindow() == g_hwnd) {
-            haveSaved = GetCursorPos(&saved) != FALSE;
+            const auto point=menu::ToolMouse();
+            haveSaved = point.x>=0 && point.y>=0 && point.x<io.DisplaySize.x && point.y<io.DisplaySize.y;
+            if (haveSaved) {
+                saved={LONG(point.x),LONG(point.y)};
+                haveSaved=ClientToScreen(g_hwnd,&saved)!=FALSE;
+            }
             RECT area{};
             if (GetClientRect(g_hwnd, &area)) {
                 MapWindowPoints(g_hwnd, nullptr, reinterpret_cast<POINT*>(&area), 2);
@@ -453,21 +461,13 @@ static BOOL WINAPI HkSetCursorPos(int x, int y) {
 // With the menu open, only freelook mode passes mouse movement. Both modes filter world
 // clicks and wheel input. Releases still go through:
 // a button held down when the menu opened is let go as usual.
-static void FilterOverlayMouse(RAWINPUT* r, menu::MouseMode mode) {
-    if (mode == menu::MouseMode::Closed || r->header.dwType != RIM_TYPEMOUSE) return;
-    RAWMOUSE& m = r->data.mouse;
-    if (mode == menu::MouseMode::Cursor && !(m.usFlags & MOUSE_MOVE_ABSOLUTE)) m.lLastX = m.lLastY = 0;     // absolute (remote desktop, tablets): a zero would jump
-    const USHORT ups = RI_MOUSE_BUTTON_1_UP | RI_MOUSE_BUTTON_2_UP | RI_MOUSE_BUTTON_3_UP | RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_UP;
-    m.usButtonFlags &= ups;
-    m.usButtonData = 0;
-}
 static menu::MouseMode OverlayMouseMode() { return R.ready && !g_unloaded ? menu::Mouse() : menu::MouseMode::Closed; }
 
 static UINT WINAPI HkGetRawInputData(HRAWINPUT h, UINT cmd, LPVOID data, PUINT size, UINT header) {
     InHook in;
     UINT n = oGetRawInputData(h, cmd, data, size, header);
     if (cmd == RID_INPUT && data && n != UINT(-1) && n >= sizeof(RAWINPUTHEADER) + sizeof(RAWMOUSE))
-        FilterOverlayMouse(static_cast<RAWINPUT*>(data), OverlayMouseMode());
+        overlay_input::FilterMouse(static_cast<RAWINPUT*>(data), OverlayMouseMode());
     return n;
 }
 static UINT WINAPI HkGetRawInputBuffer(PRAWINPUT data, PUINT size, UINT header) {
@@ -477,7 +477,7 @@ static UINT WINAPI HkGetRawInputBuffer(PRAWINPUT data, PUINT size, UINT header) 
     if (data && n != UINT(-1) && n > 0 && mode != menu::MouseMode::Closed) {
         RAWINPUT* r = data;
         for (UINT i = 0; i < n; ++i) {
-            FilterOverlayMouse(r, mode);
+            overlay_input::FilterMouse(r, mode);
             r = reinterpret_cast<RAWINPUT*>((reinterpret_cast<uintptr_t>(r) + r->header.dwSize + 7) & ~uintptr_t(7));   // blocks are 8-aligned
         }
     }
@@ -490,45 +490,33 @@ static LRESULT CALLBACK HkWndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (!g_unload && game::OnMainThread()) creative::ReceiveDelivery(w, presentDepth != 0);
         return 0;
     }
-    const bool firstPress = !(l & (1 << 30));
-    if ((m == WM_KEYDOWN || m == WM_SYSKEYDOWN) && firstPress) {
-        if (keys::Capturing() < 0 && keys::Vk(keys::Menu) && (GetKeyState(VK_CONTROL) & 0x8000) && int(w) == keys::Vk(keys::Menu)) return 0;   // the menu key is the trainer's (Trainer::Tick toggles it); the game does not get it
-    }
+    const bool keyDown = m == WM_KEYDOWN || m == WM_SYSKEYDOWN;
+    if (keyDown && keys::Capturing() < 0 && int(w) == keys::Vk(keys::Menu)) return 0;
     if (m == WM_KILLFOCUS || (m == WM_ACTIVATEAPP && !w)) menu::ReleaseCameraMouse();
     const auto mode = OverlayMouseMode();
     // Own the entire Escape press. Auto-repeat and key-up can arrive after
     // the overlay closes and would otherwise open the game's pause menu.
-    static bool escapeHeld=false;
-    if (m==WM_KILLFOCUS || (m==WM_ACTIVATEAPP && !w)) escapeHeld=false;
-    if (w==VK_ESCAPE && (m==WM_KEYDOWN || m==WM_SYSKEYDOWN)) {
-        if (firstPress) {
-            escapeHeld=mode!=menu::MouseMode::Closed;
-            if (escapeHeld && keys::Capturing()<0) menu::Close();
-        }
-        if (escapeHeld) return 0;
-    }
-    if (w==VK_ESCAPE && (m==WM_KEYUP || m==WM_SYSKEYUP) && escapeHeld) {
-        escapeHeld=false;
+    static overlay_input::EscapePress escape;
+    bool back = false;
+    if (escape.Handle(m, w, l, mode != menu::MouseMode::Closed, back)) {
+        if (back && keys::Capturing() < 0) menu::Back();
         return 0;
     }
     if (mode != menu::MouseMode::Closed) {
         const bool camera = mode == menu::MouseMode::Camera;
-        // Deliver releases even during camera look so a drag that started on
-        // a widget releases the backend's Win32 capture.
-        if (!camera || m == WM_KILLFOCUS || m == WM_SETFOCUS || m == WM_LBUTTONUP ||
-            m == WM_MBUTTONUP || m == WM_RBUTTONUP || m == WM_XBUTTONUP)
+        const bool typing = keys::Capturing() >= 0 || ImGui::GetIO().WantTextInput;
+        const int mouseKey = overlay_input::PressedMouseKey(m, w);
+        bool lookPress=false;
+        if (!typing && keys::On())
+            for (auto id : {keys::FlyMouse, keys::LookHold})
+                lookPress |= keys::Vk(id) && ((keyDown && int(w)==keys::Vk(id)) || mouseKey==keys::Vk(id));
+        if (overlay_input::SendToOverlay(m,mode,lookPress))
             ImGui_ImplWin32_WndProcHandler(h, m, w, l);
         if (camera && m == WM_SETCURSOR && LOWORD(l) == HTCLIENT) { SetCursor(nullptr); return TRUE; }
-        if (camera && (m == WM_MOUSEMOVE || m == WM_INPUT)) return CallWindowProcW(oWndProc, h, m, w, l);
-        switch (m) {
-        case WM_INPUT:
-            return DefWindowProcW(h, m, w, l);           // raw mouse/keys: keep the game from seeing them
-        case WM_MOUSEMOVE: case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN:
-        case WM_LBUTTONDBLCLK: case WM_RBUTTONDBLCLK: case WM_MBUTTONDBLCLK:
-        case WM_XBUTTONDOWN: case WM_XBUTTONDBLCLK: case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL:
-        case WM_KEYDOWN: case WM_CHAR: case WM_SETCURSOR:
+        if (lookPress) return 0;
+        if (overlay_input::BlockMessage(m, mode, typing)) {
+            if (m == WM_INPUT) return DefWindowProcW(h, m, w, l);
             return m == WM_SETCURSOR ? TRUE : 0;
-        default: break;                                   // key/button releases still reach the game (no stuck keys)
         }
     }
     return CallWindowProcW(oWndProc, h, m, w, l);

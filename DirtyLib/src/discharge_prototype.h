@@ -1,13 +1,14 @@
 #pragma once
 #include "material_transfer.h"
-// Experimental policy only. No loaded-site export until the grain submission
-// phase and save boundary have been verified. Shared by host and native fixtures.
+// The public outlet reuses the reservation and accounting policy only.
+// Raw queue access at the end of this file is for the 27267753 fixture.
 namespace dirtydischarge {
 struct Request {uint64_t site;int tick;uint32_t material,count;double density;float position[3],velocity[3];};
 struct Result {uint32_t reserved=0,accepted=0;double acceptedKg=0;bool recoveryRequired=false;};
 class Pump {
     uint64_t site=0;int tick=-1;uint32_t used=0;bool busy=false,blocked=false;
 public:
+    bool recoveryRequired() const{return blocked;}
     // One shared pump limits all owners to 96 grains/tick. Caller retains any
     // quantity not reserved. A durable reservation precedes every native write.
     // settle commits accepted count and refunds the unaccepted reservation.

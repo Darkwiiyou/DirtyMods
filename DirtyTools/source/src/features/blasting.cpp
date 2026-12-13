@@ -60,7 +60,7 @@ struct Blasting : Feature {
 
     const char* Name() override { return "Drill & dynamite"; }
     const char* Page() override { return "Blasting"; }
-    const char* Tab() override { return "World"; }
+    const char* Tab() override { return "Game"; }
     int Order() override { return 18; }
     bool Any() { return unlimited || instant || fast || noDelay || noSafe || reach != 1 || depth != 1 || size != 1 || toss != 1; }
     bool Badge(char* b, size_t n) override {

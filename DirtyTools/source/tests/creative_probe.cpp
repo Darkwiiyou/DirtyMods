@@ -2,26 +2,38 @@
 // before launching. Serialize our operations with the game's own TOML writer.
 #include "../src/features/creative_schedule.h"
 #include "../src/features/pipe_placement.h"
+#include "../src/build.h"
 #include <windows.h>
 #include <cstdio>
 #include <initializer_list>
+
+namespace {
+#include "../src/staging_27212622.h"
+#include "../src/staging_27236198.h"
+#include "../src/staging_27267753.h"
+#include "../src/staging_27290801.h"
+#include "../src/staging_27314317.h"
+}
 
 DWORD WINAPI probe(void*) {
     const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
     auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(image + dos->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp != 1796746653 || nt->OptionalHeader.SizeOfImage != 0x2116000)
+    const bool latest = nt->FileHeader.TimeDateStamp == 1796986490 && nt->OptionalHeader.SizeOfImage == 0x2184000;
+    const bool current = nt->FileHeader.TimeDateStamp == 1796913938 && nt->OptionalHeader.SizeOfImage == 0x2173000;
+    if (!latest && !current && (nt->FileHeader.TimeDateStamp != 1796746653 || nt->OptionalHeader.SizeOfImage != 0x2116000))
         return 3;
+    const auto& build = latest ? kStaging27314317 : current ? kStaging27290801 : kStaging27236198;
     using Init = void(*)(creative::Operation*);
     struct Text { char* data; size_t size; char storage[16]; };
     using Serialize = Text*(*)(Text*, const creative::Operation*);
-    auto init = reinterpret_cast<Init>(image + 0x19e9580);
-    auto destroy = reinterpret_cast<Init>(image + 0x19e9e20);
-    auto serialize = reinterpret_cast<Serialize>(image + 0x650380);
+    auto init = reinterpret_cast<Init>(image + build.creative_init.rva);
+    auto destroy = reinterpret_cast<Init>(image + build.creative_destroy.rva);
+    auto serialize = reinterpret_cast<Serialize>(image + (latest ? 0x6d1ac0 : current ? 0x6ba980 : 0x650380));
     // All allocated output strings use the game's sized deallocator.
-    auto release = reinterpret_cast<void(*)(void*,size_t)>(image + 0x1b444e0);
+    auto release = reinterpret_cast<void(*)(void*,size_t)>(image + (latest ? 0x1ba5ae0 : current ? 0x1b95ce0 : 0x1b444e0));
     using Append = void(*)(creative::Schedule*,const creative::Operation*);
-    auto append = reinterpret_cast<Append>(image + 0x1ae1500);
+    auto append = reinterpret_cast<Append>(image + build.creative_append.rva);
     creative::Schedule rows{};
     FILE* out = nullptr;
     if (fopen_s(&out,"creative-rows.toml","wb") || !out) return 1;
@@ -41,11 +53,11 @@ DWORD WINAPI probe(void*) {
     if (fopen_s(&report,"creative-pipe.txt","w") || !report) return 10;
     for (auto size : placement::stockPipe) {
         Eyes eyes{};
-        reinterpret_cast<void(*)(Eyes*,float,float)>(image+0x3a7a60)(&eyes,size.bore,size.length);
+        reinterpret_cast<void(*)(Eyes*,float,float)>(image+(latest ? 0x41f3a0 : current ? 0x4108a0 : 0x3a7a60))(&eyes,size.bore,size.length);
         for (float yaw : {0.f,0.6f,-0.8f,1.5707963f,3.1415926f}) {
             rocks::Pose native{};
             reinterpret_cast<void(*)(rocks::Pose*,const placement::PipeSize*,const double*,float)>(
-                image+0x3aa2a0)(&native,&size,spot,yaw);
+                image+(latest ? 0x421be0 : current ? 0x4130e0 : 0x3aa2a0))(&native,&size,spot,yaw);
             auto preview=placement::upright({spot[0],spot[1]+size.radius()+0.01,spot[2]},yaw);
             int ends=0;
             for (auto eye=eyes.begin;eye!=eyes.end;++eye) {
@@ -85,7 +97,7 @@ DWORD WINAPI probe(void*) {
         // key from the game dispatch table indexed by the operation's tool ID.
         auto id = std::to_integer<unsigned>(queued->data[0x28]);
         if (id >= 111) return 4;
-        const char* key = *reinterpret_cast<const char* const*>(image + 0x1d797c8 + 24*id);
+        const char* key = *reinterpret_cast<const char* const*>(image + (latest ? 0x1de3388 : current ? 0x1dd1fe8 : 0x1d797c8) + 24*id);
         if (std::strcmp(key,reinterpret_cast<const char*>(queued->data+0x18))!=0) return 5;
         fprintf(out,"{ tool = \"%s\"",key);
         fwrite(line.data,1,line.size,out);
@@ -103,7 +115,7 @@ DWORD WINAPI probe(void*) {
     // materials. Verify both pipe IDs and all the individual attachments.
     struct Kind { const char* id; const char* title; const char* heading; unsigned char category, pad[7]; };
     struct Board { const Kind* kinds; size_t count; } board{};
-    reinterpret_cast<void(*)(Board*)>(image+0x459ce0)(&board);
+    reinterpret_cast<void(*)(Board*)>(image+(latest ? 0x4d1850 : current ? 0x4c2d50 : 0x459ce0))(&board);
     if (!board.kinds || board.count>1024) return 8;
     for (const auto& item : creative::shopItems) {
         const Kind* found=nullptr;

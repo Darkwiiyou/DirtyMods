@@ -90,7 +90,12 @@ public:
         const char* text=state==DIRTY_RUNTIME_READY && !previous.active?"Waiting for a local solo site":reason.c_str();
         std::strncpy(out->reason,text,sizeof(out->reason)-1);return 1;
     }
-    void observe(Observation next,bool simulation=true) {
+    bool subscribed(){
+        std::lock_guard lock(mutex);
+        for(const auto& s:subscribers)if(s.token)return true;
+        return false;
+    }
+    void observe(Observation next,bool simulation=true,bool sampled=false) {
         std::lock_guard lock(mutex);
         if(dispatching || state!=DIRTY_RUNTIME_READY)return;
         dispatching=true;
@@ -112,7 +117,10 @@ public:
         }
         uint32_t flags=0;int64_t delta=0;
         if(!previous.active){++epoch;flags|=DIRTY_RUNTIME_ENTER;if(pendingRewind)flags|=DIRTY_RUNTIME_REWIND;pendingRewind=false;}
-        if(!previous.active || next.tick!=previous.tick){flags|=DIRTY_RUNTIME_TICK;delta=previous.active?next.tick-previous.tick:0;}
+        if(!previous.active || next.tick!=previous.tick){
+            flags|=sampled?DIRTY_RUNTIME_OBSERVED:DIRTY_RUNTIME_TICK;
+            delta=previous.active?next.tick-previous.tick:0;
+        }
         if(!previous.active || next.roster!=previous.roster){++revision;flags|=DIRTY_RUNTIME_ROSTER;}
         if(!previous.active || next.seat!=previous.seat)flags|=DIRTY_RUNTIME_SEAT;
         if(!previous.active || next.focused!=previous.focused)flags|=DIRTY_RUNTIME_FOCUS;

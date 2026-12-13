@@ -99,7 +99,7 @@ inline TreeRemoval eraseTree(const Tree& wanted) {
     int body=-1;
     if (!game::ReadAt(trees.first+index*TreeList::stride+0x2c4,body)) return TreeRemoval::Refused;
     if (body!=-1) {
-        auto held=placement::bodyAttachmentCheck(game::B());
+        auto held=placement::bodyAttachmentCheck();
         if (!held || held(game::Session(),body)) return TreeRemoval::Refused;
     }
     const size_t before=trees.count;
@@ -183,7 +183,7 @@ inline const char* eraseShopItem(const ShopTarget& wanted) {
     if (const char* why=interlock(game::Session(),live.slot)) return why;
     if (live.item<2) {
         placement::Pipe pipe{};
-        auto held=placement::bodyAttachmentCheck(b);
+        auto held=placement::bodyAttachmentCheck();
         if (!placement::readPipe(live.slot,game::Fn(b.creative_pipe_setter),pipe) || !held ||
             held(game::Session(),pipe.body)) return "Release the pipe before deleting it.";
     }

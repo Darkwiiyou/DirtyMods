@@ -7,6 +7,7 @@
 // felled tree, and when a felled tree goes off the map. It takes the body out of the physics, unhooks any chain on it,
 // tells the other players, and erases the tree from the vector (the ones after it move down one, so this goes from
 // the back).
+#include "trees.h"
 #include "../feature.h"
 #include "../game.h"
 #include "../log.h"
@@ -66,7 +67,8 @@ struct Trees : Feature {
 
     const char* Name() override { return "Fallen trees"; }
     const char* Page() override { return "Trees"; }
-    const char* Tab() override { return "World"; }
+    const char* Tab() override { return "Creative"; }
+    bool HasPage() override { return false; }
     int Order() override { return 19; }
 
     // in someone else's game the host decides what is on the site
@@ -129,3 +131,4 @@ struct Trees : Feature {
 };
 
 REGISTER_FEATURE(Trees);
+void trees::DrawTools() { g_feature_Trees.Draw(); }

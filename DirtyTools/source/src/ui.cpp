@@ -321,7 +321,7 @@ namespace ui {
             ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + bw, a.y + bh);
             bool clicked = ImGui::InvisibleButton(text, ImVec2(bw, bh));
             bool held = ImGui::IsItemActive(), hov = ImGui::IsItemHovered();
-            bool inked = selected || held;
+            bool inked = held;
             ImDrawList* dl = w->DrawList;
             if (inked) dl->AddRectFilled(a, b, Col(kInk));
             else {
@@ -332,6 +332,7 @@ namespace ui {
             dl->PushClipRect(a, b, true);
             dl->AddText(ImVec2(a.x + std::floor((bw - ts.x) * 0.5f), a.y + std::floor((bh - ts.y) * 0.5f)), Col(inked ? kPaper : kInk), up);
             dl->PopClipRect();
+            if (selected) Underline(dl,a.x+5*S(),b.x-5*S(),b.y-3*S());
             return clicked;
         }
     }

@@ -31,15 +31,14 @@ if (!$GameDirectory) { $GameDirectory = Find-Game }
 $root = (Resolve-Path -LiteralPath $GameDirectory).Path
 $exe = Join-Path $root 'dirttown.exe'
 $supportedGameHashes = @(
+    '7591B6BA38A780C349A2E4F73E5A85C415EC5369A78E1AA24FBD988FD9FDC481' # 27345207
+    '8555122314AB4B2A00A3540532561A20BFD71C6757A611952CDB72A008F2FCBD' # 27314317
+    '669F09A3627B38E7CA06119B6F39A6220142EA0DD7D417CF2765D531291C73E1' # 27290801
     'BDE071012DC9FD1DFF41EBF5CC85C10862AA9F9600DB3478D3D045487915F16F' # 27267753
     '180D7EC06FF178C2AE2ADBF7DEE3D6D5CFC2D6E60701E0561C5132AE6148423E' # 27236198
 )
-$gameHash = (Get-FileHash -LiteralPath $exe).Hash
-if ($gameHash -eq '669F09A3627B38E7CA06119B6F39A6220142EA0DD7D417CF2765D531291C73E1') {
-    throw 'Steam staging 27290801 detected. DirtyTools gameplay features are unavailable on this build. DirtyLib station services are available as a separate download.'
-}
-if ($gameHash -notin $supportedGameHashes) {
-    throw 'This DirtyTools release supports Steam staging builds 27267753 and 27236198. The game executable differs.'
+if ((Get-FileHash -LiteralPath $exe).Hash -notin $supportedGameHashes) {
+    throw 'This DirtyTools release supports Steam builds 27345207 (staging2), 27314317, 27290801, 27267753 and 27236198. The game executable differs.'
 }
 if (Get-Process -Name dirttown -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq $exe }) {
     throw 'Close Dirt Town and run the installer again.'
@@ -83,8 +82,37 @@ $priorModHash += 'B86E313F4DE574BAFA593AAF21D9104B322D5FE2EB7B1A3176469CDDDAE2FC
 $priorModHash += '19333DE5E4CBB391D30738B4363F210AC6C00F1B5B566203BA93D52948BA068B'
 $priorModHash += 'BB445632C9F2B09F5110A047C5023D44778A2A9D9269996F08B1205A18B84C0D'
 $priorModHash += 'E56781278ACCAAE2FCB22C88D38380717CB4ED8EC6DCD4D3C401EE42D6F84A63'
-$priorModHash += '624A911243F7FAE326F71EC1EC2622681E0FD587F91978EBCD1A94451EBA32B7' # public r6
+$priorModHash += '624A911243F7FAE326F71EC1EC2622681E0FD587F91978EBCD1A94451EBA32B7'
+$priorModHash += 'C3A73FC70EAC6FBCFE97306B7FDA262DE184041185C1669442ACE913ADA12C0B'
+# Prior menu input release, also present in the installed game.
+$priorModHash += '8E80C84E94666DA1519708320D2D92A41F098E1161D0D77577DA076027AAFBEF'
+# Menu and fixed-cursor tool release, verified against its package and live DLL.
+$priorModHash += 'F543C2A28A07E55B0EBB705BEB20669CEC9227BF8F0A0C93D04AF7661EB428C5'
+# Continuous brush release, verified against its package and live DLL.
+$priorModHash += '723D2EDC46F87324649BC59DE26EBE80A71290CEFFA9C570684B7C06E610EF63'
+# Area-density release, verified against its release archive.
+$priorModHash += 'ECCC02837AC665E001DEBC0ED9E2CB8CF38D8CFAE2535FB2650CD2C2987F2054'
+# Local 27267753 build installed before this package.
+$priorModHash += 'ACDC5738FAE4219144FC6037C90A27D152BF34A2523DD135C62796B3A89AC75F'
+# Standalone 27267753 ZIP, verified against the installed DLL and its release manifest.
+$priorModHash += '662FFE8A8C9371E4C26A9A6C5BC8D50BE6D136E5E423306AF05BAF2FF0A90837'
+# DirtyTools-27290801.zip.
+$priorModHash += 'FB3011BADEFDB69619189134B96964B4230E3A6E9EC4E34CB05538334B83C8AF'
+# First 27314317 fleet release, before the machine position fix.
+$priorModHash += '56CB43CF1597CB23DF3DDD36448825CDCD53D417FF0C820704DF0AAE94E4E08B'
+# 27314317 before the site-independent Earthworks palette.
+$priorModHash += '1083003D96F3A01DDA46B5AAA3570F038A1726EF169ADA098697851B510C8970'
+# 27314317 before seated Fly height feedback.
+$priorModHash += '9AFD5F580C3DDF4570E483F8B433C398025F66CD48C329CAA1FEAAD3DE4D99C6'
+# 27314317 before the seated Fly hover correction.
+$priorModHash += '7B8992D904C69129172A4421981DB4F7A109E2A1755AF7BB067B3A42D8073A56'
+# Last 27314317 DirtyTools release before the 27345207 port.
+$priorModHash += '3B0973A9E0FFB655AF12CC74206379F6145338CA39831A737E454F4860199987'
+# First 27345207 DirtyTools release, before the live position-slot 28 fix for vehicle Fly.
+$priorModHash += '01B0108DFC9C5EB2DC8ACE244D473F3FC381657F3371A50A01E8884E20FFD8D5'
 $allowed = @{ $mod = $priorModHash }
+# Loader shipped in the prior 27236198 release.
+$allowed['version.dll'] = @('72EB111691B62A2E910A1581A9376A97FE52A4B1BD280F3134407871773C1793')
 $allowed["$catalogues\free.toml"] = @($oldFree)
 $allowed["$catalogues\expanded-free.toml"] = @($oldExpandedFree)
 $oldProfiles = @{
@@ -173,4 +201,4 @@ try {
     if ($staged -and (Test-Path -LiteralPath $staged)) { Remove-Item -LiteralPath $staged }
 }
 foreach ($entry in $backups.GetEnumerator()) { Write-Output "Previous file saved at $($entry.Value)" }
-Write-Output "DirtyTools is installed in $root. Start Dirt Town through Steam and press Ctrl+F6."
+Write-Output "DirtyTools is installed in $root. Start Dirt Town through Steam and press F6."

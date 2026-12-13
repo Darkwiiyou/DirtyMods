@@ -4,11 +4,11 @@
 //   wind_deg +0x358; night.tint +0x6E8 (rgb), night.moonlight +0x6F4 (rgb)
 //   snow cover: the game's own routine (dirttown.exe+0xC6B440: session, material number, metres), the one behind
 //   its "snow 10 cm" button; the material is the one named "snow" in the site's list (session + 0x3090, 0x170 each).
-//   where the snow lies: in the ground's own cells. The ground (session + 0x3830) is a grid of 0.25 m columns
-//   (+0x9C wide, +0xA0 deep, in blocks of 32 x 32, +0xA4 blocks a row). Each column's cell is 32 bytes: +0x0C four
+//   where the snow lies: in the ground's own cells, a grid of 0.25 m columns grouped into 32 x 32 blocks.
+//   Build::terrain supplies the offsets. Each column's cell is 32 bytes: +0x0C four
 //   material bytes (low 5 bits: the material's number), +0x10 four float thicknesses, bottom layer first. Laid snow
 //   is a layer of the "snow" material on top. Columns with overhangs have more cells, one per level, in the block's
-//   list (+0x1F8, 24 bytes a block: u32 chunk numbers) of the voxel pool (+0x230, chunk << 10 | column in block).
+//   list (24 bytes a block, with u32 chunk numbers) of the voxel pool (chunk << 10 | column in block).
 //   The game's own routines: +0x71F470 (ground, column) -> its cell; +0x737520 (ground, {column, level or -1,
 //   column in block}, cell) writes one, and marks the block for redrawing, collision and the save.
 //   The site's tally of each material (session + 0x1CA80, doubles, m3) counts the snow too.
@@ -64,14 +64,17 @@ namespace {
 
     // columns [from, to) of the ground: every cell with snow written again without it. false: the game faulted
     bool ClearColumns(uintptr_t ground, uint32_t from, uint32_t to, int snow, double& metres, uint32_t& cells) {
+        const auto& terrain = game::B().terrain;
         using CellAt = unsigned char* (*)(uintptr_t, uint32_t);
         using PutCell = void (*)(uintptr_t, const int32_t*, const unsigned char*);
         CellAt cellAt = reinterpret_cast<CellAt>(game::Fn(game::B().cell_at));
         PutCell putCell = reinterpret_cast<PutCell>(game::Fn(game::B().put_cell));
         if (!cellAt || !putCell) return false;
         __try {
-            const uint32_t w = *reinterpret_cast<uint32_t*>(ground + 0x9C), bw = *reinterpret_cast<uint32_t*>(ground + 0xA4);
-            const uintptr_t levels = *reinterpret_cast<uintptr_t*>(ground + 0x1F8), pool = *reinterpret_cast<uintptr_t*>(ground + 0x230);
+            const uint32_t w = *reinterpret_cast<uint32_t*>(ground + terrain.width);
+            const uint32_t bw = *reinterpret_cast<uint32_t*>(ground + terrain.blocks_per_row);
+            const uintptr_t levels = *reinterpret_cast<uintptr_t*>(ground + terrain.levels);
+            const uintptr_t pool = *reinterpret_cast<uintptr_t*>(ground + terrain.voxel_pool);
             unsigned char cell[32];
             for (uint32_t col = from; col < to; ++col) {
                 const uint32_t x = col % w, z = col / w;
@@ -125,7 +128,7 @@ struct Sky : Feature {
 
     const char* Name() override { return "Wind, snow & night"; }
     const char* Page() override { return "Sky"; }
-    const char* Tab() override { return "World"; }
+    const char* Tab() override { return "Game"; }
     int Order() override { return 16; }
     bool Badge(char* b, size_t n) override {
         if (!windMine && night == 1) return false;
@@ -186,7 +189,9 @@ struct Sky : Feature {
     }
     uint32_t Columns() {
         uint32_t w = 0, d = 0;
-        if (!game::Read(Ground() + 0x9C, w) || !game::Read(Ground() + 0xA0, d) || !w || !d || w > 16384 || d > 16384) return 0;
+        const auto& terrain = game::B().terrain;
+        if (!game::Read(Ground() + terrain.width, w) || !game::Read(Ground() + terrain.depth, d) ||
+            !w || !d || w > 16384 || d > 16384) return 0;
         return w * d;
     }
     void StartMelt() {

@@ -74,6 +74,9 @@ int properties(const char* name,DirtyMaterialProperties* out){
 int snapshot(const char* owner,const DirtyMaterialBox* boxes,uint32_t n,uint32_t mask,DirtyLooseMaterial* out,uint32_t capacity,uint32_t* count,uint64_t* batch){
     dirtytiming::Scope measured(dirtytiming::meters[DPROF_MATERIAL_SCAN]);
     int ready=dirtyterrain::current();if(ready!=DTERR_OK)return ready;
+    // The catalog and ledger follow the terrain profile. Grain ownership,
+    // synchronization and retirement have only been verified on 27267753.
+    if(!game::B().id || strcmp(game::B().id,"48a77946f76f"))return DMAT_UNAVAILABLE;
     Catalog catalog;if(!readCatalog(catalog))return DMAT_DENSITY;
     Native native{game::Session(),catalog.tallies};
     return transfers.snapshot(native,dirtyterrain::context.site,dirtyterrain::context.lastTick,owner,boxes,n,mask,catalog.density,out,capacity,count,batch);
@@ -81,6 +84,7 @@ int snapshot(const char* owner,const DirtyMaterialBox* boxes,uint32_t n,uint32_t
 int consume(const char* owner,uint64_t batch,const uint32_t* indices,uint32_t n,DirtyMaterialCommit commit,void* context){
     dirtytiming::Scope measured(dirtytiming::meters[DPROF_MATERIAL_COMMIT]);
     int ready=dirtyterrain::current();if(ready!=DTERR_OK)return ready;
+    if(!game::B().id || strcmp(game::B().id,"48a77946f76f"))return DMAT_UNAVAILABLE;
     Native native{game::Session(),dirtyterrain::context.grid.tallies};
     return transfers.consume(native,dirtyterrain::context.site,dirtyterrain::context.lastTick,owner,batch,indices,n,commit,context);
 }
@@ -89,3 +93,4 @@ extern "C" __declspec(dllexport) const DirtyMaterialApi* DirtyLib_GetMaterialAPI
     static const DirtyMaterialApi api={sizeof(api),1,dirtymaterials::properties,dirtymaterials::snapshot,dirtymaterials::consume};
     return version==1?&api:nullptr;
 }
+#include "native_outlet.h"

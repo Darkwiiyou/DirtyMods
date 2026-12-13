@@ -5,13 +5,14 @@
 namespace placement {
 using BodyAttachmentCheck = bool(*)(uintptr_t, int);
 
-// Staging 27267753 checks the belt body before an edit, then unhooks both
-// chain ends. The editor leaves attachments intact and asks for release.
-inline bool bodyAttached27267753(uintptr_t session, int body) {
+// The native edit checks the belt body and unhooks both chain ends.
+// The editor leaves attachments intact and asks for release.
+inline bool bodyAttached(uintptr_t session, int body, const game::Build& build) {
     int beltBody;
     uintptr_t chains[3];
-    if (body < 0 || !game::ReadAt(session + 0x1146C, beltBody) || beltBody == body ||
-        !game::ReadAt(session + 0x110D0, chains)) return true;
+    if (!session || body < 0 || !build.body_belt || !build.body_chains ||
+        !game::ReadAt(session + build.body_belt, beltBody) || beltBody == body ||
+        !game::ReadAt(session + build.body_chains, chains)) return true;
 
     constexpr uintptr_t stride = 0x420;
     if (chains[1] < chains[0] || chains[2] < chains[1] || (!chains[0] && chains[2]) ||
@@ -27,8 +28,10 @@ inline bool bodyAttached27267753(uintptr_t session, int body) {
     return false;
 }
 
-inline BodyAttachmentCheck bodyAttachmentCheck(const game::Build& build) {
-    if (game::Fn(build.rock_chain_release)) return bodyAttached27267753;
+inline BodyAttachmentCheck bodyAttachmentCheck() {
+    const auto& build = game::B();
+    if (build.body_chains && build.body_belt && game::Fn(build.rock_chain_release))
+        return [](uintptr_t session, int body) { return bodyAttached(session, body, game::B()); };
     return reinterpret_cast<BodyAttachmentCheck>(game::Fn(build.rock_held));
 }
 }

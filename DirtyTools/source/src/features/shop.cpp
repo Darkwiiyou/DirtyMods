@@ -306,7 +306,7 @@ struct Shop : Feature {
     }
 
     void Draw() override {
-        if ((!std::strcmp(game::B().id, "d688fe6ae923") || !std::strcmp(game::B().id, "6567e33bb70c") || !std::strcmp(game::B().id, "48a77946f76f")) && ImGui::CollapsingHeader("Catalogue on next startup")) {
+        if (game::SupportsShopProfiles() && ImGui::CollapsingHeader("Catalogue on next startup")) {
             const auto mod = std::filesystem::path(paths::GameDir()) / L"mods" / L"DirtyTools";
             static int choice = shop_profiles::selected(mod);
             static std::string status;

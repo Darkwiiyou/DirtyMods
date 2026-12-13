@@ -21,6 +21,11 @@ struct Registration {std::string owner;DirtyRunningGearSpec spec;};
 inline std::mutex mutex;
 inline std::map<std::string,Registration> specs;
 inline bool installed=false;
+inline bool conflict=false;
+// Imported format-2 definitions and instantiated bodies have separate strides.
+struct Layout { size_t definitionBody, body, spring, tune;
+    size_t definitionOffset=0x1048, bodiesOffset=0x1058, contactsOffset=0xef8; };
+inline Layout layout{0x130,128,0x84,0x564};
 inline bool valid(const DirtyRunningGearSpec& s){
     if(s.size!=sizeof(s)||!s.bodyCount||s.bodyCount>128||!dirtymachinery::name(s.vehicleClass)||
        !dirtymachinery::name(s.modId)||!dirtymachinery::name(s.rootName)||
@@ -48,8 +53,8 @@ inline bool identify(char* def,DirtyRunningGearSpec& out){
         for(const auto& entry:specs){const auto& s=entry.second.spec;
             if(!matches(i->id,s.vehicleClass)||!matches(i->mod,s.modId))continue;
             auto bodies=field<Span<char>>(def,0x20);
-            if(!bodies.begin||bodies.end-bodies.begin!=ptrdiff_t(s.bodyCount)*0x130||!matches(field<String>(bodies.begin,0),s.rootName))return false;
-            for(const auto& w:s.wheels)if(!matches(field<String>(bodies.begin+w.body*0x130,0),w.bodyName))return false;
+            if(!bodies.begin||size_t(bodies.end-bodies.begin)!=s.bodyCount*layout.definitionBody||!matches(field<String>(bodies.begin,0),s.rootName))return false;
+            for(const auto& w:s.wheels)if(!matches(field<String>(bodies.begin+w.body*layout.definitionBody,0),w.bodyName))return false;
             out=s;return true;
         }
     }
@@ -58,12 +63,13 @@ inline bool identify(char* def,DirtyRunningGearSpec& out){
 struct Pending {char* machine;char* definition;uint32_t root;DirtyRunningGearSpec spec;};
 inline thread_local std::vector<Pending> pending;
 inline void rear(char* machine,void* world,uint32_t root,Span<Center>* a,Span<Center>* b,void* tune){
-    auto def=field<char*>(machine,0x1048);
+    auto def=field<char*>(machine,layout.definitionOffset);
     for(auto it=pending.begin();it!=pending.end();++it)if(it->machine==machine){pending.erase(it);break;}
     DirtyRunningGearSpec s{};
-    if(identify(def,s)&&a&&b&&a->begin&&b->begin&&a->end-a->begin==4&&b->end-b->begin==4&&tune==def+0x564){
-        field<float>(def,0x84)=0;field<float>(def,0x88)=s.travel;field<float>(def,0x8c)=s.hz;field<float>(def,0x90)=s.damping;
-        field<uint8_t>(def,0x94)=field<uint8_t>(def,0x95)=0;
+    if(identify(def,s)&&a&&b&&a->begin&&b->begin&&a->end-a->begin==4&&b->end-b->begin==4&&tune==def+layout.tune){
+        auto spring=def+layout.spring;
+        field<float>(spring,0)=0;field<float>(spring,4)=s.travel;field<float>(spring,8)=s.hz;field<float>(spring,12)=s.damping;
+        field<uint8_t>(spring,16)=field<uint8_t>(spring,17)=0;
         const auto omega=6.28318530718f*s.hz;
         for(int i=0;i<8;++i){const auto& w=s.wheels[i];
             (i<4?a:b)->begin[i%4]={w.x,w.y+s.travel-9.80665f/(omega*omega),w.z,w.z};}
@@ -74,11 +80,11 @@ inline void rear(char* machine,void* world,uint32_t root,Span<Center>* a,Span<Ce
 inline void finish(char* machine,Span<uint32_t>* ids){
     for(auto it=pending.begin();it!=pending.end();++it)if(it->machine==machine){
         const auto row=*it;pending.erase(it);
-        auto bodies=field<Span<char>>(machine,0x1058),contacts=field<Span<char>>(machine,0xef8);
-        if(field<char*>(machine,0x1048)!=row.definition||!bodies.begin||bodies.end-bodies.begin!=ptrdiff_t(row.spec.bodyCount)*128||
+        auto bodies=field<Span<char>>(machine,layout.bodiesOffset),contacts=field<Span<char>>(machine,layout.contactsOffset);
+        if(field<char*>(machine,layout.definitionOffset)!=row.definition||!bodies.begin||size_t(bodies.end-bodies.begin)!=row.spec.bodyCount*layout.body||
            field<uint32_t>(bodies.begin,0)!=row.root||!contacts.begin||contacts.end-contacts.begin!=8*0x1a0)break;
         for(int i=0;i<8;++i){
-            const auto body=field<uint32_t>(bodies.begin,row.spec.wheels[i].body*128);
+            const auto body=field<uint32_t>(bodies.begin,row.spec.wheels[i].body*layout.body);
             if(body!=UINT32_MAX&&field<uint32_t>(contacts.begin,i*0x1a0)==row.root)field<uint32_t>(contacts.begin,i*0x1a0)=body;
         }
         break;
@@ -89,12 +95,23 @@ inline bool install(){
     auto image=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
     auto nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(image+dos->e_lfanew);
-    if(nt->Signature!=IMAGE_NT_SIGNATURE || nt->FileHeader.TimeDateStamp!=1796842308 ||
-       nt->OptionalHeader.SizeOfImage!=0x212c000)return false;
+    const bool latest=nt->FileHeader.TimeDateStamp==1796986490 && nt->OptionalHeader.SizeOfImage==35143680;
+    const bool current=nt->FileHeader.TimeDateStamp==1796913938 && nt->OptionalHeader.SizeOfImage==35074048;
+    // 27345207 station attaches; running-gear call sites are not remapped yet.
+    if(nt->FileHeader.TimeDateStamp==1797100152 && nt->OptionalHeader.SizeOfImage==35631104)return false;
+    if(nt->Signature!=IMAGE_NT_SIGNATURE || (!latest && !current && (nt->FileHeader.TimeDateStamp!=1796842308 ||
+       nt->OptionalHeader.SizeOfImage!=0x212c000)))return false;
     struct Call {uintptr_t block;int offset;std::array<uint8_t,8> bytes;const void* target;};
     // Both full instructions fit in naturally aligned eight-byte words.
     Call sites[]={{0x1b4810,0,{0xe8,0x1b,0x0d,0x16,0,0x48,0x8b,0x8c},reinterpret_cast<void*>(&finish)},
                   {0x1b4e48,3,{0x44,0x24,0x20,0xe8,0xf0,0x8c,0x0f,0},reinterpret_cast<void*>(&rear)}};
+    if(latest){
+        sites[0]={0x1d03c0,1,{0xf9,0xe8,0xaa,0x00,0x18,0x00,0x48,0x8b},reinterpret_cast<void*>(&finish)};
+        sites[1]={0x1d0f08,1,{0xfa,0xe8,0xf2,0x7b,0x11,0x00,0x44,0x8b},reinterpret_cast<void*>(&rear)};
+    } else if(current){
+        sites[0]={0x1cbb40,1,{0xf9,0xe8,0xea,0x91,0x17,0x00,0x48,0x8b},reinterpret_cast<void*>(&finish)};
+        sites[1]={0x1cc370,2,{0x89,0xf2,0xe8,0x49,0x10,0x11,0x00,0x44},reinterpret_cast<void*>(&rear)};
+    }
     for(const auto& site:sites)if(std::memcmp(reinterpret_cast<void*>(image+site.block),site.bytes.data(),8))return false;
     SYSTEM_INFO info{};GetSystemInfo(&info);
     const uintptr_t mask=info.dwAllocationGranularity-1;
@@ -120,9 +137,11 @@ inline bool install(){
     DWORD old;
     if(!VirtualProtect(relay,4096,PAGE_EXECUTE_READ,&old)){VirtualFree(relay,0,MEM_RELEASE);return false;}
     FlushInstructionCache(GetCurrentProcess(),relay,32);
-    nativeAssemble=reinterpret_cast<Assemble>(image+0x2adb40);
-    nativeFinish=reinterpret_cast<Finish>(image+0x315530);
-    registry=reinterpret_cast<Registry>(image+0x3afcc0);
+    if(latest)layout={0x190,224,0x94,0x704,0x1068,0x1078,0xf18};
+    else if(current)layout={0x190,224,0x94,0x6d4};
+    nativeAssemble=reinterpret_cast<Assemble>(image+(latest?0x2e8b00:current?0x2dd3c0:0x2adb40));
+    nativeFinish=reinterpret_cast<Finish>(image+(latest?0x350470:current?0x344d30:0x315530));
+    registry=reinterpret_cast<Registry>(image+(latest?0x3f5aa0:current?0x3e6fb0:0x3afcc0));
     // Install completion first. Until the root route is active it is an
     // exact passthrough; any in-flight completion can safely retain its relay.
     for(size_t i=0;i<2;++i){
@@ -147,7 +166,7 @@ inline int registerGear(const char* owner,const DirtyRunningGearSpec* spec){
     auto found=specs.find(spec->vehicleClass);
     if(found!=specs.end())return found->second.owner==owner&&same(found->second.spec,*spec)?1:-2;
     if(specs.size()>=64)return 0;
-    if(!installed){if(!install())return -2;installed=true;}
+    if(!installed){if(!install()){conflict=true;return -2;}installed=true;conflict=false;}
     specs.emplace(spec->vehicleClass,Registration{owner,*spec});return 1;
 }
 }

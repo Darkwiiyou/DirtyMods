@@ -15,6 +15,7 @@ namespace tp {
     bool ClampToMap(game::Vec3& p, double inset = 3.0);
     bool Back(const char** why = nullptr);             // return to where the last teleport started
     bool HasBack();
+    void DrawMap();
     struct Spot { std::string name; game::Vec3 p; long long site = 0; };   // site 0: saved before sites were told apart
     long long SiteKey();                               // this site, from its file's name (0 when not in one)
     bool SpotHere(const Spot& s);

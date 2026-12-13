@@ -1,4 +1,4 @@
-// Build 27267753 adapter. Keep native layouts and offsets out of client mods.
+// Native station adapters. Keep game layouts and offsets out of client mods.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <algorithm>
@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include <climits>
+#include <cwchar>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -13,6 +15,7 @@
 #include <wincrypt.h>
 #include <mutex>
 #include "registry.h"
+#include "../sdk/actions.h"
 #include "game.h"
 #include "log.h"
 #include "../sdk/dirtyvehicles.h"
@@ -39,6 +42,7 @@ HHOOK windowHook;
 FILE* logFile;
 bool running=false; std::atomic<bool> gradeWanted{false};
 std::atomic<bool> nativeReady{false};
+std::atomic<bool> runningGearReady{false};
 uintptr_t image;
 void* (*allocate)(size_t);
 void (*release)(void*);
@@ -60,20 +64,30 @@ void clear(GameString& s) { if(s.data && s.data!=s.small) release(s.data); }
 struct StationLayout {
     DWORD timestamp, imageSize;
     uintptr_t catalogue, shipments, board, insert, items, initialized;
+    size_t itemsOffset = 0x18;
 };
-constexpr StationLayout station67753{1796842308,34783232,0xdeef0,0x1287400,0x48bb10,0x1b47440,0x3afcc0,0x1ebcc80};
-constexpr StationLayout station90801{1796913938,35074048,0xdf740,0x12c6920,0x4c2d50,0x1b872c0,0x3e6fb0,0x1f03c40};
+constexpr StationLayout station67753{1796842308,34783232,0xdeef0,0x1287400,0x48bb10,0x1b47440,0x3afcc0,0x1ebcc80,0x18};
+constexpr StationLayout station90801{1796913938,35074048,0xdf740,0x12c6920,0x4c2d50,0x1b872c0,0x3e6fb0,0x1f03c40,0x18};
+constexpr StationLayout station14317{1796986490,35143680,0xdf740,0x12d5220,0x4d1850,0x1b98c80,0x3f5aa0,0x1f14c40,0x18};
+constexpr StationLayout station45207{1797100152,35631104,0xe5b40,0x133b8e0,0x50bd60,0x1c00880,0x4270f0,0x1f8ac40,0x30};
 const StationLayout* stationLayout=nullptr;
+bool stagingStation() {
+    return stationLayout==&station45207 || stationLayout==&station14317;
+}
 bool buildMatch(const StationLayout& layout) {
     image=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
     auto nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(image+dos->e_lfanew);
     if(nt->Signature!=IMAGE_NT_SIGNATURE || nt->FileHeader.TimeDateStamp!=layout.timestamp ||
        nt->OptionalHeader.SizeOfImage!=layout.imageSize) return false;
+    const bool itemsOk=layout.itemsOffset==0x30
+        ? std::memcmp(reinterpret_cast<void*>(image+layout.items),"\x53\x48\x83\xec\x40",5)==0
+        : std::memcmp(reinterpret_cast<void*>(image+layout.items),"\x41\x57\x41\x56\x57\x56\x53",7)==0;
     return std::memcmp(reinterpret_cast<void*>(image+layout.catalogue),"\x56\x53\x48\x81\xec\x88\x00\x00\x00",9)==0 &&
            std::memcmp(reinterpret_cast<void*>(image+layout.shipments),"\x41\x57\x41\x56\x57\x56\x53",7)==0 &&
            std::memcmp(reinterpret_cast<void*>(image+layout.board),"\x41\x57\x41\x56\x41\x55\x41\x54",8)==0 &&
-           std::memcmp(reinterpret_cast<void*>(image+layout.insert),"\x84\xc9\x4c\x89\x42\x08",6)==0;
+           std::memcmp(reinterpret_cast<void*>(image+layout.insert),"\x84\xc9\x4c\x89\x42\x08",6)==0 &&
+           itemsOk;
 }
 namespace dirtyvehicles {bool value(const char*,ptrdiff_t,const char*,const char*,float*);}
 #include "grade.h"
@@ -86,22 +100,29 @@ bool ensureAxisProvider() {
 #include "native_runtime.h"
 #include "dt10_tracks.h"
 #include "menu.h"
-bool isProfileItem(const char* id) {
+#include "actions.h"
+Vector<VehicleItem> profileItems() {
     const auto registry=reinterpret_cast<const char*(*)()>(image+stationLayout->items)();
-    if (!registry) return false;
-    const auto items=*reinterpret_cast<const Vector<VehicleItem>*>(registry+0x18);
-    if (!items.begin || items.end-items.begin>4096) return false;
+    if (!registry) return {};
+    const auto items=*reinterpret_cast<const Vector<VehicleItem>*>(registry+stationLayout->itemsOffset);
+    if (!items.begin || items.end<items.begin || items.end>items.capacity || items.end-items.begin>4096) return {};
+    return items;
+}
+bool isProfileItem(const char* id) {
+    auto items=profileItems();
     for (auto item=items.begin; item!=items.end; ++item)
         if (item->definition && matches(item->id,id)) return true;
     return false;
 }
-bool registered(const char* vehicle,bool trailer=false) {
+BoardSpan stationBoard() {
     // Let the game select its Steam profile before consulting its lazy native registry.
-    if (!*reinterpret_cast<volatile unsigned char*>(image+stationLayout->initialized)) return false;
+    if (!*reinterpret_cast<volatile unsigned char*>(image+stationLayout->initialized)) return {};
     BoardSpan board{};
     reinterpret_cast<BoardSpan*(*)(BoardSpan*)>(image+stationLayout->board)(&board);
-    if (!board.rows || board.count>1024) return false;
-    
+    return board.count<=1024 ? board : BoardSpan{};
+}
+bool registered(const BoardSpan& board,const char* vehicle,bool trailer=false) {
+    if (!board.rows) return false;
     for(size_t i=0;i<board.count;i++) {
         auto& row=board.rows[i];
         if (!row.id || std::strcmp(row.id,vehicle)!=0) continue;
@@ -156,18 +177,40 @@ bool freeProfile() {
     return !active.empty() && (active==contents(root/L"catalogues"/L"free.toml") ||
                                 active==contents(root/L"catalogues"/L"expanded-free.toml"));
 }
-bool mergeOffer(Vector<Offer>* v,const Listing& listing,bool free) {
-    if(!v) return false;
-    const size_t count=v->begin ? static_cast<size_t>(v->end-v->begin) : 0;
-    if(count>1024 || (!v->begin && v->end)) return false;
+bool validOffers(const Vector<Offer>* table) {
+    if(!table) return false;
+    if(!table->begin) return !table->end && !table->capacity;
+    return table->end>=table->begin && table->end<=table->capacity && table->end-table->begin<=1024;
+}
+Offer* findOffer(const Vector<Offer>& table,const char* id) {
+    for(auto row=table.begin;row!=table.end;++row)
+        if(matches(row->id,id)) return row;
+    return nullptr;
+}
+// Keep track of the actual rows we supplied so a client registering late can
+// replace its automatic description and price without changing a native offer.
+std::map<std::string,const char*> automaticOfferTags;
+bool mergeOffer(Vector<Offer>* v,const Listing& listing,bool free,bool automatic=false,bool ship=false) {
+    if(!validOffers(v)) return false;
     const char* vehicle=listing.id.c_str();
-    for(size_t i=0;i<count;i++) {
-        auto& row=v->begin[i];
-        if(matches(row.id,vehicle)) {
-            if(free || listing.explicitPrice) row.price=free ? 0.f : listing.price;
-            return true;
+    if(auto row=findOffer(*v,vehicle)) {
+        if(automatic) return false;
+        auto tag=automaticOfferTags.find(listing.id);
+        const bool claimed=tag!=automaticOfferTags.end() && tag->second==row->tagline.data;
+        if(claimed) {
+            GameString text{};
+            if(!copy(text,listing.text.c_str(),listing.text.size())) return false;
+            if(ship && !addDelivery(vehicle)) { clear(text); return false; }
+            row->tagline=text;
+            if(text.data==text.small) row->tagline.data=row->tagline.small;
+            automaticOfferTags.erase(tag);
         }
+        else if(ship && !addDelivery(vehicle)) return false;
+        if(free || listing.explicitPrice || claimed) row->price=free ? 0.f : listing.price;
+        return true;
     }
+    const size_t count=v->begin ? static_cast<size_t>(v->end-v->begin) : 0;
+    if(count>=1024) return false;
     const size_t total=count+1;
     auto rows=static_cast<Offer*>(allocate(total*sizeof(Offer)));
     if(!rows) return false;
@@ -184,11 +227,20 @@ bool mergeOffer(Vector<Offer>* v,const Listing& listing,bool free) {
         ok=append(old.id.data,old.id.length,old.tagline.data,old.tagline.length,old.price);
     }
     if(ok) ok=append(vehicle,listing.id.size(),listing.text.c_str(),listing.text.size(),free?0.f:listing.price);
+    if(ok && (automatic || ship)) ok=addDelivery(vehicle);
     if(!ok) {for(size_t i=0;i<next;i++){clear(rows[i].id);clear(rows[i].tagline);}release(rows);return false;}
+    for(size_t i=0;i<count && !automaticOfferTags.empty();++i) {
+        auto& old=v->begin[i];
+        auto tag=automaticOfferTags.find(old.id.data);
+        if(tag!=automaticOfferTags.end() && tag->second==old.tagline.data) tag->second=rows[i].tagline.data;
+    }
+    if(automatic) automaticOfferTags[listing.id]=rows[count].tagline.data;
     // An earlier publisher or native UI may retain the old table. Each new ID appends once.
     *v={rows,rows+total,rows+total};
     return true;
 }
+#include "drops.inl"
+#include "profile_offers.h"
 BOOL CALLBACK gameWindow(HWND wnd,LPARAM data) {
     DWORD pid;DWORD thread=GetWindowThreadProcessId(wnd,&pid);
     if(pid!=GetCurrentProcessId() || GetWindow(wnd,GW_OWNER)) return TRUE;
@@ -198,6 +250,10 @@ BOOL CALLBACK gameWindow(HWND wnd,LPARAM data) {
     *reinterpret_cast<DWORD*>(data)=thread;return FALSE;
 }
 #include "runtime.h"
+extern "C" __declspec(dllexport) const DirtyActionApi* DirtyLib_GetActionAPI(uint32_t version) {
+    static const DirtyActionApi api{sizeof(DirtyActionApi), 1, modactions::visit, modactions::queue};
+    return version == 1 ? &api : nullptr;
+}
 #include "terrain_adapter.h"
 #include "native_materials.h"
 #include "native_diagnostics.h"
@@ -213,11 +269,12 @@ extern "C" __declspec(dllexport) const DirtyVehicleApi* DirtyLib_GetVehicleAPI(u
     return version==1 ? &api : nullptr;
 }
 #include "native_families.inl"
+#include "hooklift.inl"
 
 extern "C" __declspec(dllexport) const DirtyMachineryApi* DirtyLib_GetMachineryAPI(uint32_t version) {
     using namespace machineryadapter;
     static const DirtyMachineryApi api={sizeof(api),1,registerRig,submit,clear,bodyContact,cabToggle,
-        +[](const char* owner,const DirtyRunningGearSpec* spec)->int{return nativeReady?dirtygear::registerGear(owner,spec):0;}};
+        +[](const char* owner,const DirtyRunningGearSpec* spec)->int{return (nativeReady||runningGearReady.load())?dirtygear::registerGear(owner,spec):0;}};
     return version==1?&api:nullptr;
 }
 
@@ -234,3 +291,5 @@ extern "C" __declspec(dllexport) int DirtyLib_RegisterModelPose(uint32_t abi, in
     int marker, const char* name, DirtyModelPoseCallback callback) {
     return dt10tracks::observe(abi,nodes,primitives,marker,name,callback);
 }
+#include "capabilities.inl"
+#include "simulation.inl"

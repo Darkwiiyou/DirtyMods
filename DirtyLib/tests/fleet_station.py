@@ -1,6 +1,7 @@
 """Install the current 27267753 fleet together and exercise both station price modes."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -10,14 +11,17 @@ import time
 import tomllib
 from zipfile import ZipFile
 
+from quiet_game import launch_game
+
 
 ROOT = Path(__file__).resolve().parents[2]
 PRICES = {
-    "dtf30": 475000, "da612": 315000, "dozer_dt10": 980000, "hooklift_paving": 150000,
+    "da612c": 790000, "dozer_dt10": 980000, "hooklift_paving": 150000,
     "compactor_wp12": 320000, "compactor_wp20": 520000, "compactor_wp25": 650000,
     "compactor_wg20": 480000, "cat6090_fs": 350000,
     "k1m_dozer": 120000, "k1m_hauler": 150000,
 }
+RETIRED_PAVING = ("dtf30", "da612")
 
 
 def install(game, profile, env, installer=ROOT / "Install-All.cmd"):
@@ -60,17 +64,28 @@ def check_vehicle_assets(game, profile):
     for file, fingerprint in expected.items():
         assert hashlib.sha256(file.read_bytes()).hexdigest() == fingerprint, file
     print("Verified the installed DT10 linkage mesh and the original Cat and K1M assets.")
+    paving=profile/"mods/DirtyAsphalt"
+    items=tomllib.loads((paving/"mod.toml").read_text())["item"]
+    assert [item["id"] for item in items] == ["da612c"], items
+    for retired in RETIRED_PAVING:
+        for suffix in (".toml", ".walk.toml", "_rig.toml", ".mesh", ".jpg"):
+            assert not (paving / (retired + suffix)).exists(), retired + suffix
+        portrait = game / "mods/DirtyAsphalt/override/ui/machines" / (retired + ".jpg")
+        assert not portrait.exists(), portrait
+    for controller in ("tractor.luau", "trailer.luau"):
+        assert not (paving / controller).exists(), controller
+    for root in (paving,game/"mods/DirtyAsphalt"):
+        receipt=json.loads((root/"DirtyAsphalt-installed.json").read_text(encoding="utf-8-sig"))
+        for name,digest in receipt["files"].items():
+            assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name
 
 
-def check_station(game, env, free):
+def check_station(game, env, free, registry_only=False):
     report = game / "acceptance.txt"
     report.unlink(missing_ok=True)
     for path in ("mods/modloader.log", "mods/DirtyAsphalt/DirtyAsphalt.log"):
         (game / path).unlink(missing_ok=True)
-    startup = subprocess.STARTUPINFO()
-    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    startup.wShowWindow = 0
-    with subprocess.Popen([game / "dirttown.exe"], cwd=game, env=env, startupinfo=startup) as proc:
+    with launch_game(game, env) as proc:
         try:
             deadline = time.monotonic() + 25
             while proc.poll() is None and time.monotonic() < deadline:
@@ -81,7 +96,18 @@ def check_station(game, env, free):
             if proc.poll() is None:
                 proc.terminate()
             proc.wait(timeout=10)
+    homes = game / "out/home"
+    logs = list(homes.glob(f"*/log/run.*.{proc.pid}.log"))
+    if not logs and registry_only:
+        print(f"Native importer fixture only: no gameplay profile opened (process exit {proc.returncode}).")
+    else:
+        assert len(logs) == 1 and any(line.startswith("data home: ") and Path(line[11:]).resolve() == logs[0].parent.parent
+                                      for line in logs[0].read_text(errors="replace").splitlines()), "Native game did not use the disposable profile"
     lines = report.read_text(errors="replace").splitlines()
+    if lines[-1:]!=["DONE"] or any(x.startswith("REFUSED") for x in lines):
+        for name in ("DirtyLib","DirtyAsphalt"):
+            log=game/f"mods/{name}/{name}.log"
+            if log.exists():print(log.read_text(errors="replace"))
     assert lines[-1:] == ["DONE"] and not any(x.startswith("REFUSED") for x in lines), lines
     for prefix in ("ITEM", "BOARD", "PRICE", "SHIP"):
         ids = [line.split()[1] for line in lines if line.startswith(prefix + " ")]
@@ -89,18 +115,24 @@ def check_station(game, env, free):
     for item, price in PRICES.items():
         assert f"PRICE {item} {0 if free else price}" in lines, (item, lines)
         assert f"SHIP {item} {item}" in lines, (item, lines)
-    assert "CATEGORY da612 2" in lines and "CATEGORY dtf30 0" in lines, lines
+    offers = [line for line in lines if line.startswith("OFFER ")]
+    expected_offers = ["OFFER da612c 2", *(f"OFFER {item} 0" for item in RETIRED_PAVING)]
+    assert sorted(offers) == sorted(expected_offers), offers
+    for item in RETIRED_PAVING:
+        assert not any(line.startswith((f"CATEGORY {item} ", f"SHIP_ROW {item} ")) for line in lines), item
+    assert "CATEGORY da612c 0" in lines and "SHOP da612c eligible 1 group 1" in lines, lines
     assert "MACHINERY_EXT 1 1 1" in lines
+    assert "RUNTIME_EXT 1 state 1 active 0" in lines
     loaded = (game / "mods/modloader.log").read_text(errors="replace").splitlines()
     for dll in ("DirtyTools.dll", "DirtyLib.dll", "DirtyAsphalt.dll", "MJDT10Station.dll",
                 "NativeAsphaltStation.dll", "MachineryRange.dll", "TraxSite.dll", "MJWalce.dll",
                 "K1MLabs.dll", "Cat6090FS.dll"):
         assert any("code mod loaded:" in line and line.endswith("/" + dll) for line in loaded), dll
-    assert "Game-thread dispatch attached" in (game / "mods/DirtyAsphalt/DirtyAsphalt.log").read_text()
+    assert "DirtyLib simulation-events-v1 attached" in (game / "mods/DirtyAsphalt/DirtyAsphalt.log").read_text()
     print(f"All {len(PRICES)} native listings, prices and single-machine shipments passed (free={free}).")
 
 
-def main(source, bundle=None):
+def main(source, bundle=None, registry_only=False):
     with tempfile.TemporaryDirectory(prefix="dirt-fleet-") as tmp:
         stage = Path(tmp)
         game = stage / "game"
@@ -110,7 +142,9 @@ def main(source, bundle=None):
             shutil.copyfile(source / name, game / name)
         shutil.copytree(source / "shaders", game / "shaders")
         env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
-        env.update(APPDATA=str(stage / "roaming"), LOCALAPPDATA=str(stage / "local"), SteamAppId="5275590")
+        env.update(APPDATA=str(stage / "roaming"), LOCALAPPDATA=str(stage / "local"))
+        for key in list(env):
+            if key.lower() in ("steamappid", "steamgameid", "steamoverlaygameid"): env.pop(key)
         installer = ROOT / "Install-All.cmd"
         if bundle:
             extracted = stage / "extracted master"
@@ -122,23 +156,29 @@ def main(source, bundle=None):
             install(game, profile, env, installer)
         check_resources(game)
         check_vehicle_assets(game, profile)
-        shutil.copytree(profile / "mods", game / "out/home/local/mods")
-        shutil.copytree(profile / "mods", stage / "roaming/Dirt Town/439059925/mods")
+        (game / "steam_appid.txt").write_text("5275590\n")
+        homes = [game / "out/home/local"]
+        steam_profiles = Path(os.environ["APPDATA"]) / "Dirt Town"
+        homes += [game / "out/home" / p.name for p in steam_profiles.glob("*") if p.is_dir() and p.name.isdecimal()]
+        for home in homes:
+            shutil.copytree(profile / "mods", home / "mods")
+
         (game / "dirtyasphalt-test-only").touch()
         probe = game / "mods/Acceptance/probe.dll"
         probe.parent.mkdir()
         shutil.copyfile(ROOT / "DirtyAsphalt/build/probe.dll", probe)
-        check_station(game, env, False)
+        check_station(game, env, False, registry_only)
         tools = game / "mods/DirtyTools"
         (tools / "override").mkdir(exist_ok=True)
         shutil.copyfile(tools / "catalogues/free.toml", tools / "override/shop.toml")
         check_resources(game)
-        check_station(game, env, True)
+        check_station(game, env, True, registry_only)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path, help="Installed Dirt Town 27267753 directory")
     parser.add_argument("--bundle", type=Path, help="test the installer from this portable ZIP")
+    parser.add_argument("--registry-only",action="store_true",help="allow native importer fixtures without claiming a gameplay profile")
     args = parser.parse_args()
-    main(args.game.resolve(), args.bundle)
+    main(args.game.resolve(), args.bundle, args.registry_only)

@@ -12,11 +12,11 @@ typedef struct DirtyApi {
        Existing stock listings keep their game price unless explicitly overridden. */
     int (*offer)(const char* owner,const char* vehicle,const char* description,float price,int delivery);
     int (*price)(const char* owner,const char* vehicle,float price);
-    /* initial=-1 for an action, 0/1 for a persistent checkbox. Callback on selection. */
+    /* initial=-1 for an action, 0/1 for a persistent checkbox. An action host can invoke it. */
     int (*menu)(const char* owner,const char* key,const char* label,int initial,DirtyAction callback);
     int (*setting)(const char* owner,const char* key,int fallback);
     int (*saveSetting)(const char* owner,const char* key,int value);
-    void (*openMenu)(void);
+    void (*openMenu)(void); /* Legacy ABI slot. No-op. */
     int (*gradePanel)(int toggle);
     /* A named control axis declared in the vehicle definition. Set to [-1,1]. */
     int (*axis)(const char* owner,const char* vehicle,const char* control,float value);

@@ -5,10 +5,13 @@
 #include "imgui.h"
 
 namespace input {
-    inline bool GameFocused() {
+    inline bool WindowFocused() {
         DWORD pid = 0;
         GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-        if (pid != GetCurrentProcessId()) return false;
+        return pid == GetCurrentProcessId();
+    }
+    inline bool GameFocused() {
+        if (!WindowFocused()) return false;
         return !(ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput);
     }
     inline bool Down(int vk) { return GameFocused() && (GetAsyncKeyState(vk) & 0x8000) != 0; }

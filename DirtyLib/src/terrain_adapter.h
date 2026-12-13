@@ -17,9 +17,10 @@ struct NativeGrid {
         session=game::Session();ground=session+build.ground;
         uintptr_t rows[2]{},ledger[2]{};
         double x1,z1;
-        if(!game::MapRect(x,z,x1,z1)||!game::ReadAt(ground+0x9c,width)||!game::ReadAt(ground+0xa0,depth)||
-           !width||!depth||width>16384||depth>16384||!game::ReadAt(ground+0xa4,blockWidth)||
-           blockWidth!=(width+31)/32||!game::ReadAt(ground+0x1f8,levels)||
+        const auto& fields=build.terrain;
+        if(!game::MapRect(x,z,x1,z1)||!game::ReadAt(ground+fields.width,width)||!game::ReadAt(ground+fields.depth,depth)||
+           !width||!depth||width>16384||depth>16384||!game::ReadAt(ground+fields.blocks_per_row,blockWidth)||
+           blockWidth!=(width+31)/32||!game::ReadAt(ground+fields.levels,levels)||
            !game::Read(build.materials,rows)||!game::Read(build.tally,ledger)||
            !rows[0]||rows[1]<=rows[0]||(rows[1]-rows[0])%0x170||
            !ledger[0]||ledger[1]<=ledger[0]||(ledger[1]-ledger[0])%8)return false;
@@ -83,12 +84,13 @@ int current(uint64_t expected=0){
        !game::Read(game::B().creative_tick,tick)||tick<0){context.lastTick=-1;return DTERR_UNAVAILABLE;}
     uintptr_t path[2]{};
     if(!game::Read(game::B().site_path,path)||!path[0]||!path[1]||path[1]>=context.sitePath.size())return DTERR_UNAVAILABLE;
-    if(!context.site||path[0]!=context.path||game::Session()!=context.grid.session||tick!=context.lastTick){
+    auto walker=game::Walker();
+    if(!walker){context.lastTick=-1;return DTERR_UNAVAILABLE;}
+    if(!context.site||walker!=context.walker||path[0]!=context.path||game::Session()!=context.grid.session||tick!=context.lastTick){
         NativeGrid fresh;
         if(!fresh.open())return DTERR_UNAVAILABLE;
         std::array<char,1024> sitePath{};
         if(!game::CopyIn(path[0],sitePath.data(),path[1])||std::memchr(sitePath.data(),0,path[1]))return DTERR_UNAVAILABLE;
-        auto walker=game::Walker();
         if(!context.site||context.lastTick<0||sitePath!=context.sitePath||walker!=context.walker||fresh.session!=context.grid.session||tick<context.lastTick||
            fresh.table!=context.grid.table||fresh.tallies!=context.grid.tallies||fresh.x!=context.grid.x||
            fresh.z!=context.grid.z||fresh.width!=context.grid.width||fresh.depth!=context.grid.depth){

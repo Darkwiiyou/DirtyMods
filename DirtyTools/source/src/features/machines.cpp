@@ -148,7 +148,7 @@ struct Machines : Feature {
         char what[32]; snprintf(what, sizeof what, "%d", moved);
         Say(moved ? "%s machines lined up in front of you" : "no machines to line up%s", moved ? what : "");
     }
-    const char* Tab() override { return "World"; }
+    const char* Tab() override { return "Vehicle"; }
     int Order() override { return 20; }
 
     static bool OnSite(const game::Vec3& p) { return std::fabs(p.x) + std::fabs(p.z) > 0.01 && std::fabs(p.x) < 1e5 && std::fabs(p.z) < 1e5; }

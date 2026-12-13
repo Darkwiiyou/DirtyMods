@@ -12,7 +12,7 @@ inline bool plainColumn(uintptr_t ground,uintptr_t levels,uint32_t width,uint32_
     if(ids[0]==ids[1])return true;
     uintptr_t pool[2]{};
     if(!ids[0]||ids[1]<ids[0]||(ids[1]-ids[0])%4||(ids[1]-ids[0])/4>256||
-       !game::ReadAt(ground+0x230,pool)||!pool[0]||pool[1]<pool[0])return false;
+       !game::ReadAt(ground+game::B().terrain.voxel_pool,pool)||!pool[0]||pool[1]<pool[0])return false;
     constexpr size_t slab=32*32*sizeof(earth::Cell);
     if((pool[1]-pool[0])%slab || (ids[1]-ids[0])/4>(pool[1]-pool[0])/slab)return false;
     uint32_t local=(zCell%32)*32+xCell%32;

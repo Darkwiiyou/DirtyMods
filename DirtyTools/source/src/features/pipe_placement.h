@@ -92,7 +92,7 @@ inline const char* movePipe(const Pipe& selected,const PipeTarget& target,float 
     if (!readPipe(selected.slot,game::Fn(b.creative_pipe_setter),live) ||
         live.machine!=selected.machine || live.body!=selected.body || game::Owner(live.slot)>0)
         return "The selected pipe is no longer available.";
-    auto held=bodyAttachmentCheck(b);
+    auto held=bodyAttachmentCheck();
     if (!held || held(game::Session(),live.body)) return "Release the pipe before moving it.";
     if (!game::Place(live.slot,target.anchor,yaw)) return "The game refused to move the pipe.";
     return "Moved the selected pipe.";

@@ -70,6 +70,9 @@ namespace {
     #include "staging_27212622.h"
     #include "staging_27236198.h"
     #include "staging_27267753.h"
+    #include "staging_27290801.h"
+    #include "staging_27314317.h"
+    #include "staging_27345207.h"
 
     struct StagingRelease {
         const game::Build* build;
@@ -78,6 +81,9 @@ namespace {
         uintptr_t boardGuard, boardRows;
     };
     constexpr StagingRelease staging[] = {
+        {&kStaging27345207, "27345207", 1797100152, 0x21FB000, 0x1F8B5A0, 0x1F8B5C0},
+        {&kStaging27314317, "27314317", 1796986490, 0x2184000, 0x1F155C0, 0x1F155E0},
+        {&kStaging27290801, "27290801", 1796913938, 0x2173000, 0x1F045C0, 0x1F045E0},
         {&kStaging27267753, "27267753", 1796842308, 0x212C000, 0x1EBD600, 0x1EBD620},
         {&kStaging27236198, "27236198", 1796746653, 0x2116000, 0x1EA75C0, 0x1EA75E0},
     };
@@ -145,11 +151,11 @@ namespace {
                                  image->OptionalHeader.SizeOfImage == profile.imageSize;
             if (release && Same(b.place_at) && Same(b.ground_height) && Same(b.cell_at) && Same(b.discharge)) {
                 g_build = &b;
-                snprintf(g_name, sizeof g_name, "staging %s (%s)", profile.steam, b.id);
+                snprintf(g_name, sizeof g_name, "%s %s (%s)", b.branch, profile.steam, b.id);
                 Log("build: %s; full DirtyTools runtime selected", g_name);
             } else {
                 // Keep native controls disabled for a mismatched image.
-                snprintf(g_name, sizeof g_name, "staging %s with different native code", profile.steam);
+                snprintf(g_name, sizeof g_name, "%s %s with different native code", b.branch, profile.steam);
             }
             return;
         }
@@ -250,6 +256,13 @@ namespace game {
     }
     bool CurrentMenuBuild() { Look(); return g_currentMenu; }
     bool Known() { Look(); return g_build != nullptr; }
+    bool SupportsShopProfiles() {
+        Look();
+        if (g_build == &kStaging27212622) return true;
+        for (const auto& profile : staging)
+            if (profile.build == g_build) return true;
+        return false;
+    }
     const char* BuildName() { Look(); return g_name; }
     uintptr_t Fn(const Code& c) {
         Look();

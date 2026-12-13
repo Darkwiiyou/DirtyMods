@@ -1,56 +1,204 @@
+#include "family_relay.h"
 #include "../sdk/dirtyfamilies.h"
 #include "native_family_dispatch.h"
+#include <intrin.h>
 
 namespace nativefamilies {
 namespace {
 Aliases aliases;
 Factory original{};
 uintptr_t moduleBase{};
+uintptr_t assignString{};
+const StationLayout* familyBuild{};
+struct SharedSpec { void* object; void* owner; };
+using ReadSpec = void* (*)(void*, const NativeString*);
+using FindSpec = SharedSpec* (*)(SharedSpec*, void*, SharedSpec*, const char*, void*, ReadSpec);
+FindSpec originalLoaderSpec{};
+using FindLoader = char* (*)(void*, void*);
+FindLoader originalFindLoader{};
+using FindBucketSpec = SharedSpec* (*)(SharedSpec*, void*, const NativeString*, SharedSpec*);
+FindBucketSpec originalBucketSpec{};
+
+// 27314317 creates a loader at the station without running the site's
+// attachment pass. Keep the bucket in the same build and pin it once the
+// game has registered the collision groups for both machines.
+struct LoaderDelivery {
+    void* site{};
+    void* placement{};
+    char* loader{};
+    void* bucket{};
+
+    void create(char* machine) {
+        if (!machine || !placement || loader || *reinterpret_cast<void**>(machine + 0x1028)) return;
+        const auto& attachment = *reinterpret_cast<NativeString*>(static_cast<char*>(placement) + 0x130);
+        // The internal "bucket" uses the loader's own spec. "large_bucket"
+        // is the external item name and would read the stock model here.
+        if (!attachment.data || std::string_view(attachment.data, attachment.size) != "bucket") return;
+        loader = machine;
+        bucket = reinterpret_cast<void* (*)(void*, void*)>(moduleBase + 0xebf0a0)(site, loader);
+    }
+
+    void finish() {
+        if (!placement) return;
+        if (bucket && !*reinterpret_cast<void**>(loader + 0x1028)) {
+            auto pin = reinterpret_cast<void (*)(void*, void*, void*)>(moduleBase + 0x338f10);
+            pin(loader, static_cast<char*>(site) + 0x4a20, bucket);
+        }
+        Log("Large loader delivery: %s", bucket && *reinterpret_cast<void**>(loader + 0x1028) == bucket
+            ? "loader bucket pinned" : "no starting bucket pinned");
+        if (logFile) fflush(logFile);
+    }
+};
+thread_local LoaderDelivery* delivery{};
+
+char* findLoader(void* site, void* machine) {
+    auto loader = originalFindLoader(site, machine);
+    // The factory has named and positioned the loader. It has yet to take
+    // the list of new bodies for the collision group.
+    if (reinterpret_cast<uintptr_t>(_ReturnAddress()) == moduleBase + 0xff94c4 &&
+        delivery && delivery->site == site && machine == loader)
+        delivery->create(loader);
+    return loader;
+}
+
 void assignKey(NativeString& dest, const char* text) {
     NativeString source{};
     source.data = const_cast<char*>(text);
     source.size = source.capacity = strlen(text);
-    reinterpret_cast<void (*)(NativeString*, const NativeString*)>(moduleBase + 0x1b0fc70)(&dest, &source);
+    reinterpret_cast<void (*)(NativeString*, const NativeString*)>(moduleBase + assignString)(&dest, &source);
 }
-void* spawn(void* result, void* site, Request* request) {
-    return aliases.spawn(result, site, request, original, assignKey);
-}
-// The existing Walce factory relay, shared here so every client can dispatch
-// its own item without competing with another client's installation.
-bool install() {
-    moduleBase = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(moduleBase);
-    auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(moduleBase + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.TimeDateStamp != 1796842308 ||
-        nt->OptionalHeader.SizeOfImage != 34783232 || !exactExecutable()) return false;
-    auto entry = reinterpret_cast<unsigned char*>(moduleBase + 0xfb1180);
-    constexpr unsigned char signature[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
-        0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x28,0x02,0x00,0x00};
-    if (memcmp(entry, signature, sizeof signature)) return false;
-    SYSTEM_INFO info{};
-    GetSystemInfo(&info);
-    unsigned char* page = nullptr;
-    const uintptr_t limit = moduleBase + 0x60000000;
-    for (uintptr_t addr = moduleBase + 0x3000000; addr < limit && !page;) {
-        MEMORY_BASIC_INFORMATION region{};
-        if (!VirtualQuery(reinterpret_cast<void*>(addr), &region, sizeof region)) break;
-        if (region.State == MEM_FREE)
-            page = static_cast<unsigned char*>(VirtualAlloc(reinterpret_cast<void*>(addr), 4096,
-                                                MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-        const auto mask = static_cast<uintptr_t>(info.dwAllocationGranularity) - 1;
-        const auto next = (reinterpret_cast<uintptr_t>(region.BaseAddress) + region.RegionSize + mask) & ~mask;
-        if (next <= addr) break;
-        addr = next;
+
+// The save reader builds a loader's own bucket as a separate named request.
+// Its factory passes the site's stock spec at 0xebe2cb. Supply the matching
+// loader's spec for that request only, leaving the shared cache alone.
+thread_local SharedSpec* ownBucketSpec{};
+
+SharedSpec* bucketOwner(void* site, Request* request) {
+    if (!site || !request || request->placement || !request->item.data ||
+        std::string_view(request->item.data, request->item.size) != "bucket") return nullptr;
+    auto& name = *reinterpret_cast<NativeString*>(reinterpret_cast<char*>(request) + 0x38);
+    constexpr std::string_view suffix = "_bucket";
+    if (!name.data || name.size <= suffix.size()) return nullptr;
+    std::string_view parent(name.data, name.size);
+    if (parent.substr(parent.size() - suffix.size()) != suffix) return nullptr;
+    parent.remove_suffix(suffix.size());
+
+    auto& roster = *reinterpret_cast<Vector<char*>*>(static_cast<char*>(site) + 0x15790);
+    auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + 0x157a8);
+    if (!roster.begin || !placements.begin || roster.end <= roster.begin ||
+        placements.end <= placements.begin) return nullptr;
+    const auto count = std::min(roster.end - roster.begin, placements.end - placements.begin);
+    for (auto i = count; i-- > 0;) {
+        auto machine = roster.begin[i];
+        auto placement = placements.begin[i];
+        if (!machine || !placement) continue;
+        auto& label = *reinterpret_cast<NativeString*>(machine + 8);
+        if (!label.data || std::string_view(label.data, label.size) != parent) continue;
+        if (!aliases.belongsTo(*placement, "large_loader") ||
+            originalFindLoader(site, machine) != machine) return nullptr;
+        auto spec = reinterpret_cast<SharedSpec*>(machine + 0x10f0);
+        return spec->object && spec->owner ? spec : nullptr;
     }
+    return nullptr;
+}
+
+SharedSpec* findBucketSpec(SharedSpec* out, void* site, const NativeString* item, SharedSpec* fallback) {
+    if (ownBucketSpec && reinterpret_cast<uintptr_t>(_ReturnAddress()) == moduleBase + 0xebe2d0) {
+        // "large_bucket" would force the stock spec even with a custom fallback.
+        NativeString internal{};
+        strcpy_s(internal.small, "bucket");
+        internal.data = internal.small;
+        internal.size = 6;
+        return originalBucketSpec(out, site, &internal, ownBucketSpec);
+    }
+    return originalBucketSpec(out, site, item, fallback);
+}
+
+// On 27314317 the save writer copies the first string of the head's placement
+// (0x1033e3c). The spec reader's variant at +0x150 never reaches that record.
+void replaceSpawnItem(void* site, void* result, std::string_view expected, const char* saved) {
+    const auto& slots = *static_cast<Vector<size_t>*>(result);
+    if (!slots.begin || slots.begin >= slots.end) return;
+    const auto head = *slots.begin;
+    const auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + 0x157a8);
+    if (!placements.begin || placements.end <= placements.begin ||
+        head >= size_t(placements.end - placements.begin)) return;
+    auto key = placements.begin[head];
+    if (key && key->data && std::string_view(key->data, key->size) == expected)
+        assignKey(*key, saved);
+}
+
+void* spawn(void* result, void* site, Request* request) {
+    // Save restoration also passes requests without a placement. Only the
+    // station call creates a new tool. The save reader restores its own.
+    const auto caller = reinterpret_cast<uintptr_t>(_ReturnAddress());
+    LoaderDelivery current{site};
+    struct Restore {
+        LoaderDelivery* previous;
+        SharedSpec* bucket;
+        ~Restore() { delivery = previous; ownBucketSpec = bucket; }
+    } restore{delivery, ownBucketSpec};
+    delivery = familyBuild == &station14317 && caller == moduleBase + 0xffc9f7 ? &current : nullptr;
+    ownBucketSpec = familyBuild == &station14317 && originalBucketSpec ? bucketOwner(site, request) : nullptr;
+    const bool restoring = familyBuild == &station14317 &&
+        (caller == moduleBase + 0x103948c || caller == moduleBase + 0x103973b);
+    if (ownBucketSpec) {
+        // Only the external ID passes the spawn check. Keep the child in
+        // its parent's save group, as the delivery routine does at 0xebf62a.
+        assignKey(request->item, "large_bucket");
+        auto built = original(result, site, request);
+        assignKey(request->item, "bucket");
+        if (built) replaceSpawnItem(site, built, "large_bucket", "");
+        return built;
+    }
+    const Alias* spawned = nullptr;
+    auto built = aliases.spawn(result, site, request, original, assignKey, restoring, &spawned);
+    current.finish();
+    if (familyBuild == &station14317 && spawned && site && built)
+        replaceSpawnItem(site, built, spawned->family, spawned->id.c_str());
+    return built;
+}
+SharedSpec* findLoaderSpec(SharedSpec* out, void* site, SharedSpec* cache, const char* family,
+                           void* placement, ReadSpec read) {
+    bool fresh = false;
+    const auto id = placement ? aliases.variant(family, placement, assignKey, &fresh) : nullptr;
+    if (!id) return originalLoaderSpec(out, site, cache, family, placement, read);
+    if (fresh && delivery && site == delivery->site) delivery->placement = placement;
+
+    auto& name = *static_cast<NativeString*>(placement);
+    const std::string previous(name.data ? name.data : "", name.size);
+
+    // The native reader finds the first placement of a name and loads its spec.
+    // Use this placement and a private slot so the stock cache and path stay intact.
+    struct RestoreName {
+        NativeString& name;
+        const std::string& previous;
+        ~RestoreName() { assignKey(name, previous.c_str()); }
+    } restore{name, previous};
+    assignKey(name, id);
+    struct PrivateCache {
+        SharedSpec spec{};
+        ~PrivateCache() {
+            if (spec.owner)
+                reinterpret_cast<void (*)(void*)>(moduleBase + 0x1b18110)(spec.owner);
+        }
+    } privateCache;
+    return originalLoaderSpec(out, site, &privateCache.spec, id, placement, read);
+}
+template<class Fn, size_t N>
+bool relay(uintptr_t rva, const unsigned char (&signature)[N], size_t copied, Fn callback, Fn& next) {
+    auto entry = reinterpret_cast<unsigned char*>(moduleBase + rva);
+    if (memcmp(entry, signature, N)) return false;
+    auto page = dirtyrelay::allocate(moduleBase);
     if (!page) return false;
     auto absoluteJump = [](unsigned char* out, const void* target) {
         constexpr unsigned char instruction[] = {0xff, 0x25, 0, 0, 0, 0};
         memcpy(out, instruction, sizeof instruction);
         memcpy(out + 6, &target, sizeof target);
     };
-    memcpy(page, signature, 8);
-    absoluteJump(page + 8, entry + 8);
-    absoluteJump(page + 32, reinterpret_cast<void*>(spawn));
+    memcpy(page, signature, copied);
+    absoluteJump(page + copied, entry + copied);
+    absoluteJump(page + 32, reinterpret_cast<void*>(callback));
     const auto displacement = static_cast<int32_t>(reinterpret_cast<intptr_t>(page + 32) -
                                                    reinterpret_cast<intptr_t>(entry + 5));
     unsigned char jump[8] = {0xe9,0,0,0,0,0x90,0x90,0x90};
@@ -65,25 +213,181 @@ bool install() {
         return false;
     }
     FlushInstructionCache(GetCurrentProcess(), page, 64);
-    original = reinterpret_cast<Factory>(page);
+    next = reinterpret_cast<Fn>(page);
     const auto before = InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(entry),
                                                        replacement, expected);
     DWORD ignored;
     VirtualProtect(entry, 8, previous, &ignored);
     FlushInstructionCache(GetCurrentProcess(), entry, 8);
     if (before == expected) return true;
-    original = nullptr;
+    next = nullptr;
     VirtualFree(page, 0, MEM_RELEASE);
     return false;
 }
+
+bool install() {
+    const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
+    const auto match = [&](const StationLayout& layout) {
+        return nt->FileHeader.TimeDateStamp == layout.timestamp && nt->OptionalHeader.SizeOfImage == layout.imageSize;
+    };
+    uintptr_t factory;
+    if (match(station45207) && latestExecutable()) {
+        factory = 0x1055a40;
+        assignString = 0x1bc9fb0;
+        familyBuild = &station45207;
+    } else if (match(station14317) && staging14317Executable()) {
+        factory = 0xff8d00;
+        assignString = 0x1b61430;
+        familyBuild = &station14317;
+    } else if (match(station90801) && stationExecutable()) {
+        factory = 0xfeb980;
+        assignString = 0x1b4fa70;
+        familyBuild = &station90801;
+    } else if (match(station67753) && exactExecutable()) {
+        factory = 0xfb1180;
+        assignString = 0x1b0fc70;
+        familyBuild = &station67753;
+    } else {
+        return false;
+    }
+    moduleBase = base;
+    constexpr unsigned char signature[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
+        0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x28,0x02,0x00,0x00};
+    return relay(factory, signature, 8, spawn, original);
 }
+
+std::atomic<int> providerState{0};
+bool ready() {
+    static const bool installed = install();
+    providerState=installed?1:-1;
+    return installed;
+}
+
+// On 27314317 both delivery and site loading try the seated profile vehicle
+// first. A null result lets the game try its own trailer factory with the same ID.
+using ProfileFactory = void* (*)(void*, const NativeString*, void*, void*);
+ProfileFactory originalProfile{};
+
+bool hasTrailerSpec(void* site, const NativeString& id) {
+    using ReadTrailers = SharedSpec* (*)(void*);
+    const uintptr_t readTrailers = familyBuild == &station45207 ? 0xf076d0 : 0xeab150;
+    auto table = reinterpret_cast<ReadTrailers>(moduleBase + readTrailers)(site);
+    if (!table || !table->object) return false;
+    const auto& rows = *reinterpret_cast<const Vector<unsigned char>*>(
+        static_cast<const unsigned char*>(table->object) + 0x370);
+    constexpr size_t stride = 0x290;
+    if (!rows.begin || rows.end < rows.begin || rows.end > rows.capacity ||
+        (rows.end - rows.begin) % stride) return false;
+    for (auto row = rows.begin; row != rows.end; row += stride) {
+        const auto& name = *reinterpret_cast<const NativeString*>(row + 0x50);
+        if (name.data && name.size == id.size && !memcmp(name.data, id.data, id.size)) return true;
+    }
+    return false;
+}
+
+void* spawnProfile(void* site, const NativeString* id, void* name, void* placement) {
+    if (site && id && id->data && id->size && id->size <= 80) {
+        bool trailer;
+        {
+            std::lock_guard guard(registryLock);
+            auto it = listings.find(std::string(id->data, id->size));
+            trailer = it != listings.end() && it->second.trailer;
+        }
+        if (trailer && hasTrailerSpec(site, *id)) return nullptr;
+    }
+    return originalProfile(site, id, name, placement);
+}
+
+bool prepareTrailers() {
+    const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    // Older builds only support station grouping.
+    if (nt->FileHeader.TimeDateStamp != station14317.timestamp &&
+        nt->FileHeader.TimeDateStamp != station45207.timestamp) return true;
+    if (!ready() || (familyBuild != &station14317 && familyBuild != &station45207)) return false;
+    constexpr unsigned char signature[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
+        0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x28,0x02,0x00,0x00};
+    const uintptr_t profile = familyBuild == &station45207 ? 0xd4c650 : 0xed4bf0;
+    static const bool installed = relay(profile, signature, 8, spawnProfile, originalProfile);
+    return installed;
+}
+
+bool loaderReady() {
+    // Large-loader bucket helpers stay on 27314317 until the 27345207 bucket
+    // reader prologue is remapped; finder/lookup alone are insufficient.
+    if (!ready() || familyBuild != &station14317) return false;
+    constexpr unsigned char signature[] = {0x41,0x57,0xb8,0xf8,0x13,0x00,0x00,0x41,0x56,
+        0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
+    constexpr unsigned char lookup[] = {0x56,0x53,0x48,0x83,0xec,0x28,0x48,0x89,0xce,0x48,0x8b,0x89,0xb8,0x1c,0x01,0};
+    constexpr unsigned char bucket[] = {0x41,0x57,0xb8,0x28,0x14,0x00,0x00,0x41,0x56,
+        0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
+    static const bool installed = relay(0x19ff870, signature, 9, findLoaderSpec, originalLoaderSpec) &&
+        relay(0xc5cf80, lookup, 9, findLoader, originalFindLoader) &&
+        relay(0xeabe90, bucket, 9, findBucketSpec, originalBucketSpec);
+    return installed;
+}
+#include "machine_specs.inl"
+}
+}
+extern "C" __declspec(dllexport) int DirtyLib_RegisterTrailerOfferV1(const char* owner,const char* id,const char* text,float price) {
+    return nativefamilies::prepareTrailers() && registerListing(owner,id,text,price,1,true);
 }
 extern "C" __declspec(dllexport) int DirtyLib_RegisterNativeFamilyV1(const char* id, const char* family) {
-    if (!identifier(id) || !identifier(family) || !strcmp(id, family)) return 0;
+    if (!identifier(id) || strlen(id) > nativefamilies::Aliases::maxId || !identifier(family) || !strcmp(id, family)) return 0;
     if (strcmp(family, "dozer") && strcmp(family, "hauler") && strcmp(family, "compactor") &&
         strcmp(family, "hooklift")) return 0;
-    static const bool ready = nativefamilies::install();
-    return ready && nativefamilies::aliases.add(id, family);
+    return nativefamilies::ready() &&
+        !(nativefamilies::familyBuild == &station90801 && !strcmp(family,"hooklift")) &&
+        nativefamilies::aliases.add(id, family);
+}
+extern "C" __declspec(dllexport) int DirtyLib_RegisterLargeLoaderV1(const char* id) {
+    return identifier(id) && strlen(id) <= 12 && strcmp(id,"large_loader") &&
+        nativefamilies::loaderReady() && nativefamilies::aliases.add(id, "large_loader");
+}
+extern "C" __declspec(dllexport) int DirtyLib_RegisterHaulerV1(const char* id) {
+    using namespace nativefamilies;
+    if (!validMachine(id, "hauler") || !ready() || familyBuild != &station14317 || !machineReady<Hauler>()) return 0;
+    try {
+        const auto path = machinePath(id);
+        return !path.empty() && aliases.add(id, "hauler", {}, path);
+    } catch (const std::exception&) { return 0; }
+}
+extern "C" __declspec(dllexport) int DirtyLib_RegisterMachineOfferV1(const char* owner, const char* id,
+                                                                    const char* family, const char* text, float price) {
+    using namespace nativefamilies;
+    if (!identifier(owner) || !strcmp(owner,".") || !strcmp(owner,"..") || !validMachine(id, family) ||
+        !text || strlen(text) > 1024 || !std::isfinite(price) || price < 0) return 0;
+    try {
+        const auto path = machinePath(id, owner);
+        if (path.empty()) return 0;
+        const bool available = !strcmp(family, "dozer") ? machineReady<Dozer>() :
+            !strcmp(family, "hauler") ? machineReady<Hauler>() : machineReady<Compactor>();
+        if (!available || !queueMachine(owner,id,family,text,price,path)) return 0;
+        return familyBuild == &station67753 ? 2 : 1;
+    } catch (const std::exception&) { return 0; }
+}
+extern "C" __declspec(dllexport) int DirtyLib_RequestDeliveryV1(const char* owner, const char* id) {
+    using namespace nativefamilies;
+    if (!identifier(owner) || !identifier(id) || !nativeReady || stationLayout != &station67753 ||
+        dirtyvehicles::messageThread != GetCurrentThreadId()) return 0;
+    const auto item = aliases.machine(id);
+    if (!item || item->owner != owner || item->id.size() >= sizeof(NativeString::small)) return 0;
+    dirtyvehicles::World world;
+    if (!dirtyvehicles::currentWorld(world) || game::Seat() >= 0) return 0;
+    NativeString key{};
+    strcpy_s(key.small, id);
+    key.data = key.small;
+    key.size = item->id.size();
+    using CanDeliver = const char* (*)(uintptr_t, int, const NativeString*);
+    using Deliver = int (*)(uintptr_t, const NativeString*, void*, bool);
+    auto can = reinterpret_cast<CanDeliver>(game::Fn(game::B().can_spawn));
+    auto order = reinterpret_cast<Deliver>(game::Fn(game::B().creative_deliver));
+    if (!can || !order || can(world.session, 0, &key)) return 0;
+    return order(world.session, &key, nullptr, false) >= 0;
 }
 extern "C" __declspec(dllexport) const char* DirtyLib_NativeFamilyVariantV1(const char* family, void* placement) {
     return family ? nativefamilies::aliases.variant(family, placement, nativefamilies::assignKey) : nullptr;

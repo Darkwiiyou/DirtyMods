@@ -35,11 +35,15 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'package_release.py') -PathT
     $payloadRoot=Join-Path $PSScriptRoot 'build/package'
     $manifestName='compatibility.json'
     $packageCommand='python package_release.py'
-    $stationManifest=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'compatibility-27290801.json') | ConvertFrom-Json
-    if ((Get-FileHash -LiteralPath $exe).Hash -eq $stationManifest.exe_sha256) {
-        $payloadRoot=Join-Path $PSScriptRoot 'build/package-27290801'
-        $manifestName='compatibility-27290801.json'
-        $packageCommand+=' --station-27290801'
+    $gameHash=(Get-FileHash -LiteralPath $exe).Hash
+    foreach ($build in '27345207','27314317','27290801') {
+        $name="compatibility-$build.json"
+        $stationManifest=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $name) | ConvertFrom-Json
+        if ($gameHash -ne $stationManifest.exe_sha256) { continue }
+        $payloadRoot=Join-Path $PSScriptRoot "build/package-$build"
+        $manifestName=$name
+        $packageCommand+=" --station-$build"
+        break
     }
     $staged=Join-Path $payloadRoot $compatibility
     if (!(Test-Path -LiteralPath $staged -PathType Leaf) -or
@@ -91,5 +95,9 @@ try {
     foreach ($job in $pending) { if([IO.File]::Exists($job.stage)){[IO.File]::Delete($job.stage)} }
 }
 Write-Output "DirtyLib verified at $game\mods\DirtyLib\DirtyLib.dll"
-if ($support.edition -eq 'station') {Write-Output "Build $($support.build) supports station offers, prices and shipment registration. Vehicle and terrain services are unavailable."}
+if ($support.build -eq '27314317') {
+    $drops=Join-Path $game 'mods/DirtyLib/drops'
+    [void][IO.Directory]::CreateDirectory($drops)
+    Write-Output "Staging 27314317. For solo testing, place trusted versioned vehicle folders in $drops with the station closed. See sdk/DROPS.md."
+} elseif ($support.edition -eq 'station') {Write-Output "Build $($support.build) supports station offers, prices and shipment registration. The bundled manifest lists supported vehicle contracts. General terrain editing is unavailable."}
 

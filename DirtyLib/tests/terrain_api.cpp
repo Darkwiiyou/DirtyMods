@@ -38,7 +38,7 @@ uintptr_t Walker(){return walker;}
 bool CopyIn(uintptr_t addr,void* dest,size_t size){memcpy(dest,(void*)addr,size);return true;}
 bool CopyOut(uintptr_t addr,const void* src,size_t size){memcpy((void*)addr,src,size);return true;}
 bool MapRect(double& x,double& z,double& x1,double& z1){x=-8;z=-2;x1=-6;z1=0;return true;}
-const Build& B(){
+Build& fixture(){
     static Build b=[](){
         Build v{};v.ground=groundOffset;v.materials=16;v.tally=32;v.local_player=64;
         v.guest=68;v.networked=69;v.creative_tick=72;v.site_path=80;
@@ -46,6 +46,7 @@ const Build& B(){
     }();
     return b;
 }
+const Build& B(){return fixture();}
 uintptr_t Fn(const Code& c){return &c==&B().cell_at?uintptr_t(readColumn):uintptr_t(writeColumn);}
 }
 #include "../src/terrain_adapter.h"
@@ -117,6 +118,20 @@ int main(){
         std::printf("Fixture 25-cell sample, %d upper slabs: median %.2f us, p95 %.2f us (check %llu)\n",
                     layers,times[times.size()/2],times[19*times.size()/20],(unsigned long long)checksum);
     }
+    // A second layout with empty legacy fields must select every staging
+    // field, including the extra slabs and voxel pool.
+    game::fixture().terrain={0xb4,0xb8,0xbc,0xd4,0x100,0x210,0x248};
+    set(ground+0x9c,0u);set(ground+0x1f8,uintptr_t(0));set(ground+0x230,uintptr_t(0));
+    set(ground+0xb4,8u);set(ground+0xb8,8u);set(ground+0xbc,1u);
+    set(ground+0x210,uintptr_t(list));set(ground+0x248,uintptr_t(upper.data()));
+    set(ground+0x250,uintptr_t(upper.data())+sizeof upper);
+    walker=0;set(base+72,5000);assert(api->grid(&g)==DTERR_UNAVAILABLE);
+    walker=99;assert(api->grid(&g)==DTERR_OK);
+    current=g.site;walker=100;assert(api->grid(&g)==DTERR_OK&&g.site!=current);
+    assert(api->sample(g.site,0,1,&s)==DTERR_IO&&api->sample(g.site,1,1,&s)==DTERR_OK);
+    edit.x=1;edit.z=1;edit.revision=s.revision;
+    assert(api->apply(g.site,&edit,1,&measured,&receipt)==DTERR_OK&&measured>0);
+    assert(api->undo(g.site,receipt)==DTERR_OK);
     dirtyvehicles::messageThread=0;assert(api->grid(&g)==DTERR_UNAVAILABLE);
     std::puts("PASS public Terrain API, build-shaped grid, material names, site authorization, site name, ordered edits, bounded history and save rewind");
 }

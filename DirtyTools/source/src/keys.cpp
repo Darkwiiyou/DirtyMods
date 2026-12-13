@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 namespace {
     struct Bind { const char* slug; const char* what; const char* group; int def; int vk; bool was; };
@@ -19,7 +20,8 @@ namespace {
         { "flyup",      "Fly up (hold)",                       "Move",    VK_SPACE, 0, false },
         { "flydown",    "Fly down (hold)",                     "Move",    VK_CONTROL, 0, false },
         { "flyfast",    "Fly fast (hold)",                     "Move",    VK_SHIFT, 0, false },
-        { "flymouse",   "Toggle freelook / menu cursor",  "Move",    VK_OEM_3, 0, false },
+        { "flymouse",   "Toggle cursor / freelook",             "Move",    VK_OEM_3, 0, false },
+        { "lookhold",   "Hold for the other mouse mode",        "Move",    VK_RBUTTON, 0, false },
         { "unflip",     "Unflip the machine you are in",       "Vehicle", VK_F5, 0, false },
         { "boost",      "Engine boost (hold)",                 "Vehicle", VK_LMENU, 0, false },
         { "tomachine",  "Back to the machine you last drove",  "Vehicle", VK_BACK, 0, false },
@@ -44,10 +46,13 @@ namespace {
         }
         if (!g_b[keys::Menu].vk) g_b[keys::Menu].vk = g_b[keys::Menu].def;
         // Preserve explicit bindings and avoid taking a key assigned to another action.
-        Bind& mouse = g_b[keys::FlyMouse];
-        if (settings::F("key.flymouse", -1) < 0)
-            for (const Bind& other : g_b)
-                if (&other != &mouse && other.vk == mouse.def) { mouse.vk = 0; break; }
+        for (auto id : {keys::FlyMouse, keys::LookHold}) {
+            Bind& mouse = g_b[id];
+            char key[40]; snprintf(key, sizeof key, "key.%s", mouse.slug);
+            if (settings::F(key, -1) < 0)
+                for (const Bind& other : g_b)
+                    if (&other != &mouse && other.vk == mouse.def) { mouse.vk = 0; break; }
+        }
     }
     void Save(const Bind& b) {
         char key[40]; snprintf(key, sizeof key, "key.%s", b.slug);
@@ -71,7 +76,7 @@ namespace keys {
             { VK_LSHIFT, "Left Shift" }, { VK_RSHIFT, "Right Shift" }, { VK_LCONTROL, "Left Ctrl" }, { VK_RCONTROL, "Right Ctrl" },
             { VK_LMENU, "Left Alt" }, { VK_RMENU, "Right Alt" }, { VK_UP, "Up" }, { VK_DOWN, "Down" }, { VK_LEFT, "Left" }, { VK_RIGHT, "Right" },
             { VK_CAPITAL, "Caps Lock" }, { VK_PAUSE, "Pause" }, { VK_SCROLL, "Scroll Lock" }, { VK_NUMLOCK, "Num Lock" },
-            { VK_MBUTTON, "Mouse 3" }, { VK_XBUTTON1, "Mouse 4" }, { VK_XBUTTON2, "Mouse 5" },
+            { VK_RBUTTON, "Right mouse" }, { VK_MBUTTON, "Mouse 3" }, { VK_XBUTTON1, "Mouse 4" }, { VK_XBUTTON2, "Mouse 5" },
             { VK_MULTIPLY, "Num *" }, { VK_ADD, "Num +" }, { VK_SUBTRACT, "Num -" }, { VK_DECIMAL, "Num ." }, { VK_DIVIDE, "Num /" },
             { VK_OEM_1, ";" }, { VK_OEM_PLUS, "=" }, { VK_OEM_COMMA, "," }, { VK_OEM_MINUS, "-" }, { VK_OEM_PERIOD, "." },
             { VK_OEM_2, "/" }, { VK_OEM_3, "`" }, { VK_OEM_4, "[" }, { VK_OEM_5, "\\" }, { VK_OEM_6, "]" }, { VK_OEM_7, "'" },
@@ -85,14 +90,14 @@ namespace keys {
         else snprintf(b, 16, "Key %d", vk);
         return b;
     }
-    const char* Name(Id id) { snprintf(g_names[id], sizeof g_names[id], "%s%s", id == Menu ? "Ctrl+" : "", VkName(Vk(id))); return g_names[id]; }
+    const char* Name(Id id) { snprintf(g_names[id], sizeof g_names[id], "%s", VkName(Vk(id))); return g_names[id]; }
 
     bool Pressed(Id id) {
         Load();
         Bind& b = g_b[id];
         bool now = Async(b.vk), hit = now && !b.was;
         b.was = now;
-        return hit && (id != Menu || Async(VK_CONTROL)) && g_capture < 0 && input::GameFocused() && (g_on || id == Menu || id == Hotkeys);
+        return hit && g_capture < 0 && input::GameFocused() && (g_on || id == Menu || id == Hotkeys);
     }
     bool Down(Id id) {
         Load();
@@ -134,7 +139,7 @@ namespace keys {
     void CaptureTick() {
         if (g_capture < 0) return;
         if (!input::GameFocused()) { g_capture = -1; return; }
-        for (int vk = 3; vk < 255; ++vk) {
+        for (int vk = VK_RBUTTON; vk < 255; ++vk) {
             if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU) continue;     // the left / right ones are told apart
             if (vk == VK_LWIN || vk == VK_RWIN || vk == VK_SNAPSHOT) continue;
             if (g_capture == Menu && vk < 8) continue;                                 // the menu key is a keyboard key

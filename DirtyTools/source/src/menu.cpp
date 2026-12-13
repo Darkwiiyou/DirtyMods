@@ -1,4 +1,4 @@
-#include "../third_party/dirtylib/dirtylib.h"
+#include "../../../DirtyLib/sdk/dirtylib.h"
 #include "menu.h"
 #include "input.h"
 #include "features/rocks.h"
@@ -21,7 +21,12 @@
 
 namespace {
     std::atomic<menu::MouseMode> g_mouse{menu::MouseMode::Closed};
-    const char* kTabs[] = { "Money", "Move", "Vehicle", "World", "Game", "Creative" };
+    std::atomic<bool> g_back{false};
+    std::atomic<bool> g_camera{false}, g_holdLook{false};
+    bool g_toolPointer=false, g_toolDown=false, g_blockToolPress=false, g_pressInCamera=false;
+    ImVec2 g_toolMouse{-1,-1};
+    ImVec2 g_menuMin{}, g_menuMax{};
+    const char* kTabs[] = { "Earthworks", "Money", "Move", "Vehicle", "Game", "Creative" };
     int g_tab = 0;
     int g_page[IM_ARRAYSIZE(kTabs)] = {};      // per tab: which feature's page is showing
     float g_pageH = 300, g_chromeH = 260;      // measured last frame: the page's content, and everything around it
@@ -31,6 +36,7 @@ namespace {
     void SaveAll() {
         for (Feature* f : Features()) f->SaveSettings();
         settings::Set("menu.tab", float(g_tab));
+        settings::Set("menu.layout", 3.0f);
         for (int t = 0; t < int(IM_ARRAYSIZE(kTabs)); ++t) {
             char key[32]; snprintf(key, sizeof key, "menu.page.%d", t);
             settings::Set(key, float(g_page[t]));
@@ -42,12 +48,25 @@ namespace {
 namespace menu {
     MouseMode Mouse() { return g_mouse.load(); }
     bool Visible() { return Mouse() != MouseMode::Closed; }
-    void Toggle() { g_mouse = Visible() ? MouseMode::Closed : MouseMode::Cursor; }
-    void Close() { g_mouse = MouseMode::Closed; }
+    void Toggle() {
+        if (Visible()) Close();
+        else { g_camera=false; g_holdLook=false; g_mouse=MouseMode::Cursor; }
+    }
+    void Close() { g_camera=false; g_holdLook=false; g_mouse=MouseMode::Closed; }
+    void Back() { g_back = true; }
     void ReleaseCameraMouse() {
+        g_camera=false; g_holdLook=false;
         MouseMode camera = MouseMode::Camera;
         if (g_mouse.compare_exchange_strong(camera, MouseMode::Cursor)) ClipCursor(nullptr);
     }
+    bool DeselectTools() {
+        const bool placed=creative::BackFromCanvas();
+        const bool rock=rocks::BackFromCanvas();
+        const bool brush=earth::BackFromCanvas();
+        return placed || rock || brush;
+    }
+    bool ToolPointer() { return g_toolPointer; }
+    ImVec2 ToolMouse() { return Mouse()==MouseMode::Camera ? g_toolMouse : ImGui::GetIO().MousePos; }
 
     // the folder with the game's fonts (mods\internal\assets\fonts), found from where this module sits
     // (wide paths: a user or game folder with any letters works; ImGui gets them as UTF-8 and opens them wide)
@@ -136,18 +155,66 @@ namespace menu {
 
     static int Pages(int tab, Feature** out, int max) {
         int n = 0;
-        for (Feature* f : Features()) if (!strcmp(f->Tab(), kTabs[tab]) && n < max) out[n++] = f;
+        for (Feature* f : Features()) if (f->HasPage() && !strcmp(f->Tab(), kTabs[tab]) && n < max) out[n++] = f;
         return n;
     }
     int PageCount(int tab) { Feature* f[16]; return tab >= 0 && tab < int(IM_ARRAYSIZE(kTabs)) ? Pages(tab, f, 16) : 0; }
     void SetPage(int tab, int page) { if (tab >= 0 && tab < int(IM_ARRAYSIZE(kTabs)) && page >= 0) g_page[tab] = page; }
     const char* PageName(int tab, int page) { Feature* f[16]; int n = PageCount(tab) ? Pages(tab, f, 16) : 0; return page >= 0 && page < n ? f[page]->Page() : ""; }
 
+    static int PageIndex(int tab,const char* name) {
+        for (int page=0;page<PageCount(tab);++page)
+            if (!strcmp(PageName(tab,page),name)) return page;
+        return 0;
+    }
+    static void LoadMenuSettings() {
+        const int layout=int(settings::F("menu.layout",0));
+        const int savedTab=int(settings::F("menu.tab",-1));
+        int previous[7]{};
+        for (int tab=0;tab<int(IM_ARRAYSIZE(previous));++tab) {
+            char key[32]; snprintf(key,sizeof key,"menu.page.%d",tab);
+            previous[tab]=int(settings::F(key,0));
+        }
+        g_tab=savedTab<0 ? 0 : savedTab;
+        if (layout>=3) {
+            for (int tab=0;tab<int(IM_ARRAYSIZE(kTabs));++tab) g_page[tab]=previous[tab];
+        } else {
+            const int offset=layout>=2 ? 1 : 0;
+            if (offset) g_page[0]=previous[0];
+            g_page[1]=previous[offset];
+            g_page[2]=previous[1+offset];
+            g_page[5]=previous[5+offset];
+            const char* vehiclePages[]={"Engine","Arms","Bike","Chains"};
+            const char* gamePages[]={"Speed","HUD","Keys","Trainer"};
+            const int vehicle=previous[2+offset], game=previous[4+offset];
+            if (vehicle>=0 && vehicle<int(IM_ARRAYSIZE(vehiclePages))) g_page[3]=PageIndex(3,vehiclePages[vehicle]);
+            if (game>=0 && game<int(IM_ARRAYSIZE(gamePages))) g_page[4]=PageIndex(4,gamePages[game]);
+            if (savedTab>=0) {
+                const int oldTab=savedTab-offset;
+                if (oldTab>=0 && oldTab<3) g_tab=oldTab+1;
+                else if (oldTab==4) g_tab=4;
+                else if (oldTab==5) g_tab=5;
+                else if (oldTab==3) {
+                    const int world=previous[3+offset]-(offset ? 0 : 2);
+                    if (world<0) { g_tab=world==-2 ? 0 : 2; if (g_tab==2) g_page[2]=0; }
+                    else if (world<3) {
+                        const char* pages[]={"Weather","Sky","Blasting"};
+                        g_tab=4; g_page[4]=PageIndex(4,pages[world]);
+                    } else if (world==4) { g_tab=3; g_page[3]=PageIndex(3,"Machines"); }
+                    else { g_tab=5; creative::SetCategory(world==3 ? 0 : 1); }
+                }
+            }
+        }
+        if (g_tab<0 || g_tab>=int(IM_ARRAYSIZE(kTabs))) g_tab=0;
+    }
+
     // the row of pages under the tabs: plain capitals, the open one in ink with the red pen under it
     static void PageRow(Feature** pages, int n, int* sel, float k) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ui::Font f(ui::caps, ui::kCaps);
         float gap = 16 * k, h = ImGui::GetTextLineHeight() + 9 * k;
+        const float full=ImGui::GetContentRegionAvail().x;
+        float used=0;
         ImGui::Dummy(ImVec2(0, 1 * k));
         for (int i = 0; i < n; ++i) {
             const char* name = pages[i]->Page();
@@ -155,7 +222,8 @@ namespace menu {
             for (; name[j] && j + 1 < sizeof up; ++j) up[j] = (name[j] >= 'a' && name[j] <= 'z') ? char(name[j] - 32) : name[j];
             up[j] = 0;
             ImVec2 ts = ImGui::CalcTextSize(up);
-            if (i) ImGui::SameLine(0, gap);
+            if (used>0 && used+gap+ts.x<=full) { ImGui::SameLine(0,gap); used+=gap; }
+            else used=0;
             ImVec2 p = ImGui::GetCursorScreenPos();
             ImGui::PushID(i);
             if (ImGui::InvisibleButton("##pg", ImVec2(ts.x, h))) *sel = i;
@@ -166,6 +234,7 @@ namespace menu {
             dl->AddText(ImVec2(p.x, p.y + 3 * k), i == *sel || hov ? ui::kInk : ui::kMuted, up);
             if (i == *sel) ui::Underline(dl, p.x, p.x + ts.x, p.y + 3 * k + ts.y + 1 * k);
             else if (on) dl->AddCircleFilled(ImVec2(p.x + ts.x + 5 * k, p.y + 6 * k), 2.5f * k, ui::kRed);   // something on that page is switched on
+            used+=ts.x;
         }
     }
 
@@ -173,24 +242,29 @@ namespace menu {
         if (!g_settingsLoaded) {
             g_settingsLoaded = true;
             for (Feature* f : Features()) f->LoadSettings();
-            g_tab = int(settings::F("menu.tab", 3));
-            if (g_tab < 0 || g_tab >= int(IM_ARRAYSIZE(kTabs))) g_tab = 0;
-            for (int t = 0; t < int(IM_ARRAYSIZE(kTabs)); ++t) {
-                char key[32]; snprintf(key, sizeof key, "menu.page.%d", t);
-                g_page[t] = int(settings::F(key, 0));
-            }
+            LoadMenuSettings();
         }
         game::Update();
-        for (Feature* f : Features()) f->Tick();
-        const bool toggleMouse = keys::Pressed(keys::FlyMouse);
-        if (!game::Session() || !input::GameFocused() || !keys::On() || keys::Capturing() >= 0)
+        if (g_back.exchange(false) && Visible()) {
             ReleaseCameraMouse();
-        else if (Visible() && toggleMouse) {
-            if (Mouse() == MouseMode::Camera) ReleaseCameraMouse();
-            else {
-                MouseMode cursor = MouseMode::Cursor;
-                g_mouse.compare_exchange_strong(cursor, MouseMode::Camera);
-            }
+            if (!DeselectTools()) Close();
+        }
+        for (Feature* f : Features()) f->Tick();
+        const bool toggleLook = keys::Pressed(keys::FlyMouse);
+        const bool holdLook = keys::Pressed(keys::LookHold);
+        if (!game::Session() || !input::WindowFocused() || !keys::On())
+            ReleaseCameraMouse();
+        else if (Visible()) {
+            const bool typing=keys::Capturing()>=0 || (ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput);
+            const int holdKey=keys::Vk(keys::LookHold);
+            if (!holdKey || !(GetAsyncKeyState(holdKey)&0x8000)) g_holdLook=false;
+            if (toggleLook) g_camera=!g_camera.load();
+            if (holdLook) g_holdLook=true;
+            const MouseMode wanted=!typing && g_camera.load()!=g_holdLook.load() ? MouseMode::Camera : MouseMode::Cursor;
+            if (wanted==MouseMode::Camera && Mouse()==MouseMode::Cursor)
+                g_toolMouse=ImGui::GetIO().MousePos;
+            const MouseMode previous=g_mouse.exchange(wanted);
+            if (previous==MouseMode::Camera && wanted==MouseMode::Cursor) ClipCursor(nullptr);
         }
         if (GetTickCount64() - g_lastSave > 2000) { g_lastSave = GetTickCount64(); SaveAll(); }
     }
@@ -205,11 +279,6 @@ namespace menu {
         auto get=module ? reinterpret_cast<DirtyGetApi>(GetProcAddress(module,"DirtyLib_GetAPI")) : nullptr;
         auto api=get ? get(1) : nullptr;
         return api && api->size>=sizeof(DirtyApi) ? api : nullptr;
-    }
-    void ModSettingsButton() {
-        if(auto api=Library()) {
-            if(ImGui::Button("Open DirtyLib mod settings")) api->openMenu();
-        }
     }
     static int GradePanel(bool toggle=false) {
         if(auto api=Library(); api && api->offerState("MJDT10","dozer_dt10")) return api->gradePanel(toggle);
@@ -257,20 +326,89 @@ namespace menu {
         dl->AddRectFilled(ImVec2(x0 + in, sy), ImVec2(x1 - in, sy + 5 * k), IM_COL32(88, 86, 80, 255), 2.5f * k);
     }
 
+    static void MouseHintText(char* text,size_t count) {
+        if (!keys::On()) std::snprintf(text,count,"Freelook is off. Enable hotkeys to use it.");
+        else if (!keys::Vk(keys::FlyMouse) && !keys::Vk(keys::LookHold))
+            std::snprintf(text,count,"Choose mouse keys in Hotkeys.");
+        else {
+            const char* toggle=keys::Vk(keys::FlyMouse)==VK_OEM_3 ? "~ / `" : keys::Name(keys::FlyMouse);
+            const char* hold=g_holdLook ? "Release to return" : g_camera ? "Hold for cursor" : "Hold for freelook";
+            std::snprintf(text,count,"%s: Toggle cursor | %s: %s",toggle,keys::Name(keys::LookHold),hold);
+        }
+    }
+    static float MouseHintHeight(float width) {
+        if (!game::Session()) return 0;
+        char text[160]; MouseHintText(text,sizeof text);
+        ui::Font font(ui::fine,ui::kSmall);
+        return ImGui::CalcTextSize(text,nullptr,false,width).y+ImGui::GetStyle().ItemSpacing.y;
+    }
     void FreelookHint() {
         if (!game::Session()) return;
-        ImGui::BeginGroup();
-        if (!keys::On()) ImGui::TextUnformatted("Freelook is off. Enable hotkeys to use it.");
-        else if (!keys::Vk(keys::FlyMouse)) ImGui::TextUnformatted("Freelook has no key. Choose one in Hotkeys.");
-        else {
-            const char* key = keys::Vk(keys::FlyMouse) == VK_OEM_3 ? "Backtick (`)" : keys::Name(keys::FlyMouse);
-            ui::Key(key);
-            ImGui::SameLine();
-            ImGui::TextUnformatted(Mouse() == MouseMode::Camera ? "Freelook on - return to cursor" : "Press for freelook");
-        }
-        ImGui::EndGroup();
+        char text[160]; MouseHintText(text,sizeof text);
+        ui::Hint("%s",text);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Freelook switches the mouse between looking around and using the menu or tool. Change the key in Hotkeys.");
+            ImGui::SetTooltip("Toggle the mouse mode, or hold for the other mode. Change both keys in Hotkeys.");
+    }
+
+    static void TabRow() {
+        const float full=ImGui::GetContentRegionAvail().x, gap=5*ui::S();
+        float widths[IM_ARRAYSIZE(kTabs)]{}, total=gap*(IM_ARRAYSIZE(kTabs)-1);
+        for (int tab=0;tab<int(IM_ARRAYSIZE(kTabs));++tab) total+=widths[tab]=ui::ButtonWidth(kTabs[tab]);
+        const float trim=std::clamp(std::ceil((total-full)/IM_ARRAYSIZE(kTabs)),0.0f,16*ui::S());
+        float used=0;
+        for (int tab=0;tab<int(IM_ARRAYSIZE(kTabs));++tab) {
+            const float width=widths[tab]-trim;
+            if (used>0 && used+gap+width<=full) { ImGui::SameLine(0,gap); used+=gap; }
+            else used=0;
+            ImGui::PushID(tab);
+            if (ui::Button(kTabs[tab],{width,0},tab==g_tab)) g_tab=tab;
+            ImGui::PopID();
+            used+=width;
+        }
+    }
+
+    struct StatusBadge { std::string text; float width; };
+    static float StatusBadges(float full,bool draw,float room) {
+        std::vector<StatusBadge> badges;
+        for (Feature* feature:Features()) {
+            char text[48];
+            if (feature->Badge(text,sizeof text))
+                badges.push_back({text,0});
+        }
+        if (badges.empty()) return 0;
+        float k=ui::S(), height=0, total=0;
+        const float smallest=std::min(k,1.0f);
+        for (;;) {
+            ui::Font font(ui::caps,ui::kCaps*0.86f*k/ui::S());
+            height=ImGui::GetTextLineHeight()+7*k;
+            float x=0;
+            int rows=1;
+            for (auto& badge:badges) {
+                badge.width=std::min(full,ImGui::CalcTextSize(badge.text.c_str()).x+14*k);
+                if (x>0 && x+badge.width>full) { x=0; ++rows; }
+                x+=badge.width+5*k;
+            }
+            total=rows*height+(rows-1)*4*k+3*k;
+            if (total<=room || k<=smallest) break;
+            k=std::max(smallest,k-0.1f);
+        }
+        ui::Font font(ui::caps,ui::kCaps*0.86f*k/ui::S());
+        const auto at=ImGui::GetCursorScreenPos();
+        float x=0,y=0;
+        auto list=ImGui::GetWindowDrawList();
+        for (const auto& badge:badges) {
+            if (x>0 && x+badge.width>full) { x=0; y+=height+4*k; }
+            if (draw) {
+                const ImVec2 a(at.x+x,at.y+y), b(a.x+badge.width,a.y+height);
+                list->AddRectFilled(a,b,ui::kInk);
+                list->PushClipRect(a,b,true);
+                list->AddText({a.x+7*k,a.y+3.5f*k},ui::kPaper,badge.text.c_str());
+                list->PopClipRect();
+            }
+            x+=badge.width+5*k;
+        }
+        if (draw) ImGui::Dummy({full,total});
+        return total;
     }
 
     static void DrawContents() {
@@ -280,7 +418,7 @@ namespace menu {
         for (Feature* f : Features()) f->Overlay();
 
         if (int state=GradePanel()) {
-            bool clickable=Visible() && Mouse()==MouseMode::Cursor && !earth::BrushCanvasActive() && !rocks::CanvasActive() && !creative::CanvasActive();
+            bool clickable=Visible() && Mouse()==MouseMode::Cursor;
             ImGui::SetNextWindowPos(ui::HudAnchor(),ImGuiCond_Always,{0,1});
             ImGui::Begin("##dt10_grade",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_AlwaysAutoResize|
                          ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoFocusOnAppearing|
@@ -291,9 +429,6 @@ namespace menu {
             ImGui::End();
         }
         if (!Visible()) return;
-        if (creative::DrawCanvas()) return;
-        if (rocks::DrawCanvas()) return;
-        if (earth::DrawBrushCanvas()) return;
         const ImVec2 disp = ImGui::GetIO().DisplaySize;
         const float want = 540.0f * scale, clipRoom = 26.0f * scale;
         const float w = disp.x < want + 60 ? disp.x - 20 : want;
@@ -314,6 +449,7 @@ namespace menu {
         const float k = scale;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+        g_menuMin=wp; g_menuMax={wp.x+ws.x,wp.y+ws.y};
         dl->PushClipRectFullScreen();
         ui::Paper(dl, wp, ImVec2(wp.x + ws.x, wp.y + ws.y));
         DrawClip(dl, wp.x + ws.x * 0.5f, wp.y, ws.x * 0.24f, k);
@@ -354,8 +490,6 @@ namespace menu {
             ImGui::Dummy(ImVec2(full, t + 3 * k));
         }
 
-        FreelookHint();
-
         // under the rule: where you are on the left, the balance (as the game notes it) on the right
         double bal = 0;
         bool attached = game::Session() && game::ReadDouble(game::B().balance, bal);
@@ -378,32 +512,18 @@ namespace menu {
             ImGui::Dummy(ImVec2(0, 5 * k));
         }
 
-        // what is switched on right now: inked tags
-        {
-            ImVec2 at = ImGui::GetCursorScreenPos();
-            float maxX = at.x + ImGui::GetContentRegionAvail().x, x = at.x, y = at.y, h = 0;
-            int shown = 0;
-            ui::Font f(ui::caps, ui::kCaps * 0.86f);
-            for (Feature* ft : Features()) {
-                char b[48];
-                if (!ft->Badge(b, sizeof b)) continue;
-                ImVec2 ts = ImGui::CalcTextSize(b);
-                float tw = ts.x + 14 * k; h = ts.y + 7 * k;
-                if (x + tw > maxX && x > at.x) { x = at.x; y += h + 4 * k; }
-                dl->AddRectFilled(ImVec2(x, y), ImVec2(x + tw, y + h), ui::kInk);
-                dl->AddText(ImVec2(x + 7 * k, y + 3.5f * k), ui::kPaper, b);
-                x += tw + 5 * k; ++shown;
-            }
-            if (shown) ImGui::Dummy(ImVec2(1, y - at.y + h + 3 * k));
-        }
-
-        ui::Segmented("##tabs", kTabs, int(IM_ARRAYSIZE(kTabs)), &g_tab);
+        TabRow();
         Feature* pages[16];
         int n = Pages(g_tab, pages, 16);
         int& page = g_page[g_tab];
         if (page < 0 || page >= n) page = 0;
         if (n > 1) PageRow(pages, n, &page, k);
-        float footer = ImGui::GetTextLineHeightWithSpacing() + 10 * k;
+        float footer = 6*k + 3*ImGui::GetStyle().ItemSpacing.y;
+        { ui::Font font(ui::fine,ui::kSmall); footer+=ImGui::GetTextLineHeight(); }
+        footer += MouseHintHeight(ImGui::GetContentRegionAvail().x);
+        const float statusRoom=std::max(20.0f,ImGui::GetContentRegionAvail().y-footer-32*k);
+        const float statusHeight=StatusBadges(ImGui::GetContentRegionAvail().x,false,statusRoom);
+        if (statusHeight>0) footer+=statusHeight+ImGui::GetStyle().ItemSpacing.y;
         float pageTop = ImGui::GetCursorPosY();
         ImGui::BeginChild("##page", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
         if (n) {
@@ -414,6 +534,9 @@ namespace menu {
             ImGui::Dummy(ImVec2(0, 2 * k));
             ImGui::PopID();
         }
+        creative::DrawToolControls();
+        rocks::DrawToolControls();
+        earth::DrawToolControls();
         g_pageH = ImGui::GetCursorPosY();                       // the page's whole content, scrolled or not
         ImGui::EndChild();
         g_chromeH = pageTop + footer + ImGui::GetStyle().WindowPadding.y + 2 * k;
@@ -424,14 +547,51 @@ namespace menu {
             float full = ImGui::GetContentRegionAvail().x;
             dl->AddRectFilled(ImVec2(p.x, p.y + 2 * k), ImVec2(p.x + full, p.y + 2 * k + (k < 1.25f ? 1.0f : 2.0f)), ui::kRule);
             ImGui::Dummy(ImVec2(full, 6 * k));
+            StatusBadges(full,true,statusRoom);
             if (keys::On()) ui::Dim("DirtyTools \xC2\xB7 %s puts it away \xC2\xB7 %s switches everything off", keys::Name(keys::Menu), keys::Name(keys::AllOff));
             else ui::Dim("DirtyTools \xC2\xB7 %s puts it away \xC2\xB7 hotkeys are off (Game, Keys)", keys::Name(keys::Menu));
+            FreelookHint();
         }
         ImGui::End();
     }
     void Draw() {
         ui::BeginHud();
         DrawContents();
+        auto& io=ImGui::GetIO();
+        const ImVec2 mouse=ToolMouse();
+        const bool overMenu=Visible() && mouse.x>=g_menuMin.x && mouse.x<g_menuMax.x &&
+                            mouse.y>=g_menuMin.y && mouse.y<g_menuMax.y;
+        const bool blocked=overMenu || ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow |
+            ImGuiHoveredFlags_AllowWhenBlockedByActiveItem | ImGuiHoveredFlags_AllowWhenBlockedByPopup) ||
+            ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) || ImGui::IsAnyItemActive();
+        const bool down=io.MouseDown[0] || (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON)&0x8000);
+        const bool canPoint=Visible() && input::GameFocused() && keys::Capturing()<0;
+        if ((down || io.MouseClicked[0]) && !g_toolDown) {
+            g_blockToolPress=blocked || !canPoint;
+            g_pressInCamera=Mouse()==MouseMode::Camera;
+        }
+        g_toolDown=down;
+        const bool pressing=down || io.MouseClicked[0];
+        // ImGui sees the game's mouse position during freelook. A press that
+        // starts there uses our fixed point to check the menu instead.
+        const bool menuOwnsPress=!g_pressInCamera && io.MouseDownOwned[0];
+        g_toolPointer=canPoint && !blocked && !(pressing && (menuOwnsPress || g_blockToolPress)) &&
+            mouse.x>=0 && mouse.y>=0 && mouse.x<io.DisplaySize.x && mouse.y<io.DisplaySize.y;
+        if (Visible()) {
+            creative::DrawCanvas();
+            rocks::DrawCanvas();
+            earth::DrawBrushCanvas();
+        }
+        if (Mouse()==MouseMode::Camera && mouse.x>=0 && mouse.y>=0 && mouse.x<io.DisplaySize.x && mouse.y<io.DisplaySize.y) {
+            auto draw=ImGui::GetForegroundDrawList();
+            const float r=5*Scale();
+            for (int pass=0;pass<2;++pass) {
+                const ImU32 color=pass ? ui::kPaper : ui::kInk;
+                const float width=(pass ? 1.5f : 3.5f)*Scale();
+                draw->AddLine({mouse.x-r,mouse.y},{mouse.x+r,mouse.y},color,width);
+                draw->AddLine({mouse.x,mouse.y-r},{mouse.x,mouse.y+r},color,width);
+            }
+        }
         ui::DrawToasts();
     }
 

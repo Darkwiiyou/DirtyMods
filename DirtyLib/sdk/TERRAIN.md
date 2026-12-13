@@ -1,6 +1,8 @@
 # DirtyLib terrain SDK
 
-Include `dirtyterrain.h`. Acquire the optional `DirtyLib_GetTerrainAPI` export with `GetProcAddress`, request version 1 and check the returned table size. Existing station clients may continue using the original SDK. This adapter runs on the simulation thread in a local solo construction site on staging 27267753.
+For custom vehicle collision on 27314317, use [`hull = true` on the selected format-2 bodies](SIMULATION_PROFILES.md#chassis-collision-and-soil-contact). The native site handles compression and displacement. Applying an extra depth or packing edit under the chassis can count that work twice.
+
+Include `dirtyterrain.h`. Acquire the optional `DirtyLib_GetTerrainAPI` export with `GetProcAddress`, request version 1 and check the returned table size. Existing station clients may continue using the original SDK. Use the game thread in a loaded solo site on 27267753 or 27314317. Check [the current service and callback type](CAPABILITIES.md) first.
 
 Call `grid` for the current terrain token, origin, cell size and dimensions. Convert a world coordinate to a grid cell with `floor((world - origin) / cell_size)` on each horizontal axis. Check the signed bounds before converting to unsigned. Resolve material names with `material` for this site. Use `siteName` when a tool should operate only on a particular test site. It returns the filename stem, without the directory or extension.
 

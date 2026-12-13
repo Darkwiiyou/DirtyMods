@@ -37,4 +37,4 @@ recent percentiles and lifetime maximum can include calls from before capture.
 
 Run `Build.cmd` for policy/API regressions and the paver's native drive fixture
 for actual wheel-span and rotation evidence. Loaded-site capture is still a
-separate test.
+separate test. See [the paver investigation](../../DirtyAsphalt/PHYSICS.md).

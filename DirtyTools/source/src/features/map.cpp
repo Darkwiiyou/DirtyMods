@@ -1,6 +1,6 @@
 // Map: the site's terrain from the game's own height field, machines and you on it.
 // Left click teleports there. North is up (-z), x to the right.
-// Waypoints: right click puts one down (right click it again to take it away). They are drawn on the map and, as
+// Waypoints: Shift-click adds one or removes the selected one. They are drawn on the map and, as
 // tags with their distance, in the world; kept per site in %LOCALAPPDATA%\DirtTownTrainer\waypoints.txt.
 // The Teleport page's saved spots are drawn too (diamonds); a click on one goes exactly there.
 #include "teleport.h"
@@ -36,7 +36,8 @@ struct Map : Feature {
     long long site = 0;                        // this site's key (tp::SiteKey: from its file's name)
 
     const char* Name() override { return "Map"; }
-    const char* Tab() override { return "World"; }
+    const char* Tab() override { return "Move"; }
+    bool HasPage() override { return false; }
     int Order() override { return 10; }
     void LoadSettings() override { inWorld = settings::B("map.world", true); }
     void SaveSettings() override { settings::Set("map.world", inWorld); }
@@ -157,7 +158,7 @@ struct Map : Feature {
         if (builtFor != game::Session() || GetTickCount64() - builtAt > 15000) Build();
         if (h.empty()) { ui::Hint("No height field for this site."); return; }
 
-        ui::Hint("Click: teleport there. Right click: put a waypoint down, or take one away. Dots: machines, diamonds: saved "
+        ui::Hint("Click: teleport there. Shift-click: add or remove a waypoint. Dots: machines, diamonds: saved "
                  "spots, red arrow: you. North is up. %.0f x %.0f m.", x1 - x0, z1 - z0);
 
         // fit the card's width, and keep it short enough for small screens
@@ -240,11 +241,11 @@ struct Map : Feature {
         if (hovered) {
             double wx = x0 + (mouse.x - o.x) / sz.x * (x1 - x0), wz = z0 + (mouse.y - o.y) / sz.y * (z1 - z0);
             float gy = 0; game::GroundHeight(wx, wz, gy);
-            if (overWp >= 0) ImGui::SetTooltip("Waypoint %d: click to go there, right click to take it away", wps[overWp].no);
+            if (overWp >= 0) ImGui::SetTooltip("Waypoint %d: click to go there, Shift-click to remove it", wps[overWp].no);
             else if (overSpot >= 0) ImGui::SetTooltip("%s (saved spot): click to go there", spots[overSpot].name.c_str());
             else if (hoverName) ImGui::SetTooltip("%s", hoverName);
             else ImGui::SetTooltip("%.0f, %.0f  (height %.1f)", wx, wz, gy);
-            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::GetIO().KeyShift) {
                 const char* why; bool ok;
                 if (overSpot >= 0 && overWp < 0) {
                     ok = tp::GoToSpot(spots[overSpot], &why);
@@ -256,7 +257,7 @@ struct Map : Feature {
                     else if (ok) snprintf(note, sizeof note, "teleported to %.0f, %.0f", wx, wz);
                 }
                 if (!ok) snprintf(note, sizeof note, "teleport failed: %s", why);
-            } else if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+            } else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::GetIO().KeyShift) {
                 if (overWp >= 0) {
                     snprintf(note, sizeof note, "waypoint %d taken away", wps[overWp].no);
                     wps.erase(wps.begin() + overWp); SaveWaypoints();
@@ -285,3 +286,4 @@ struct Map : Feature {
 };
 
 REGISTER_FEATURE(Map);
+void tp::DrawMap() { g_feature_Map.Draw(); }

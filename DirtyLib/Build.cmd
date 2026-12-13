@@ -1,17 +1,23 @@
 @echo off
 setlocal
+set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%PATH%"
 for /f "usebackq tokens=*" %%p in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "DIRTY_VS=%%p"
 if not defined DIRTY_VS exit /b 1
 call "%DIRTY_VS%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 pushd "%~dp0"
 if not exist build mkdir build
+rem Source paths otherwise change anonymous symbols when the ZIP is rebuilt elsewhere.
 set "DIRTY_GAME_SRC=shared"
 set "INCLUDE=%DIRTY_GAME_SRC%;%INCLUDE%"
-cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX /c "%DIRTY_GAME_SRC%\game.cpp" "%DIRTY_GAME_SRC%\build.cpp" /Fobuild\ || exit /b 1
+cl /nologo /experimental:deterministic /pathmap:"%CD%=DirtyLib" /O2 /MT /EHsc /std:c++17 /DNOMINMAX /c "%DIRTY_GAME_SRC%\game.cpp" "%DIRTY_GAME_SRC%\build.cpp" /Fobuild\ || exit /b 1
 set "DIRTY_ENGINE=build\game.obj build\build.obj"
-cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX /LD src\station.cpp /Fobuild\DirtyLib.obj /Febuild\DirtyLib.dll %DIRTY_ENGINE% /link user32.lib advapi32.lib || exit /b 1
+cl /nologo /experimental:deterministic /pathmap:"%CD%=DirtyLib" /O2 /MT /EHsc /std:c++17 /DNOMINMAX /LD src\station.cpp /Fobuild\DirtyLib.obj /Febuild\DirtyLib.dll %DIRTY_ENGINE% /link /Brepro /INCREMENTAL:NO user32.lib advapi32.lib || exit /b 1
+dumpbin /nologo /exports build\DirtyLib.dll >build\exports.txt || exit /b 1
+if /i "%~1"=="--dll-only" goto built
 cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\adapter.cpp /Fobuild\adapter.obj /Febuild\adapter.exe %DIRTY_ENGINE% /link user32.lib advapi32.lib || exit /b 1
 build\adapter.exe || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\hooklift.cpp /Fobuild\hooklift.obj /Febuild\hooklift.exe || exit /b 1
+build\hooklift.exe || exit /b 1
 (
 cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\grade.cpp /Fobuild\grade.obj /Febuild\grade.exe %DIRTY_ENGINE% /link user32.lib advapi32.lib || exit /b 1
 build\grade.exe || exit /b 1
@@ -35,6 +41,18 @@ cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\diagnostics.cpp /Fobuild\di
 build\diagnostics.exe || exit /b 1
 cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\discharge.cpp /Fobuild\discharge.obj /Febuild\discharge.exe || exit /b 1
 build\discharge.exe || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\family_dispatch.cpp /Fobuild\family_dispatch.obj /Febuild\family_dispatch.exe || exit /b 1
+build\family_dispatch.exe || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\machine_offers.cpp /Fobuild\machine_offers.obj /Febuild\machine_offers.exe %DIRTY_ENGINE% /link user32.lib advapi32.lib || exit /b 1
+build\machine_offers.exe || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\simulation.cpp /Fobuild\simulation.obj /Febuild\simulation.exe %DIRTY_ENGINE% /link user32.lib advapi32.lib || exit /b 1
+build\simulation.exe || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\simulation_controller.cpp /Fobuild\simulation_controller.obj /Febuild\simulation_controller.exe || exit /b 1
+build\simulation_controller.exe || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX /c sdk\simulation_example.cpp /Fobuild\simulation_example.obj || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\reconcile.cpp /Fobuild\reconcile.obj /Febuild\reconcile.exe %DIRTY_ENGINE% /link user32.lib advapi32.lib || exit /b 1
+build\reconcile.exe || exit /b 1
+:built
 popd
 
 
