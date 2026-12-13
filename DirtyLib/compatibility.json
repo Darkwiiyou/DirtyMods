@@ -17,6 +17,9 @@
     "simulation-events-v1",
     "machinery-physics-v1",
     "material-transfers-v1",
-    "physics-diagnostics-v1"
+    "physics-diagnostics-v1",
+    "native-machine-offer-v1",
+    "capability-status-v1",
+    "station-reconcile-v1"
   ]
 }

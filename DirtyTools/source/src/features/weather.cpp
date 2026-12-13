@@ -53,7 +53,7 @@ struct Weather : Feature {
 
     const char* Name() override { return "Weather & time"; }
     const char* Page() override { return "Weather"; }
-    const char* Tab() override { return "World"; }
+    const char* Tab() override { return "Game"; }
     int Order() override { return 15; }
 
     bool Badge(char* b, size_t n) override {

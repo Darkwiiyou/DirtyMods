@@ -1,4 +1,5 @@
 // Included inside the build-specific station adapter. Public handles never expose engine pointers.
+namespace machineryadapter {bool ensureCab();}
 namespace dirtyvehicles {
 #ifdef DIRTYLIB_VEHICLE_FIXTURE
 const char* fixtureRegistry;
@@ -22,12 +23,20 @@ World world;
 std::vector<Instance> slots;
 uint64_t generation=0;
 std::atomic<DWORD> messageThread{0};
+// Separate from nativeReady. The old post-springs, grain and machinery
+// adapters must never run under a different build's layout.
+std::atomic<bool> staging{false};
+std::atomic<int> axisProvider{0},poseProvider{0};
 bool requested=false;
 
+bool revisionMatches() {
+    return game::Known() && game::B().id &&
+        !strcmp(game::B().id,staging?"4b79ec0bbdee":"48a77946f76f");
+}
 bool siteReady() {
-    if(!nativeReady || !messageThread || GetCurrentThreadId()!=messageThread) return false;
+    if((!nativeReady && !staging) || !messageThread || GetCurrentThreadId()!=messageThread) return false;
     game::Update();
-    return game::OnMainThread() && game::Known() && !strcmp(game::B().id,"48a77946f76f") && game::Session();
+    return game::OnMainThread() && revisionMatches() && game::Session();
 }
 
 bool currentWorld(World& next) {
@@ -39,7 +48,7 @@ bool currentWorld(World& next) {
     if(!game::Read(game::B().networked,network) || network || !game::Read(game::B().guest,guest) || guest ||
        !game::Read(game::B().local_player,player) || player!=0 || !game::Read(game::B().creative_tick,next.tick) ||
        next.tick<0 || !game::Read(game::B().site_path,path) || !path[0] || path[1]==0 || path[1]>=sizeof(bytes) ||
-       !game::CopyIn(path[0],bytes,path[1])) return false;
+       !game::CopyIn(path[0],bytes,path[1]) || memchr(bytes,0,path[1])) return false;
     next.session=game::Session();
     next.walker=game::Walker();
     next.path.assign(bytes,path[1]);
@@ -66,12 +75,16 @@ bool syncWorld() {
 // accessing format-2-only fields; stock machines still offer seat, ID and velocity.
 uintptr_t registeredDefinition(uintptr_t machine,const char* type) {
     uintptr_t definition=0;
-    if(!game::ReadAt(machine+0x1048,definition) || !definition) return 0;
+    if(staging){
+        uintptr_t table=0;
+        if(!game::ReadAt(machine,table) || table!=image+0x1dd2b20)return 0;
+    }
+    if(!game::ReadAt(machine+(staging?0x1068:0x1048),definition) || !definition) return 0;
     __try {
 #ifdef DIRTYLIB_VEHICLE_FIXTURE
         auto registry=fixtureRegistry;
 #else
-        auto registry=reinterpret_cast<const char*(*)()>(image+0x3afcc0)();
+        auto registry=reinterpret_cast<const char*(*)()>(image+stationLayout->items)();
 #endif
         auto items=*reinterpret_cast<const Vector<VehicleItem>*>(registry+0x18);
         auto n=items.end-items.begin;
@@ -83,7 +96,10 @@ uintptr_t registeredDefinition(uintptr_t machine,const char* type) {
 }
 
 void observe(Instance& row,int slot,uintptr_t machine,const char* type,const char* name) {
-    if(row.machine==machine && !strcmp(row.info.vehicleClass,type) && !strcmp(row.info.name,name)) return;
+    if(row.machine==machine && !strcmp(row.info.vehicleClass,type) && !strcmp(row.info.name,name)){
+        uintptr_t current=0;
+        if(!staging || !row.definition || (game::ReadAt(machine+0x1068,current)&&current==row.definition))return;
+    }
     row={};
     if(!machine) return;
     row.machine=machine;
@@ -143,6 +159,7 @@ DirtyVehicle seat() {
     return row ? row->info.handle : 0;
 }
 DirtyVehicle attachment(DirtyVehicle id,int32_t direction) {
+    if(staging)return 0;
     auto row=resolve(id);
     if(!row || !row->definition || (direction!=0 && direction!=1)) return 0;
     uintptr_t parent=0;
@@ -170,6 +187,22 @@ bool span(uintptr_t machine,uintptr_t offset,size_t stride,int index,uintptr_t& 
 }
 bool readPose(uintptr_t machine,int index,DirtyVehiclePose& out) {
     uintptr_t entry=0;
+    // 27314317 stores synchronized axes and world position on each body.
+    // See tests/factory_27290801.hpp, including raised and dumped poses.
+    if(staging){
+        if(!span(machine,0x1078,224,index,entry))return false;
+        float axes[3][4]{};
+        DirtyVehicleVec p{};
+        if(!game::ReadAt(entry+0x20,axes)||!game::ReadAt(entry+0x60,p)||
+           !std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.z))return false;
+        for(auto& a:axes){
+            float length=a[0]*a[0]+a[1]*a[1]+a[2]*a[2];
+            if(!std::isfinite(length)||fabs(length-1)>.01f)return false;
+        }
+        auto vec=[](const float* v){return DirtyVehicleVec{v[0],v[1],v[2]};};
+        out={p,vec(axes[0]),vec(axes[1]),vec(axes[2])};
+        return true;
+    }
     if(!span(machine,0x1058,128,index,entry)) return false;
     __try {
         uintptr_t host[]={0,machine,world.session+0x49e0};
@@ -212,8 +245,26 @@ bool readWheel(uintptr_t machine,int index,DirtyWheelContact& out) {
     return true;
 }
 int wheel(DirtyVehicle id,int32_t index,DirtyWheelContact* out) {
+    if(staging)return 0;
     auto row=resolve(id);
     return row && row->definition && out && readWheel(row->machine,index,*out);
+}
+// Only expose the cab channels exercised in the native yard. Do not
+// reinterpret an arbitrary named toggle as a continuous lever.
+int cabChannel(uintptr_t definition,const char* name) {
+    uintptr_t rows[3]{};
+    if(!definition||!game::ReadAt(definition+0x6c0,rows)||!rows[0]||rows[1]<rows[0]||rows[2]<rows[1])return -1;
+    const auto size=rows[1]-rows[0];
+    if(size%0xb0||size<3*0xb0||size>32*0xb0)return -1;
+    auto named=[&](int i,const char* text){
+        GameString id{};char data[16]{};
+        return game::ReadAt(rows[0]+i*0xb0,id)&&id.data&&id.length<sizeof(data)&&id.length==strlen(text)&&
+            game::CopyIn(uintptr_t(id.data),data,id.length)&&!memcmp(text,data,id.length);
+    };
+    if(!named(0,"travel")||!named(1,"turn")||!(named(2,"service_brake")||named(2,"brake")))return -1;
+    int count=size==5*0xb0&&named(3,"lift")&&named(4,"tilt")?5:3;
+    for(int i=0;i<count;++i)if(named(i,name))return i;
+    return -1;
 }
 bool declared(uintptr_t definition,const char* name) {
     __try {
@@ -239,7 +290,14 @@ bool setOverride(const char* owner,Instance& row,const char* name,float value) {
 int setAxis(const char* owner,DirtyVehicle id,const char* name,float value) {
     if(!identifier(owner) || !identifier(name) || !std::isfinite(value) || fabs(value)>1) return 0;
     auto row=resolve(id);
-    if(!row || !row->definition || !declared(row->definition,name) || !ensureAxisProvider())return 0;
+    if(!row || !row->definition)return 0;
+    if(staging){
+        if(cabChannel(row->definition,name)<0 || !machineryadapter::ensureCab())return 0;
+    }else{
+        if(!declared(row->definition,name))return 0;
+        const bool ok=ensureAxisProvider();axisProvider=ok?1:-1;
+        if(!ok)return 0;
+    }
     return setOverride(owner,*row,name,value);
 }
 int clearAxis(const char* owner,DirtyVehicle id,const char* name) {

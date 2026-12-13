@@ -4,12 +4,14 @@
 #include "placement_ghost.h"
 #include "placement_aim.h"
 #include "rocks.h"
+#include "trees.h"
 #include <iterator>
 #include "earthworks_rain.h"
 #include "teleport.h"
 #include "../feature.h"
 #include "../input.h"
 #include "../menu.h"
+#include "../settings.h"
 #include "../ui.h"
 #include "../log.h"
 #include <cstdio>
@@ -51,6 +53,8 @@ struct Creative : Feature {
     const char* status = "";
     const char* Name() override { return "Place objects and shop materials"; }
     const char* Tab() override { return "Creative"; }
+    void LoadSettings() override { category=int(settings::F("creative.category",2,0,2)); }
+    void SaveSettings() override { settings::Set("creative.category",float(category)); }
     void Reset() override { session = 0; site = 0; released = false; action=Action::Place; pickedTree=false; shop={}; sourcePipe={}; aim.begin(); ticket = 0; status = ""; }
     void Shutdown() override { finishEdit(edit, status, true); Reset(); }
     void Tick() override {
@@ -79,7 +83,7 @@ struct Creative : Feature {
         ticket=0;
         game::Update();
         if (duringPresent || GetTickCount64()-posted>2000 || !menu::Visible() ||
-            !input::GameFocused() || menu::Mouse()!=menu::MouseMode::Cursor || !localSite() || session!=game::Session() || site!=tp::SiteKey()) {
+            !input::GameFocused() || !localSite() || session!=game::Session() || site!=tp::SiteKey()) {
             status="Edit cancelled."; return;
         }
         switch (action) {
@@ -119,7 +123,12 @@ struct Creative : Feature {
     void Draw() override {
         const char* categories[] = {"Trees", "Boulders", "Shop materials"};
         int pick = ui::Pick("Place", categories, 3, category);
-        if (pick >= 0) category = pick;
+        if (pick >= 0 && pick != category) { menu::DeselectTools(); category = pick; }
+        DrawPlacement();
+        if (category==0) { ui::Sub("Fallen trees"); trees::DrawTools(); }
+        if (category==1) { ui::Sub("Existing boulders"); rocks::DrawTools(); }
+    }
+    void DrawPlacement() {
         if (!localSite()) { ui::Hint("Load a local site to place objects."); return; }
         if (!game::B().creative_schedule) { ui::Hint("Creative placement requires a supported staging build."); return; }
         if (category == 0) {
@@ -143,6 +152,7 @@ struct Creative : Feature {
             ui::Warn("Rock physics unavailable.");
     }
     void start(Action choice) {
+        menu::DeselectTools();
         Reset();
         site=tp::SiteKey(); session=site ? game::Session() : 0;
         if (!session) return;
@@ -161,15 +171,11 @@ struct Creative : Feature {
         if (action==Action::MoveTree || action==Action::DeleteTree) status="Click the ground at the base of a standing tree.";
         else if (action==Action::DeleteShop) status="Click a pipe or attachment to select it.";
         else if (action==Action::MovePipe) status="Click the pipe you want to move.";
-        else status="Click to place. Right-click to finish.";
+        else status="Click to place. Esc to finish.";
     }
 
-    void canvas() {
-        auto& io = ImGui::GetIO();
-        ImGui::SetNextWindowPos(ui::HudAnchor(), ImGuiCond_Always, {0,1});
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::kPaperTop);
-        ImGui::Begin("##creative_place", nullptr, ImGuiWindowFlags_NoDecoration |
-                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove);
+    void controls() {
+        ui::Sub("Selected tool (Esc to deselect)");
         const bool movingPipe=action==Action::MovePipe;
         const bool treeTool=action==Action::MoveTree || action==Action::DeleteTree;
         if (treeTool) ImGui::TextUnformatted(action==Action::MoveTree?"Move standing tree":"Delete standing tree");
@@ -188,18 +194,15 @@ struct Creative : Feature {
         }
         if (action==Action::Place || (movingPipe && sourcePipe.machine))
             ImGui::Text("Hold R + move mouse to rotate  |  %.0f deg",aim.yaw*57.29578f);
-        menu::FreelookHint();
-        bool back = ImGui::Button("Back (RMB)");
-        auto pos = ImGui::GetWindowPos(), sz = ImGui::GetWindowSize(), mouse = io.MousePos;
-        ui::ReserveHud(sz.y);
-        ImGui::End();
-        ImGui::PopStyleColor();
-        if (back) { Reset(); return; }
-        if (!input::GameFocused() || menu::Mouse() != menu::MouseMode::Cursor) { released = false; aim.rotating=false; return; }
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)) { Reset(); return; }
-        if (!io.MouseDown[0]) released = true;
-        bool inWorld=mouse.x>=0 && mouse.y>=0 && mouse.x<io.DisplaySize.x && mouse.y<io.DisplaySize.y &&
-            !(mouse.x>=pos.x && mouse.y>=pos.y && mouse.x<pos.x+sz.x && mouse.y<pos.y+sz.y);
+        if (ImGui::Button("Deselect tool (Esc)")) Reset();
+    }
+    void canvas() {
+        auto& io=ImGui::GetIO();
+        const bool movingPipe=action==Action::MovePipe;
+        const bool treeTool=action==Action::MoveTree || action==Action::DeleteTree;
+        if (!menu::ToolPointer()) { released=false; aim.rotating=false; return; }
+        if (!io.MouseDown[0]) released=true;
+        const auto mouse=menu::ToolMouse();
         game::Vec3 eye{},hit{}; float yaw,pitch,fov;
         double x0,z0,x1,z1;
         if (!game::Camera(eye,yaw,pitch,&fov) || !game::MapRect(x0,z0,x1,z1) || io.DisplaySize.y<=0) return;
@@ -207,9 +210,9 @@ struct Creative : Feature {
         placement::Ghost ghost{view};
         const bool hold=ImGui::IsKeyDown(ImGuiKey_R);
         auto ray=view.ray(mouse.x,mouse.y);
-        bool ground=inWorld && !(hold && aim.valid && (action==Action::Place || movingPipe)) && tp::GroundRay(eye,ray,hit) &&
+        bool ground=!(hold && aim.valid && (action==Action::Place || movingPipe)) && tp::GroundRay(eye,ray,hit) &&
             hit.x>=x0 && hit.x<x1 && hit.z>=z0 && hit.z<z1;
-        const bool click=inWorld && released && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+        const bool click=released && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
         if (treeTool) {
             if (pickedTree) {
                 const int treeKind=speciesKind(sourceTree.speciesIndex);
@@ -262,7 +265,6 @@ struct Creative : Feature {
             return;
         }
         if (movingPipe && !sourcePipe.machine) {
-            if (!inWorld) return;
             double nearest=ground ? rocks::dot(rocks::subtract(hit,eye),ray) : 1500.;
             placement::Pipe picked{};
             const auto setter=game::Fn(game::B().creative_pipe_setter);
@@ -280,7 +282,8 @@ struct Creative : Feature {
             }
             return;
         }
-        if (!aim.update(hold,io.MouseDelta.x,mouse.x,mouse.y,ground?&hit:nullptr)) return;
+        const float turn=menu::Mouse()==menu::MouseMode::Camera ? 0 : io.MouseDelta.x;
+        if (!aim.update(hold,turn,mouse.x,mouse.y,ground?&hit:nullptr)) return;
         hit=aim.target;
         auto matrix=placement::upright(hit,aim.yaw);
         const char* reason=nullptr;
@@ -304,7 +307,7 @@ struct Creative : Feature {
             ghost.attachment(matrix,item);
         }
         if (reason) {
-            if(inWorld) ImGui::GetForegroundDrawList()->AddText({mouse.x+12,mouse.y},IM_COL32(255,160,100,255),reason);
+            ImGui::GetForegroundDrawList()->AddText({mouse.x+12,mouse.y},IM_COL32(255,160,100,255),reason);
             return;
         }
         if (click) {
@@ -328,6 +331,15 @@ void ReceiveDelivery(unsigned long long ticket, bool duringPresent) {
     g_feature_Creative.receive(ticket,duringPresent);
 }
 bool CanvasActive() { return g_feature_Creative.session != 0; }
+void SetCategory(int category) {
+    if (category>=0 && category<3) g_feature_Creative.category=category;
+}
+bool BackFromCanvas() {
+    if (!CanvasActive()) return false;
+    g_feature_Creative.Reset();
+    return true;
+}
+void DrawToolControls() { if (CanvasActive()) g_feature_Creative.controls(); }
 bool DrawCanvas() {
     auto& tool = g_feature_Creative;
     if (!CanvasActive()) return false;

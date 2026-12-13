@@ -13,6 +13,11 @@ bool GroundHeight(double x,double,float& y) { y=float(12+0.3*x);return true; }
 bool MapRect(double& x,double& z,double& X,double& Z){ x=-224;z=-648;X=456;Z=280;return true; }
 }
 namespace {
+#include "../src/staging_27212622.h"
+#include "../src/staging_27236198.h"
+#include "../src/staging_27267753.h"
+#include "../src/staging_27290801.h"
+
 struct Slot { Rock rock{}; unsigned char rest[World::stride-sizeof(Rock)]{}; };
 static_assert(sizeof(Slot)==World::stride);
 std::vector<Slot> slots;
@@ -81,31 +86,33 @@ World setup() {
     return w;
 }
 }
-void checkStagingAttachments() {
-    std::vector<unsigned char> session(0x11470);
+void checkStagingAttachments(const game::Build& build, uintptr_t chainTable, uintptr_t beltSlot) {
+    std::vector<unsigned char> session(beltSlot + sizeof(int));
     alignas(16) std::array<unsigned char, 2 * 0x420> chains{};
     const uintptr_t address=reinterpret_cast<uintptr_t>(session.data());
     const uintptr_t start=reinterpret_cast<uintptr_t>(chains.data());
     uintptr_t table[]={start,start+chains.size(),start+chains.size()};
-    std::memcpy(session.data()+0x110D0,table,sizeof(table));
+    std::memcpy(session.data()+chainTable,table,sizeof(table));
     const int belt=12, target=22;
-    std::memcpy(session.data()+0x1146C,&belt,sizeof(belt));
-    assert(placement::bodyAttached27267753(address,belt));
-    assert(!placement::bodyAttached27267753(address,target));
+    std::memcpy(session.data()+beltSlot,&belt,sizeof(belt));
+    assert(placement::bodyAttached(address,belt,build));
+    assert(!placement::bodyAttached(address,target,build));
     for (size_t end : {size_t(0),size_t(0x420+0x60)}) {
         chains[end]=2;
         std::memcpy(chains.data()+end+0x30,&target,sizeof(target));
-        assert(placement::bodyAttached27267753(address,target));
+        assert(placement::bodyAttached(address,target,build));
         chains[end]=1;
-        assert(!placement::bodyAttached27267753(address,target));
+        assert(!placement::bodyAttached(address,target,build));
     }
     table[1]--;
-    std::memcpy(session.data()+0x110D0,table,sizeof(table));
-    assert(placement::bodyAttached27267753(address,target));
+    std::memcpy(session.data()+chainTable,table,sizeof(table));
+    assert(placement::bodyAttached(address,target,build));
+    assert(placement::bodyAttached(address,target,game::Build{}));
 }
 
 int main() {
-    checkStagingAttachments();
+    checkStagingAttachments(kStaging27267753,0x110D0,0x1146C);
+    checkStagingAttachments(kStaging27290801,0x110F0,0x1148C);
     auto w=setup();
     // This is the exact stationary rock from the failed Move in DirtyTools.log.
     assert(keys[2]==0x4014a84179b251b1ULL);

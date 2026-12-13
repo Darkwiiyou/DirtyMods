@@ -1,13 +1,53 @@
 // Game tab, Keys: every hotkey of the trainer, each changeable. Click a key, press the new one.
 #include "../feature.h"
 #include "../keys.h"
-#include "../menu.h"
+#include "../../../../DirtyLib/sdk/actions.h"
 #include "../ui.h"
 #include "imgui.h"
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <windows.h>
 
 struct Keybinds : Feature {
+    struct Action {
+        std::string owner, key, label;
+        int state;
+    };
+    std::vector<Action> actions;
+    ULONGLONG nextRefresh = 0;
+
+    void DrawModActions() {
+        auto lib = GetModuleHandleW(L"DirtyLib.dll");
+        auto get = lib ? reinterpret_cast<DirtyGetActionApi>(GetProcAddress(lib, "DirtyLib_GetActionAPI")) : nullptr;
+        auto api = get ? get(1) : nullptr;
+        if (!api || api->version != 1 || api->size < sizeof(*api)) return;
+        // Read saved switches only while this page is visible, off the per-frame path.
+        auto now = GetTickCount64();
+        if (now >= nextRefresh) {
+            nextRefresh = now + 250;
+            actions.clear();
+            api->visit([](void* context, const char* owner, const char* key, const char* label, int state) {
+                static_cast<Keybinds*>(context)->actions.push_back({owner, key, label, state});
+            }, this);
+        }
+        const char* group = "";
+        for (const auto& action : actions) {
+            if (action.owner != group) {
+                group = action.owner.c_str();
+                ui::Sub(group);
+            }
+            ImGui::PushID(group);
+            ImGui::PushID(action.key.c_str());
+            bool on = action.state > 0;
+            bool selected = action.state < 0 ? ui::Button(action.label.c_str(), ImVec2(-1, 0))
+                                             : ui::Toggle(action.label.c_str(), &on);
+            if (selected && !api->queue(group, action.key.c_str())) ui::Toast("Mod action unavailable");
+            ImGui::PopID();
+            ImGui::PopID();
+        }
+    }
+
     const char* Name() override { return "Keys"; }
     const char* Tab() override { return "Game"; }
     int Order() override { return 80; }
@@ -16,7 +56,6 @@ struct Keybinds : Feature {
         const float k = ui::S(), gap = 5 * k;
         const float kw = 118 * k, xw = ui::ButtonWidth("X");
         const char* group = "";
-        menu::ModSettingsButton();
         bool on = keys::On();
         if (ui::Toggle("Use hotkeys", &on)) { keys::SetOn(on); ui::Toast(on ? "Hotkeys on" : "Hotkeys off"); }
         if (ImGui::IsItemHovered())
@@ -46,6 +85,7 @@ struct Keybinds : Feature {
         ImGui::Dummy(ImVec2(0, 3 * k));
         if (ui::Button("All keys back to default", ImVec2(-1, 0))) { keys::Defaults(); ui::Toast("Keys back to default"); }
         ui::Hint("A key can do one thing: giving it to another line takes it from the first. Flying moves with W A S D; Q and E turn a machine. Keys are kept between game starts.");
+        DrawModActions();
     }
 };
 

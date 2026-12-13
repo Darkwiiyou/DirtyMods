@@ -4,18 +4,18 @@ Two independent mods for the Windows x64 Steam staging branch of Dirt Town. Down
 
 | Mod | What it adds | Default key | Steam staging builds |
 | --- | --- | --- | --- |
-| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **Ctrl+F6** | 27267753 and 27236198 |
-| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | **F10** with the station closed | 27267753 (full), 27290801 (station services) |
+| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **Ctrl+F6** | 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
+| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
 
-## Steam staging 27290801
+## Steam staging 27345207
 
-Use **DirtyLib-v1-27290801.zip** for station offers, price changes and single-vehicle shipment registration. Vehicle physics, terrain editing and DirtyTools gameplay features still require a port. A test client on this build registered one station offer, changed its price and verified a single matching shipment in a disposable game. Purchase, delivery and driving on a playable site remain unverified.
+Use **DirtyLib-v1-27345207.zip** and **DirtyTools-27345207.zip**. This tree includes the DirtyTools vehicle Fly position-slot fix for 27345207. The prior 27314317 packages remain installable for that executable. Running gear and large-loader bucket helpers are not remapped on 27345207 yet.
 
-On **27267753**, the full DirtyLib edition adds simulation events, per-machine drive and payload control, measured material transfers and wheel diagnostics. DirtyTools retains the r6 gameplay features on both supported builds. Its installer now identifies 27290801 and explains which download works there.
+Older builds still have matching ZIPs under Releases. **27290801** DirtyLib covers station offers, prices and shipments. **27267753** DirtyLib adds the earlier full machinery APIs.
 
 ## Install
 
-1. Close Dirt Town. Under **Assets**, download the DirtyLib ZIP matching your build or **DirtyTools-27267753.zip** for either supported DirtyTools build from [DirtyMods Releases](https://github.com/Darkwiiyou/DirtyMods/releases/latest).
+1. Close Dirt Town. Under **Assets**, download the DirtyLib and DirtyTools ZIPs matching your build from [DirtyMods Releases](https://github.com/Darkwiiyou/DirtyMods/releases/latest).
 2. Right-click the ZIP, choose **Extract All**, open the extracted folder and double-click **Install.cmd**. The installer finds your Steam library and checks the game build. If you want both mods, extract each ZIP into its own folder and run both installers.
 3. Start Dirt Town through Steam and use the key shown above.
 

@@ -61,7 +61,7 @@ struct World {
         place=reinterpret_cast<decltype(place)>(game::Fn(b.rock_place));
         sync=reinterpret_cast<decltype(sync)>(game::Fn(b.rock_sync));
         contacts=reinterpret_cast<decltype(contacts)>(game::Fn(b.rock_contacts));
-        held=placement::bodyAttachmentCheck(b);
+        held=placement::bodyAttachmentCheck();
         remove=reinterpret_cast<decltype(remove)>(game::Fn(b.rock_remove));
         crush=reinterpret_cast<decltype(crush)>(game::Fn(b.rock_crush));
         shapePlanes=reinterpret_cast<decltype(shapePlanes)>(game::Fn(b.rock_planes));

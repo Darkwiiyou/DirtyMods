@@ -5,7 +5,7 @@
 namespace keys {
     enum Id {
         Menu, AllOff, Hotkeys,
-        Teleport, Jump, Back, Fly, FlyUp, FlyDown, FlyFast, FlyMouse,
+        Teleport, Jump, Back, Fly, FlyUp, FlyDown, FlyFast, FlyMouse, LookHold,
         Unflip, Boost, BackToMachine,
         SpeedUp, SpeedDown, SpeedNormal,
         Count

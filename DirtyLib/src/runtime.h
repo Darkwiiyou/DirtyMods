@@ -20,65 +20,76 @@ bool exactExecutable() {
     const BYTE expected[]={0xbd,0xe0,0x71,0x01,0x2d,0xc9,0xfd,0x1d,0xff,0x41,0xeb,0xf5,0xcc,0x85,0xc1,0x08,0x62,0xaa,0x9f,0x96,0x00,0xdb,0x34,0x78,0xd3,0xd0,0x45,0x48,0x79,0x15,0xf1,0x6f};
     return executableMatches(expected);
 }
+bool stationExecutable() {
+    const BYTE stationOnlyHash[]={0x66,0x9f,0x09,0xa3,0x62,0x7b,0x38,0xe7,0xca,0x06,0x11,0x9b,0x6f,0x39,0xa6,0x22,0x01,0x42,0xea,0x0d,0xd7,0xd4,0x17,0xcf,0x27,0x65,0xd5,0x31,0x29,0x1c,0x73,0xe1};
+    return executableMatches(stationOnlyHash);
+}
+bool staging14317Executable() {
+    const BYTE staging14317Hash[]={0x85,0x55,0x12,0x23,0x14,0xab,0x4b,0x2a,0x00,0xa3,0x54,0x05,0x32,0x56,0x1a,0x20,0xbf,0xd7,0x1c,0x67,0x57,0xa6,0x11,0x95,0x2c,0xdb,0x72,0xa0,0x08,0xf2,0xfc,0xbd};
+    return executableMatches(staging14317Hash);
+}
+bool latestExecutable() {
+    const BYTE latestHash[]={0x75,0x91,0xb6,0xba,0x38,0xa7,0x80,0xc3,0x49,0xa2,0xe4,0xf7,0x3e,0x5a,0x85,0xc4,0x15,0xec,0x53,0x69,0xa7,0x8e,0x1a,0xa2,0x4f,0xbd,0x98,0x8f,0xd9,0xfd,0xc4,0x81};
+    return executableMatches(latestHash);
+}
+// DirtyTools restores a temporary Free toggle by old buffer and index.
+// Defer writes while that table is zeroed. A configured free profile stays writable.
+bool transientFree(const Vector<Offer>* table,bool startupFree) {
+    if(startupFree || !validOffers(table) || !table->begin || table->begin==table->end)return false;
+    return std::all_of(table->begin,table->end,[](const Offer& row){return row.price==0;});
+}
 void service() {
     if (!stationLayout) return;
-    if(nativeReady) dirtyvehicles::maintain();
+    if(nativeReady || dirtyvehicles::staging) dirtyvehicles::maintain();
     static bool triedAxes=false;
     if(nativeReady && !triedAxes && (axesActive || gradeWanted)) {
         triedAxes=true;
-        bool ok=ensureAxisProvider();
+        bool ok=ensureAxisProvider(); dirtyvehicles::axisProvider=ok?1:-1;
         if(logFile){fprintf(logFile,"Vehicle controls: %s\n",ok?"attached":"unavailable (slot occupied)"); fflush(logFile);}
     }
     static bool triedTracks=false;
     if (nativeReady && (gradeWanted || dt10tracks::observerCount.load()) && !triedTracks) {
         triedTracks=true;
-        bool ok=dt10tracks::install();
+        bool ok=dt10tracks::install(); dirtyvehicles::poseProvider=ok?1:-1;
         if(logFile){fprintf(logFile,"Vehicle model / DT10 track renderer: %s\n",ok?"ready":"unavailable"); fflush(logFile);}
     }
-    std::vector<Listing> work;
-    {
-        std::lock_guard guard(registryLock);
-        for(auto& pair:listings) if(pair.second.pending || pair.second.trailer) work.push_back(pair.second);
-    }
-    for(const auto& row:work) {
+    auto board=stationBoard();
+    auto table=board.rows ? reinterpret_cast<Vector<Offer>*(*)()>(image+stationLayout->catalogue)() : nullptr;
+    const bool defer=GetModuleHandleW(L"DirtyTools.dll") && transientFree(table,false) && !freeProfile();
+    if(board.rows && validOffers(table) && !defer && stagingStation() && drops::enabled())
+        drops::scan(board);
+    std::lock_guard guard(registryLock);
+    bool checkedFree=false, free=false;
+    for(auto& pair:listings) {
+        auto& row=pair.second;
         const char* status="applied";
-        if(!registered(row.id.c_str(),row.trailer)) status="waiting for vehicle on the native board";
-        else if(!row.pending) {
-            // A site or catalogue reload can replace the offer table after the
-            // board row was classified. Restore the missing listing on the next service.
-            auto table=reinterpret_cast<Vector<Offer>*(*)()>(image+stationLayout->catalogue)();
-            if(table && table->begin && table->end>=table->begin && table->end-table->begin<=1024 &&
-               std::any_of(table->begin,table->end,[&](const Offer& offer){return matches(offer.id,row.id.c_str());}))continue;
-            status="restoring trailer after catalogue reload";
-        }
-        else if(row.delivery && !addDelivery(row.id.c_str())) status="delivery unavailable or existing shipment differs";
+        if(!registered(board,row.id.c_str()) || (row.trailer && !isProfileItem(row.id.c_str())))
+            status="waiting for vehicle on the native board";
+        else if(!drops::stillRegistered(row.id)) status="vehicle definition replaced, restart required";
+        else if(!validOffers(table)) status="catalogue unavailable";
+        else if(!row.pending && findOffer(*table,row.id.c_str())) {
+            // A replaced shipment map can be independent of the catalogue.
+            if(row.delivery && !addDelivery(row.id.c_str())) status="shipment conflict";
+        } else if(defer) status="waiting for temporary Free prices to be restored";
         else {
-            auto table=reinterpret_cast<Vector<Offer>*(*)()>(image+stationLayout->catalogue)();
-            if(!mergeOffer(table,row,freeProfile())) status="catalogue unavailable";
+            if(!checkedFree) {free=freeProfile(); checkedFree=true;}
+            if(!mergeOffer(table,row,free,false,row.delivery)) status="offer or shipment unavailable";
         }
-        std::lock_guard guard(registryLock);
-        auto& current=listings.at(row.id);
-        if(current.revision!=row.revision) continue;
-        current.pending=strcmp(status,"applied")!=0;
-        if(current.lastStatus!=status) {
-            current.lastStatus=status;
+        row.pending=strcmp(status,"applied")!=0;
+        if(!row.pending && row.trailer) registered(board,row.id.c_str(),true);
+        if(row.lastStatus!=status) {
+            row.lastStatus=status;
             if(logFile){fprintf(logFile,"%s / %s: %s\n",row.owner.c_str(),row.id.c_str(),status); fflush(logFile);}
         }
     }
+    if(board.rows && !defer) publishProfileOffers(board);
 }
 LRESULT CALLBACK onMessage(int code,WPARAM w,LPARAM l) {
     if(code==HC_ACTION && w==PM_REMOVE && !running) {
         dirtyvehicles::messageThread=GetCurrentThreadId();
         running=true;
         runtimeadapter::poll();
-        auto msg=reinterpret_cast<MSG*>(l);
-        if((msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN || msg->message==WM_KEYUP || msg->message==WM_SYSKEYUP)
-           && msg->wParam==(UINT)menuKey()) {
-            if((msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN) && !(msg->lParam & (1L<<30))) openMenu();
-            msg->message=WM_NULL;
-        }
-        auto wnd=GetForegroundWindow(); DWORD pid=0;
-        if(wnd && GetWindowThreadProcessId(wnd,&pid) && pid==GetCurrentProcessId() && menuRequested.exchange(false)) showMenu(wnd);
+        modactions::dispatch();
         static ULONGLONG next=0;
         if(GetTickCount64()>=next) { next=GetTickCount64()+250; service(); }
         running=false;
@@ -90,17 +101,41 @@ DWORD WINAPI start(void*) {
     auto crt=GetModuleHandleW(L"ucrtbase.dll");
     allocate=reinterpret_cast<void*(*)(size_t)>(GetProcAddress(crt,"malloc"));
     release=reinterpret_cast<void(*)(void*)>(GetProcAddress(crt,"free"));
-        const BYTE stationOnlyHash[]={0x66,0x9f,0x09,0xa3,0x62,0x7b,0x38,0xe7,0xca,0x06,0x11,0x9b,0x6f,0x39,0xa6,0x22,0x01,0x42,0xea,0x0d,0xd7,0xd4,0x17,0xcf,0x27,0x65,0xd5,0x31,0x29,0x1c,0x73,0xe1};
     if(allocate && release){
         if(buildMatch(station67753) && exactExecutable()){
             stationLayout=&station67753;
             nativeReady=true;
-        }else if(buildMatch(station90801) && executableMatches(stationOnlyHash)){
+        }else if(buildMatch(station45207) && latestExecutable()){
+            stationLayout=&station45207;
+            dirtyvehicles::staging=true;
+            drops::active=setting("DirtyLib","VehicleDrops",1)==1;
+            if(drops::enabled()) {
+                // Only this running process can attest that it selected the drop adapter.
+                // Keep the event alive for the lifetime of the game, including site changes.
+                auto name=L"Local\\DirtyLib.VehicleDrops.v1."+std::to_wstring(GetCurrentProcessId());
+                static HANDLE ready=CreateEventW(nullptr,TRUE,TRUE,name.c_str());
+                if(!ready) Log("Unable to signal vehicle drop readiness to installers");
+            }
+            runningGearReady=true;
+        }else if(buildMatch(station14317) && staging14317Executable()){
+            stationLayout=&station14317;
+            dirtyvehicles::staging=true;
+            drops::active=setting("DirtyLib","VehicleDrops",1)==1;
+            if(drops::enabled()) {
+                auto name=L"Local\\DirtyLib.VehicleDrops.v1."+std::to_wstring(GetCurrentProcessId());
+                static HANDLE ready14317=CreateEventW(nullptr,TRUE,TRUE,name.c_str());
+                if(!ready14317) Log("Unable to signal vehicle drop readiness to installers");
+            }
+            runningGearReady=true;
+        }else if(buildMatch(station90801) && stationExecutable()){
             stationLayout=&station90801;
+            runningGearReady=true;
         }
     }
     runtimeadapter::initialize();
-    if(stationLayout==&station90801)Log("27290801 station adapter ready; simulation and machinery unavailable");
+    if(stationLayout==&station45207)Log("27345207 station, running gear and solo site adapter selected; native post-springs unavailable");
+    else if(stationLayout==&station14317)Log("27314317 station, running gear and solo site adapter selected; native post-springs unavailable");
+    else if(stationLayout==&station90801)Log("27290801 station and running gear ready; general simulation unavailable");
     else if(logFile){fprintf(logFile,"27267753 station and vehicle adapter: %s\n",nativeReady?"ready":"disabled"); fflush(logFile);}
     for(;;) {
         DWORD thread{}; EnumWindows(gameWindow,reinterpret_cast<LPARAM>(&thread));
@@ -127,9 +162,6 @@ int offerState(const char* owner,const char* id) {
     return it->second.pending ? 1 : 2;
 }
 void enableGrade() { gradeWanted=true; }
-}
-extern "C" __declspec(dllexport) int DirtyLib_RegisterTrailerOfferV1(const char* owner,const char* id,const char* text,float price) {
-    return registerListing(owner,id,text,price,1,true);
 }
 extern "C" __declspec(dllexport) const DirtyApi* DirtyLib_GetAPI(uint32_t version) {
     static const DirtyApi api={sizeof(DirtyApi),1,registerOffer,setPrice,registerMenu,setting,saveSetting,openMenu,gradePanel,registerAxis,enableGrade,offerState};

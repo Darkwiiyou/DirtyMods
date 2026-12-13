@@ -1,5 +1,9 @@
 # Per-instance vehicles on staging 27267753
 
+For custom chassis collision on 27314317, set [`hull = true` in the selected machine body tables](SIMULATION_PROFILES.md#chassis-collision-and-soil-contact). Choose the owners in the vehicle definition before import. The option needs no per-instance callback.
+
+For the 27314317 roster, body pose, wheel owner and cab controls, see [the staging contract table](CAPABILITIES.md). Check these operations individually. The full 27267753 attachment, contact and class-axis behavior below requires the earlier adapter.
+
 Include `vehicle_client.hpp` and call `dirtyVehicles()` to discover the optional C table in `dirtyvehicles.h`. The original `DirtyLib_GetAPI(1)` table retains its ABI. A client can still start on an older DirtyLib and detect absence of the optional extension. Run vehicle queries on the simulation/window thread during a loaded solo site. Calls from a worker, the main menu or a network site return unavailable.
 
 ```cpp

@@ -90,12 +90,43 @@ int main() {
         for(auto r=view.begin;r!=view.end;++r) {clear(r->id);clear(r->tagline);}
         release(view.begin);
     }
+    VehicleItem imported[6]{};
+    const char* ids[]={"fresh","no_definition","duplicate","duplicate","stock","no_board"};
+    for(size_t i=0;i<6;++i) {
+        assert(copy(imported[i].id,ids[i],strlen(ids[i])));
+        imported[i].definition=i==1 ? 0 : 1;
+    }
+    BoardRow board[]={{"fresh",nullptr,nullptr,0x100,0}, {"no_definition",nullptr,nullptr,0x100,0},
+                      {"duplicate",nullptr,nullptr,0x100,0}, {"stock",nullptr,nullptr,0x100,0},
+                      {"stock",nullptr,nullptr,0,0}};
+    assert(discoverProfileVehicles({board,5},{imported,imported+6,imported+6})==std::vector<std::string>{"fresh"});
     assert(saveSetting("Demo","Gears",0));
-    activate(menus.at({"Demo","Gears"}));
+    auto actions=DirtyLib_GetActionAPI(1);
+    assert(actions && actions->version==1 && actions->size==sizeof(*actions) && !DirtyLib_GetActionAPI(2));
+    assert(api->menu("Demo","Pulse","Pulse",-1,noop));
+    int found=0;
+    actions->visit([](void* context,const char* owner,const char* key,const char* label,int state) {
+        if(strcmp(owner,"Demo")) return;
+        if(!strcmp(key,"Gears")) {
+            assert(!strcmp(label,"Show gears") && state==0);
+            assert(DirtyLib_GetActionAPI(1)->queue(owner,key)); // visitor may re-enter the registry
+            ++*static_cast<int*>(context);
+        } else if(!strcmp(key,"Pulse")) {
+            assert(state==-1);
+            ++*static_cast<int*>(context);
+        }
+    },&found);
+    assert(found==2 && !actions->queue("Missing","Gears") && !actions->queue(nullptr,"Pulse"));
+    assert(setting("Demo","Gears",1)==0);
+    modactions::dispatch();
     assert(lastValue==1 && setting("Demo","Gears",0)==1);
-    activate(menus.at({"Demo","Gears"}));
+    assert(actions->queue("Demo","Gears"));
+    modactions::dispatch();
     assert(lastValue==0 && setting("Demo","Gears",1)==0);
-    puts("Passed menu callbacks and persistence, native catalogue layout, independent listings, repeated price changes and free precedence.");
+    assert(actions->queue("Demo","Pulse"));
+    modactions::dispatch();
+    assert(lastValue==1 && setting("Demo","Pulse",-1)==-1);
+    puts("Passed action callbacks and persistence, unique profile vehicle discovery, native catalogue layout, independent listings, repeated price changes and free precedence.");
     puts("Passed ABI, unknown EXE, ownership, price validation, axes, menu IDs and inactive grade.");
 }
 

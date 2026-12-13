@@ -69,12 +69,12 @@ inline void run(HINSTANCE module, const std::atomic<bool>& stop) {
     control(L"BUTTON",L"Apply",BS_PUSHBUTTON,340,198,76,24,ApplyShop);
     control(L"STATIC",L"Catalogue changes take effect after restarting Dirt Town.",0,16,236,430,54,ShopStatus);
     bool held=false;
-    Log("DirtyTools current-build menu ready (Ctrl+F6)");
+    Log("DirtyTools current-build menu ready (F6)");
     while (!stop.load()) {
         MSG msg;
         while (PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
         DWORD pid=0; HWND active=GetForegroundWindow(); GetWindowThreadProcessId(active,&pid);
-        bool down=(GetAsyncKeyState(VK_F6)&0x8000) && (GetAsyncKeyState(VK_CONTROL)&0x8000);
+        bool down=(GetAsyncKeyState(VK_F6)&0x8000)!=0;
         if (down && !held && pid==GetCurrentProcessId()) {
             if (IsWindowVisible(panel)) ShowWindow(panel,SW_HIDE);
             else {

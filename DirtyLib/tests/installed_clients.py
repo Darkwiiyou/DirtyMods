@@ -8,6 +8,8 @@ import tempfile
 import time
 from zipfile import ZipFile
 
+from quiet_game import launch_game
+
 def check_native_order(stage, env, client_first):
     mods=stage/"mods"
     # The loader discovers code mods by directory name. Keep DirtyLib in the
@@ -20,10 +22,7 @@ def check_native_order(stage, env, client_first):
     receipt.unlink(missing_ok=True)
     log=mods/"modloader.log"
     log.unlink(missing_ok=True)
-    startup=subprocess.STARTUPINFO()
-    startup.dwFlags|=subprocess.STARTF_USESHOWWINDOW
-    startup.wShowWindow=0
-    with subprocess.Popen([stage/"dirttown.exe"],cwd=stage,env=env,startupinfo=startup) as proc:
+    with launch_game(stage, env) as proc:
         try:
             deadline=time.monotonic()+12
             while proc.poll() is None and not receipt.exists() and time.monotonic()<deadline:

@@ -14,7 +14,7 @@ std::map<std::string,Rig> rigs; // immutable nodes; safe to retain after releasi
 std::array<Binding,dirtyvehicles::maxSlots> bindings{};
 using Step=void(*)(char*,void*,float,const dirtymachinery::CabInput*);
 Step original=nullptr;
-bool hooked=false;
+std::atomic<bool> hooked{false},cabConflict{false};
 bool bind(dirtyvehicles::Instance& row,Binding& b,const Rig& rig){
     using namespace dirtymachinery;
     auto def=reinterpret_cast<char*>(row.definition);
@@ -36,6 +36,7 @@ bool bind(dirtyvehicles::Instance& row,Binding& b,const Rig& rig){
     b=next;return true;
 }
 int submit(const char* owner,DirtyVehicle handle,const DirtyMachineryCommand* command){
+    if(!nativeReady)return 0;
     if(!dirtymachinery::name(owner)||!command)return -1;
     auto row=dirtyvehicles::resolve(handle);if(!row||!row->definition)return 0;
     const Rig* rig=nullptr;
@@ -48,6 +49,7 @@ int submit(const char* owner,DirtyVehicle handle,const DirtyMachineryCommand* co
     binding.command=*command;binding.issued=dirtyvehicles::world.tick;return 1;
 }
 int clear(const char* owner,DirtyVehicle handle){
+    if(!nativeReady)return 0;
     if(!dirtymachinery::name(owner))return -1;
     auto row=dirtyvehicles::resolve(handle);if(!row)return 0;
     auto& b=bindings[row->info.slot];if(b.handle!=handle||!b.rig)return 0;
@@ -63,6 +65,29 @@ void step(char* machine,void* world,float dt,const dirtymachinery::CabInput* cab
             if(row.machine!=uintptr_t(machine)||!row.info.handle)continue;
             auto* live=dirtyvehicles::refresh(row.info.slot);
             if(!live)break;
+            if(dirtyvehicles::staging){
+                // Only an existing native cab input can be overridden. The
+                // yard bench exercises the 32-channel prefix in a 512-byte
+                // input buffer. Preserve the original object and other levers.
+                if(!cab||!live->definition||live->overrides.empty())break;
+                struct alignas(32) YardInput {
+                    dirtymachinery::CabInput input;
+                    char padding[512-sizeof(input)];
+                } copy{};
+                static_assert(sizeof(copy)==512);
+                if(!game::CopyIn(uintptr_t(cab),&copy.input,0x50+32*sizeof(float)))break;
+                for(const auto& axis:live->overrides){
+                    int channel=dirtyvehicles::cabChannel(live->definition,axis.first.c_str());
+                    if(channel<0){original(machine,world,dt,cab);return;}
+                    copy.input.levers[channel]=axis.second.value;
+                    if(!channel){
+                        const float pedal=std::abs(axis.second.value);
+                        std::memcpy(copy.input.base+0x3c,&pedal,sizeof(pedal));
+                    }
+                }
+                original(machine,world,dt,&copy.input);
+                return;
+            }
             auto& b=bindings[live->info.slot];
             if(b.handle!=live->info.handle||b.definition!=live->definition||!b.rig||
                !dirtymachinery::fresh(dirtyvehicles::world.tick,b.issued))break;
@@ -79,6 +104,24 @@ void step(char* machine,void* world,float dt,const dirtymachinery::CabInput* cab
     }
     original(machine,world,dt,cab);
 }
+int attachCab(){
+    if(hooked)return 1;
+    // The staging factory fixture checks the format-2 table and physics
+    // method separately. The older rig and payload paths stay gated.
+    const bool staging=dirtyvehicles::staging;
+    auto slot=reinterpret_cast<void**>(image+(staging?0x1dd2b20+3*sizeof(void*):0x1d7d1f8));
+    original=reinterpret_cast<Step>(image+(staging?0x1ca4c0:0x1b1040));
+    if(*slot!=reinterpret_cast<void*>(original)){cabConflict=true;return -2;}
+    DWORD old=0;if(!VirtualProtect(slot,sizeof(*slot),PAGE_READWRITE,&old)){cabConflict=true;return 0;}
+    const auto prior=InterlockedCompareExchangePointer(slot,reinterpret_cast<void*>(&step),reinterpret_cast<void*>(original));
+    DWORD ignored;VirtualProtect(slot,sizeof(*slot),old,&ignored);
+    if(prior!=reinterpret_cast<void*>(original)){cabConflict=true;return -2;}
+    cabConflict=false;hooked=true;return 1;
+}
+bool ensureCab(){
+    std::lock_guard lock(mutex);
+    return dirtyvehicles::staging && attachCab()==1;
+}
 int registerRig(const char* owner,const DirtyMachinerySpec* spec){
     if(!dirtymachinery::name(owner)||!spec||!dirtymachinery::valid(*spec))return -1;
     if(!nativeReady)return 0;
@@ -86,18 +129,12 @@ int registerRig(const char* owner,const DirtyMachinerySpec* spec){
     auto it=rigs.find(spec->vehicleClass);
     if(it!=rigs.end())return it->second.owner==owner && dirtymachinery::same(it->second.spec,*spec)?1:-2;
     if(rigs.size()>=64)return 0;
-    if(!hooked){
-        auto slot=reinterpret_cast<void**>(image+0x1d7d1f8);
-        original=reinterpret_cast<Step>(image+0x1b1040);
-        if(*slot!=reinterpret_cast<void*>(original))return -2;
-        DWORD old=0;if(!VirtualProtect(slot,sizeof(*slot),PAGE_READWRITE,&old))return 0;
-        const auto prior=InterlockedCompareExchangePointer(slot,reinterpret_cast<void*>(&step),reinterpret_cast<void*>(original));
-        DWORD ignored;VirtualProtect(slot,sizeof(*slot),old,&ignored);
-        if(prior!=reinterpret_cast<void*>(original))return -2;hooked=true;
-    }
+    const int ready=attachCab();
+    if(ready!=1)return ready;
     rigs.emplace(spec->vehicleClass,Rig{owner,*spec});return 1;
 }
 int bodyContact(DirtyVehicle handle,int32_t body,int32_t* touching){
+    if(!nativeReady)return 0;
     auto row=dirtyvehicles::resolve(handle);if(!row||!row->definition)return 0;
     if(!touching||body<0||body>=128)return -1;
     uintptr_t at=0;if(!dirtyvehicles::span(row->machine,0x1058,128,body,at))return -1;
@@ -109,6 +146,7 @@ int bodyContact(DirtyVehicle handle,int32_t body,int32_t* touching){
     return 1;
 }
 int cabToggle(DirtyVehicle handle,const char* control,int32_t* pressed){
+    if(!nativeReady)return 0;
     if(!dirtymachinery::name(control)||!pressed)return -1;
     auto row=dirtyvehicles::resolve(handle);if(!row||!row->definition)return 0;
     using namespace dirtymachinery;

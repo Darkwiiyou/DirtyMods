@@ -1,0 +1,41 @@
+{
+  "abi": 1,
+  "fleet_revision": 2,
+  "build": "27314317",
+  "exe_sha256": "8555122314ab4b2a00a3540532561a20bfd71c6757a611952cdb72a008f2fcbd",
+  "pack_sha256": "59edd84250420340f7669128f3834227d5a3c4e092473c6392d06c35a1676af7",
+  "client_contracts": [
+    "native-family-dozer-v1",
+    "native-family-hauler-v1",
+    "native-family-compactor-v1",
+    "running-gear-v1",
+    "native-family-hooklift-v1",
+    "native-family-large-loader-v1",
+    "native-loader-bucket-v1",
+    "native-hauler-spec-v1",
+    "native-trailer-spec-v1",
+    "station-category-v1",
+    "native-machine-offer-v1",
+    "capability-status-v1",
+    "station-reconcile-v1",
+    "observed-lifecycle-v1",
+    "vehicle-roster-v1",
+    "profile-body-pose-v1",
+    "terrain-batches-v1",
+    "material-properties-v1",
+    "profile-cab-axes-v1",
+    "vehicle-drop-v1",
+    "runtime-import-v1",
+    "live-definition-update-v1",
+    "material-outlet-v1",
+    "profile-wheel-owner-v1",
+    "additive-simulation-sdk-v1",
+    "versioned-item-id-v1"
+  ],
+  "capabilities": [
+    "station-offers",
+    "station-prices",
+    "station-shipments"
+  ],
+  "edition": "station"
+}

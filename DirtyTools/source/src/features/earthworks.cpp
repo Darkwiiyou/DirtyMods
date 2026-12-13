@@ -2,6 +2,8 @@
 // upstream Sky page. All terrain reads and commits run on the simulation thread.
 #include "earthworks_math.h"
 #include "earthworks_rain.h"
+#include "earthworks_shape.h"
+#include "earthworks_grade.h"
 #include "restore_sweep.h"
 #include "teleport.h"
 #include "../menu.h"
@@ -11,9 +13,13 @@
 #include "../ui.h"
 #include "../log.h"
 #include "imgui.h"
+#ifndef DIRTYTOOLS_TEST
+#include "earthworks_buttons.h"
+#endif
 #include <windows.h>
 #include <array>
 #include <chrono>
+#include <cfloat>
 #include <map>
 #include <cstdio>
 #include <cstring>
@@ -21,7 +27,8 @@
 namespace {
 using earth::Cell;
 constexpr int replaceMode = 5;
-constexpr const char* brushNames[] = {"Pile","Spread","Excavate","Rain","Restore","Replace"};
+constexpr int spreadMode=6, flattenMode=7, gradeMode=8;
+constexpr const char* brushNames[] = {"Pile","Circle","Excavate","Rain","Restore","Replace","Spread","Flatten","Grade"};
 using ReadColumn = const Cell* (*)(uintptr_t, uint32_t);
 using SetColumn = void (*)(uintptr_t, const int32_t*, const Cell*);
 struct Tile { uint32_t index; int32_t local; int layer; double weight; Cell before, after; };
@@ -121,7 +128,7 @@ bool plainBlock(uintptr_t levels, uint32_t block, bool& plain) {
 bool hasUpperLayer(uintptr_t ground,uintptr_t levels,uint32_t block,int local,bool& occupied) {
     uintptr_t ids[2]{}, pool[2]{};
     if (!game::ReadAt(levels+size_t(block)*24,ids) || !ids[0] || ids[1]<ids[0] ||
-        (ids[1]-ids[0])%4 || !game::ReadAt(ground+0x230,pool) || !pool[0] || pool[1]<pool[0]) return false;
+        (ids[1]-ids[0])%4 || !game::ReadAt(ground+game::B().terrain.voxel_pool,pool) || !pool[0] || pool[1]<pool[0]) return false;
     const size_t slabs=(pool[1]-pool[0])/sizeof(BlockCells);
     if ((ids[1]-ids[0])/4>slabs) return false;
     occupied=false;
@@ -184,28 +191,61 @@ MaterialIds siteMaterials(bool rainMode) {
     return ids;
 }
 
-int availableSelection(const MaterialIds& ids, int selected, int exclude = -1) {
-    if (selected >= 0 && size_t(selected) < ids.size() && ids[selected] >= 0 && selected != exclude)
-        return selected;
-    for (size_t i = 0; i < ids.size(); ++i)
-        if (ids[i] >= 0 && int(i) != exclude) return int(i);
-    return -1;
+bool surfaceMaterialAt(const game::Vec3& point,int& material) {
+    if (!game::Session() || !game::OnMainThread()) return false;
+    const auto& build=game::B();
+    const auto& terrain=build.terrain;
+    const uintptr_t ground=game::Session()+build.ground;
+    auto get=reinterpret_cast<ReadColumn>(game::Fn(game::B().cell_at));
+    uint32_t width=0,depth=0,blocks=0;
+    uintptr_t levels=0;
+    double x0,z0,x1,z1;
+    if (!get || !game::MapRect(x0,z0,x1,z1) || !(x1>x0 && z1>z0) ||
+        !game::ReadAt(ground+terrain.width,width) || !game::ReadAt(ground+terrain.depth,depth) ||
+        !game::ReadAt(ground+terrain.blocks_per_row,blocks) || !game::ReadAt(ground+terrain.levels,levels) ||
+        !width || !depth || width>16384 || depth>16384 || blocks!=(width+31)/32 ||
+        !(point.x>=x0 && point.x<x1 && point.z>=z0 && point.z<z1)) return false;
+    const uint32_t x=uint32_t((point.x-x0)*width/(x1-x0));
+    const uint32_t z=uint32_t((point.z-z0)*depth/(z1-z0));
+    if (x>=width || z>=depth) return false;
+    const uint32_t block=(z/32)*blocks+x/32;
+    bool plain=false;
+    if (!plainBlock(levels,block,plain)) return false;
+    if (!plain) {
+        bool upper=false;
+        if (!hasUpperLayer(ground,levels,block,int(((z&31)<<5)|(x&31)),upper) || upper) return false;
+    }
+    Cell cell{};
+    if (!readCell(get,ground,z*width+x,cell)) return false;
+    const int layer=earth::top(cell);
+    if (layer<0) return false;
+    material=cell.material[layer]&31;
+    return true;
 }
 
 struct Earthworks final : Feature {
     int material=1, mode=0;
     bool excavateAll=false;
+    bool replaceAll=false;
+    bool spreadAll=true;
+    int gradeArea=-1, activeGrade=-1;
+    double flatHeight=0;
     int replacement=0;
     float radius=5.0f;
     double tonnes=10.0;
+    double maxTonnes=-1.0, rate=1.0;
     bool mix=false;
     int secondary=0, share=50; // secondary percentage by loose volume
     double strokeMass=0, credit=0;
-    float height=8.0f, rate=1.0f;
-    bool canvas=false, dragging=false;
+    double appliedMass=0;
+    bool eligible=false, writeFailed=false;
+#ifndef DIRTYTOOLS_TEST
+    earth::buttons::RateControl rateControl;
+#endif
+    float height=8.0f;
+    bool canvas=false, dragging=false, pickingMaterial=false;
     earth::RainStroke rain{};
     uint32_t randomState=0x6d2b79f5u;
-    game::Vec3 lastStamp{};
     bool pending=false;
     uintptr_t targetSession=0;
     long long siteKey=0;
@@ -230,13 +270,13 @@ struct Earthworks final : Feature {
     char aimed[192]{};
     uint32_t aimedIndex=0;
     char lastRestore[480]{};
-    char note[256]="Aim at terrain, then pick the brush centre.";
+    char note[256]="Choose a brush, then click or drag on the ground.";
     const char* Name() override {return "Material and terrain";}
     const char* Page() override {return "Earthworks";}
-    const char* Tab() override {return "World";}
+    const char* Tab() override {return "Earthworks";}
     int Order() override {return 0;}
     void resetHover() { hover.clear(); sampledAt=-1; motionAt=-1; warming=false; aimed[0]=0; }
-    void Reset() override {pending=false; targetSession=0; canvas=false; dragging=false; rain={}; restorePointer={}; originals.clear(); cancelSweep(); resetHover(); lastRestore[0]=0;}
+    void Reset() override {pending=false; targetSession=0; canvas=false; dragging=false; pickingMaterial=false; activeGrade=-1; flatHeight=0; rain={}; restorePointer={}; originals.clear(); cancelSweep(); resetHover(); lastRestore[0]=0;}
     void Tick() override {
         if (targetSession && (game::Session()!=targetSession || tp::SiteKey()!=siteKey)) Reset();
 #ifndef DIRTYTOOLS_TEST
@@ -247,6 +287,78 @@ struct Earthworks final : Feature {
         if (mode==4) applyRestore(); else run();
     }
     void say(const char* msg) {std::snprintf(note,sizeof note,"%s",msg);}
+    void stopStroke(bool down) {
+        pending=false; dragging=false; rain={}; credit=strokeMass=0;
+        restorePointer.cancel(down); cancelSweep(); resetHover(); lastRestore[0]=0;
+    }
+    void beginHold() {
+        dragging=true; rain={}; credit=strokeMass=0;
+        flatHeight=centre.y;
+        cancelSweep(); resetHover();
+    }
+    bool usesDensity() const { return mode!=4 && mode!=replaceMode; }
+    bool allSelected() const {
+        return (mode==2 && excavateAll) || (mode==replaceMode && replaceAll) || (mode==spreadMode && spreadAll);
+    }
+    // Catalogue positions stay fixed. Only a name resolved on this site can be written.
+    const char* missingMaterial(const MaterialIds& ids) const {
+        if (mode==4) return nullptr;
+        if (!allSelected() && ids[material]<0) return earth::materials[material].name;
+        if (mode==replaceMode && ids[replacement]<0) return earth::materials[replacement].name;
+        if (mode==3 && mix && ids[secondary]<0) return earth::materials[secondary].name;
+        return nullptr;
+    }
+    bool checkMaterials(const MaterialIds& ids) {
+        const char* missing=missingMaterial(ids);
+        if (!missing) return true;
+        std::snprintf(note,sizeof note,"%s cannot use %s on this site.",brushNames[mode],missing);
+        dragging=false;
+        return false;
+    }
+    double flowRate() const { return rate*double(radius)*radius; }
+    void flow(double dt,double now=0) {
+        if (!dragging || !canEdit()) return;
+        if (!usesDensity()) {
+            if (mode==4) {
+                resetHover();
+                advanceSweep(true,now);
+                if (!sweepHealthy) dragging=false;
+            } else run();
+            if (writeFailed) { dragging=false; cancelSweep(); }
+            return;
+        }
+        if (mode==3) { shower(dt); return; }
+        const double totalRate=flowRate();
+        if (!(std::isfinite(dt) && dt>=0 && std::isfinite(totalRate) && totalRate>0 &&
+              std::isfinite(maxTonnes) && (maxTonnes==-1 || maxTonnes>0))) {
+            say("Use a positive rate and -1 for no hold limit or a positive hold limit.");
+            dragging=false; cancelSweep(); return;
+        }
+        const double remaining=maxTonnes==-1 ? DBL_MAX : std::max(0.0,maxTonnes-strokeMass);
+        credit=std::min(remaining,credit+std::min(dt,0.1)*totalRate);
+        if (!(credit>0)) return;
+        run(nullptr,true,SweepStep::None,now,credit);
+        credit=std::max(0.0,credit-appliedMass);
+        strokeMass+=appliedMass;
+        if (writeFailed) { dragging=false; cancelSweep(); }
+        if (!eligible) credit=0;
+        if (maxTonnes!=-1 && strokeMass>=maxTonnes-1e-7) {
+            dragging=false; cancelSweep(); say("Hold limit reached. Release to start a new hold.");
+        }
+    }
+    bool pickMaterial(const game::Vec3& point) {
+        int siteMaterial=-1;
+        if (!surfaceMaterialAt(point,siteMaterial)) { say("No exposed ground material here. Try another spot."); return false; }
+        const auto ids=siteMaterials(mode==3);
+        const auto found=std::find(ids.begin(),ids.end(),siteMaterial);
+        if (found==ids.end()) { say("This material is unavailable for the selected brush. Try another spot."); return false; }
+        material=int(found-ids.begin());
+        if (mode==2) excavateAll=false;
+        if (mode==spreadMode) spreadAll=false;
+        if (mode==replaceMode) replaceAll=false;
+        std::snprintf(note,sizeof note,"Picked %s. Click or drag to paint.",earth::materials[material].name);
+        return true;
+    }
     bool canEdit() {
         if (!targetSession || targetSession!=game::Session() || !siteKey || siteKey!=tp::SiteKey() || !game::OnMainThread() ||
             !game::FullRuntimeSupported()) {
@@ -343,14 +455,12 @@ struct Earthworks final : Feature {
             std::snprintf(note,sizeof note,"Finishing sweep: %zu terrain blocks remaining.",sweep.order.size());
         else say("Sweep up to date.");
     }
-    void leaveAim(bool down,bool keepWork,double now) {
+    void leaveAim(bool down) {
         restorePointer.cancel(down);
         resetHover();
         dragging=false;
-        if (!keepWork) { cancelSweep(); return; }
-        draggingLarge=false;
-        sweep.endSegment();
-        if (!sweep.order.empty()) advanceSweep(false,now);
+        credit=0;
+        cancelSweep();
     }
     const BlockCells* originalBlock(uint32_t block,RecipeBlock build,int bx,int bz) {
         auto [it,missing]=originals.try_emplace(block);
@@ -367,35 +477,37 @@ struct Earthworks final : Feature {
         }
         return &it->second.cells;
     }
-    void run(RestorePreview* preview=nullptr,bool apply=true,SweepStep step=SweepStep::None,double now=0) {
+    void run(RestorePreview* preview=nullptr,bool apply=true,SweepStep step=SweepStep::None,double now=0,double limit=-1) {
+        appliedMass=0; eligible=writeFailed=false;
         aimed[0]=0;
         if(preview) preview->clear();
         if(!apply && (mode!=4 || !preview)) return;
         if (!canEdit() || mode==3) return;
         const auto& m=earth::materials[material];
-        MaterialIds ids{};
-        if (mode!=4) ids=siteMaterials(false);
+        const auto ids=siteMaterials(false);
+        if (!checkMaterials(ids)) return;
         const bool removing=mode==2;
-        const bool anyMaterial=removing && excavateAll;
+        const bool leveling=mode==flattenMode || mode==gradeMode;
+        const bool anyMaterial=allSelected();
         const int id=(mode==4 || anyMaterial)?0:ids[material];
         // Terrain IDs are assigned by the loaded site. Zero density marks an
         // unknown material, which also shields the layers beneath it.
         std::array<double,32> densities{};
-        if (removing) for (size_t i=0;i<ids.size();++i)
-            if (ids[i]>=0 && (anyMaterial || ids[i]==id)) densities[ids[i]]=earth::materials[i].density;
-        if (id<0) return say("This site does not expose the selected material.");
+        for (size_t i=0;i<ids.size();++i)
+            if (ids[i]>=0 && (!removing || anyMaterial || ids[i]==id)) densities[ids[i]]=earth::materials[i].density;
         const int destination=ids[replacement];
-        if (mode==replaceMode && (destination<0 || destination==id))
+        if (mode==replaceMode && !replaceAll && destination==id)
             return say("Choose two different materials available at this site.");
         auto get=reinterpret_cast<ReadColumn>(game::Fn(game::B().cell_at));
         auto set=reinterpret_cast<SetColumn>(game::Fn(game::B().put_cell));
+        const auto& terrain=game::B().terrain;
         const uintptr_t ground=targetSession+game::B().ground;
         uint32_t w=0,d=0,bw=0;
         uintptr_t levels=0,tallies[2]{};
         double x0,z0,x1,z1;
         if (!get || !set || !game::MapRect(x0,z0,x1,z1) ||
-            !game::ReadAt(ground+0x9C,w)||!game::ReadAt(ground+0xA0,d)||
-            !game::ReadAt(ground+0xA4,bw)||!game::ReadAt(ground+0x1F8,levels)||
+            !game::ReadAt(ground+terrain.width,w)||!game::ReadAt(ground+terrain.depth,d)||
+            !game::ReadAt(ground+terrain.blocks_per_row,bw)||!game::ReadAt(ground+terrain.levels,levels)||
             !w||!d||w>16384||d>16384||bw!=(w+31)/32 ||
             !game::Read(game::B().tally,tallies)||!tallies[0]||tallies[1]<=tallies[0]||
             (tallies[1]-tallies[0])/sizeof(double)<=size_t(id)) return say("Terrain layout or material ledger is unavailable.");
@@ -403,9 +515,16 @@ struct Earthworks final : Feature {
         if (!(std::abs(dx-0.25)<0.001 && std::abs(dz-0.25)<0.001 &&
               centre.x>=x0&&centre.x<x1&&centre.z>=z0&&centre.z<z1))
             return say("The target does not match the staging ground grid.");
-        if (!((mode==4 || mode==replaceMode || (std::isfinite(tonnes)&&tonnes>0)) && radius>=1 && radius<=16))
+        const double amount=limit>=0 ? limit : tonnes;
+        if (!((mode==4 || mode==replaceMode || (std::isfinite(amount)&&amount>0)) && radius>=1 && radius<=16))
             return say("Enter positive metric tonnes and a radius from 1 to 16 metres.");
-        const double requested=earth::volume(tonnes,m.density);
+        const double requested=earth::volume(amount,m.density);
+        if (mode==gradeMode) {
+            activeGrade=gradeArea<0 ? earth::grades::closest(centre.x,centre.z) : gradeArea;
+            double target=0;
+            if (!earth::grades::height(activeGrade,centre.x,centre.z,target))
+                return say("No grade surface here for this stick color. Place sticks or choose another color.");
+        }
         std::vector<Tile> brushTiles;
         auto& tiles=mode==4 ? restoreTiles : brushTiles;
         tiles.clear();
@@ -417,12 +536,12 @@ struct Earthworks final : Feature {
             aimedIndex=uint32_t((centre.z-z0)/dz)*w+uint32_t((centre.x-x0)/dx);
             if (useRecipe) {
                 build=reinterpret_cast<RecipeBlock>(game::Fn(game::B().recipe_block));
-                if (!build || !game::ReadAt(ground+0xbc,origin) ||
+                if (!build || !game::ReadAt(ground+terrain.origin,origin) ||
                     origin[0]%32 || origin[1]%32 || x0!=origin[0]*dx || z0!=origin[1]*dz)
                     return say("Site recipe or block coordinates unavailable.");
             }
         }
-        if (mode==4 && !useRecipe && (!game::ReadAt(ground+0xe8,baseCells) || !baseCells[0] || baseCells[1]<baseCells[0] ||
+        if (mode==4 && !useRecipe && (!game::ReadAt(ground+terrain.base_cells,baseCells) || !baseCells[0] || baseCells[1]<baseCells[0] ||
             baseCells[1]-baseCells[0]!=uint64_t(w)*d*sizeof(Cell))) return say("Original terrain is unavailable for this site.");
         double totalWeight=0;
         const double radiusSquared=double(radius)*radius;
@@ -506,9 +625,24 @@ struct Earthworks final : Feature {
                 }
                 if (mode==replaceMode) {
                     const int layer=earth::top(t.before);
-                    if (layer<0 || (t.before.material[layer]&31)!=id) continue;
+                    if (layer<0) continue;
+                    const int source=t.before.material[layer]&31;
+                    if (source==destination || (!replaceAll && source!=id)) continue;
                     t.after=t.before;
                     t.after.material[layer]=static_cast<unsigned char>((t.before.material[layer]&0xe0) | destination);
+                    tiles.push_back(t);
+                    continue;
+                }
+                if (leveling) {
+                    double target=flatHeight;
+                    if (mode==gradeMode && !earth::grades::height(activeGrade,x0+(x+0.5)*dx,z0+(z+0.5)*dz,target)) continue;
+                    t.weight=earth::shape::level(t.before,t.after,target,id,DBL_MAX,area,densities);
+                    if (t.weight>0) { totalWeight+=t.weight; tiles.push_back(t); }
+                    continue;
+                }
+                if (mode==spreadMode) {
+                    if (earth::top(t.before)<-1 || !std::isfinite(surface(t.before))) continue;
+                    t.weight=ox*ox+oz*oz;
                     tiles.push_back(t);
                     continue;
                 }
@@ -536,15 +670,34 @@ struct Earthworks final : Feature {
             commitColumns(get,set,ground,tallies,area,tiles,preview,apply,w,x0,z0,dx,dz);
             return;
         }
+        if (mode==spreadMode) { spread(get,set,ground,tallies,area,tiles,w,dx,dz,amount,id,densities); return; }
+        if (leveling) {
+            eligible=!tiles.empty();
+            double remaining=amount, rounding=0;
+            for (auto& tile:tiles) {
+                const double target=surface(tile.after);
+                const double budget=std::min(remaining,tile.weight*std::min(1.0,amount/totalWeight)+rounding);
+                const double used=earth::shape::level(tile.before,tile.after,target,id,budget,area,densities);
+                remaining=std::max(0.0,remaining-used);
+                rounding=std::max(0.0,budget-used);
+            }
+            tiles.erase(std::remove_if(tiles.begin(),tiles.end(),[](const Tile& t) {
+                return !std::memcmp(&t.before,&t.after,sizeof(Cell));
+            }),tiles.end());
+            commitColumns(get,set,ground,tallies,area,tiles,preview,apply,w,x0,z0,dx,dz,nullptr,&densities);
+            return;
+        }
+        eligible=!tiles.empty();
         if (tiles.empty()) return say(removing?"Removed 0 metric tons. No matching surface inside the brush.":"No editable surface for that material inside the brush.");
         if (removing) {
-            // Share one stamp budget in proportion to the removable mass in each
+            // Share the frame's mass in proportion to the removable mass in each
             // column, cutting through its layers from the surface down.
-            const double fraction=std::min(1.0,tonnes/totalWeight);
-            double remaining=tonnes;
+            const double fraction=std::min(1.0,amount/totalWeight);
+            double remaining=amount;
+            double rounding=0;
             for (auto& tile:tiles) {
                 tile.after=tile.before;
-                double budget=totalWeight<=tonnes ? remaining : std::min(remaining,tile.weight*fraction);
+                double budget=totalWeight<=amount ? remaining : std::min(remaining,tile.weight*fraction+rounding);
                 for (int j=tile.layer;j>=0 && budget>0;--j) {
                     const double density=densities[tile.before.material[j]&31];
                     if (!density) break;
@@ -564,6 +717,7 @@ struct Earthworks final : Feature {
                     remaining-=removed;
                     if (retained>0) break;
                 }
+                rounding=budget;
             }
             tiles.erase(std::remove_if(tiles.begin(),tiles.end(),[](const Tile& t){
                 return std::memcmp(t.before.depth,t.after.depth,sizeof(t.before.depth))==0;
@@ -575,11 +729,13 @@ struct Earthworks final : Feature {
         double planned=0;
         for(auto& t:tiles) {
             const double delta=t.weight*scale;
-            if (!std::isfinite(delta) || delta>8) return say("Increase the brush radius or reduce tonnes to keep the deposit below 8 m.");
+            if (!std::isfinite(delta) || delta>256) return say("Reduce the density to keep each terrain step below 256 m.");
             t.after=t.before;
             auto& depth=t.after.depth[t.layer];
             if (depth==0) t.after.material[t.layer]=static_cast<unsigned char>(id);
-            depth=float(double(depth)+delta);
+            const double target=double(depth)+delta;
+            depth=float(target);
+            if (limit>=0 && depth>target) depth=std::nextafter(depth,t.before.depth[t.layer]);
             if (depth==0) t.after.material[t.layer]=0;
             planned+=(double(depth)-t.before.depth[t.layer])*area;
         }
@@ -611,10 +767,122 @@ struct Earthworks final : Feature {
         } else if(std::abs((after-before)-applied)>std::max(1e-6,std::abs(applied)*1e-5)) stopped=true;
         std::snprintf(note,sizeof note,"%s %.3f t %s added across %zu columns.",stopped?"Stopped; verified":"Applied",
             earth::mass(std::abs(applied),m.density),m.name,count);
+        appliedMass=earth::mass(std::abs(applied),m.density);
+        writeFailed=stopped;
+    }
+    void spread(ReadColumn get,SetColumn set,uintptr_t ground,const uintptr_t ledger[2],double area,
+                std::vector<Tile>& tiles,uint32_t width,double dx,double dz,double amount,int id,
+                const earth::shape::Densities& densities) {
+        std::sort(tiles.begin(),tiles.end(),[](const Tile& a,const Tile& b) {
+            return a.weight==b.weight ? a.index<b.index : a.weight>b.weight;
+        });
+        std::map<uint32_t,size_t> positions;
+        for (size_t i=0;i<tiles.size();++i) positions.emplace(tiles[i].index,i);
+        struct Pair { size_t from,to; double mass; };
+        std::vector<Pair> pairs;
+        std::vector<bool> used(tiles.size());
+        double available=0;
+        for (size_t i=0;i<tiles.size();++i) {
+            if (used[i]) continue;
+            const auto& source=tiles[i];
+            const int layer=earth::top(source.before);
+            if (layer<0 || (!spreadAll && (source.before.material[layer]&31)!=id)) continue;
+            size_t target=tiles.size();
+            double best=-DBL_MAX, movable=0;
+            // Every destination lies farther from the cursor and inside the circle.
+            for (int z=-1;z<=1;++z) for (int x=-1;x<=1;++x) {
+                if ((!x && !z) || int(source.index%width)+x<0 || int(source.index%width)+x>=int(width)) continue;
+                const auto entry=positions.find(uint32_t(int64_t(source.index)+z*int64_t(width)+x));
+                if (entry==positions.end() || used[entry->second]) continue;
+                const auto& dest=tiles[entry->second];
+                if (dest.weight<=source.weight) continue;
+                Cell a{},b{};
+                const double mass=earth::shape::move(source.before,dest.before,a,b,id,spreadAll,DBL_MAX,area,densities);
+                if (!(mass>0)) continue;
+                const double score=(dest.weight-source.weight-(x*x*dx*dx+z*z*dz*dz))/std::hypot(x*dx,z*dz);
+                if (score>best) { best=score; target=entry->second; movable=mass; }
+            }
+            if (target==tiles.size()) continue;
+            used[i]=used[target]=true;
+            pairs.push_back({i,target,movable});
+            available+=movable;
+        }
+        eligible=!pairs.empty();
+        if (!eligible) return say("No exposed material can move outward inside this circle.");
+        std::vector<Tile> edits;
+        double remaining=amount, rounding=0, moved=0;
+        for (const auto& pair:pairs) {
+            auto& from=tiles[pair.from]; auto& to=tiles[pair.to];
+            const double budget=std::min(remaining,pair.mass*std::min(1.0,amount/available)+rounding);
+            const double mass=earth::shape::move(from.before,to.before,from.after,to.after,id,spreadAll,budget,area,densities);
+            rounding=std::max(0.0,budget-mass);
+            if (!(mass>0)) continue;
+            edits.push_back(to); edits.push_back(from);
+            remaining=std::max(0.0,remaining-mass);
+            moved+=mass;
+        }
+        if (edits.empty()) return say("Waiting for enough flow to move this material.");
+        std::array<double,32> initial{},delta{};
+        const size_t n=std::min<size_t>(32,(ledger[1]-ledger[0])/sizeof(double));
+        for (size_t i=0;i<n;++i)
+            if (!game::ReadAt(ledger[0]+8*i,initial[i]) || !std::isfinite(initial[i])) {
+                writeFailed=true; return say("Spread stopped: material tally unavailable.");
+            }
+        for (const auto& tile:edits) {
+            Cell current{};
+            if (!readCell(get,ground,tile.index,current) || std::memcmp(&current,&tile.before,sizeof(Cell)))
+                return say("Ground changed before spreading. Trying the next frame.");
+            for (const Cell* cell:{&tile.before,&tile.after}) for (int j=0;j<4;++j)
+                if (cell->depth[j]>0 && (cell->material[j]&31)>=n) {
+                    writeFailed=true; return say("Spread stopped: missing material tally.");
+                }
+        }
+        size_t touched=0;
+        for (const auto& tile:edits) {
+            ++touched;
+            Cell current{};
+            if (!putCell(set,ground,tile) || !readCell(get,ground,tile.index,current) ||
+                std::memcmp(&current,&tile.after,sizeof(Cell))) { writeFailed=true; break; }
+        }
+        const bool editFailed=writeFailed;
+        bool rolledBack=true, ledgerMatch=true;
+        if (editFailed) {
+            for (size_t i=touched;i>0;--i) {
+                Tile undo=edits[i-1]; undo.after=undo.before;
+                Cell current{};
+                if (readCell(get,ground,undo.index,current) && !std::memcmp(&current,&undo.before,sizeof(Cell))) continue;
+                if (!putCell(set,ground,undo) || !readCell(get,ground,undo.index,current) ||
+                    std::memcmp(&current,&undo.before,sizeof(Cell))) rolledBack=false;
+            }
+        }
+        for (size_t i=0;i<touched;++i) {
+            Cell actual{};
+            if (!readCell(get,ground,edits[i].index,actual)) { ledgerMatch=false; continue; }
+            for (int j=0;j<4;++j) {
+                delta[actual.material[j]&31]+=actual.depth[j]*area;
+                delta[edits[i].before.material[j]&31]-=edits[i].before.depth[j]*area;
+            }
+        }
+        for (size_t i=0;i<n;++i) {
+            const uintptr_t at=ledger[0]+8*i;
+            double actual=0;
+            if (!game::ReadAt(at,actual) || !std::isfinite(actual)) { ledgerMatch=false; continue; }
+            if (actual==initial[i]) { if (delta[i]!=0 && !game::WriteAt(at,initial[i]+delta[i])) ledgerMatch=false; }
+            else if (std::abs(actual-initial[i]-delta[i])>std::max(1e-6,std::abs(delta[i])*1e-5)) ledgerMatch=false;
+        }
+        writeFailed=editFailed || !ledgerMatch;
+        if (writeFailed) {
+            say(!ledgerMatch ? "Spread stopped: material tally verification failed." :
+                !rolledBack ? "Spread stopped: a write failed and could not be fully undone." :
+                              "Spread stopped: a write failed. The move was undone.");
+            return;
+        }
+        appliedMass=moved;
+        std::snprintf(note,sizeof note,"Spread %.3f t outward across %zu columns.",moved,edits.size());
     }
     void commitColumns(ReadColumn get,SetColumn set,uintptr_t ground,const uintptr_t ledger[2],double area,const std::vector<Tile>& tiles,
                  RestorePreview* preview,bool apply,uint32_t width,double x0,double z0,double dx,double dz,
-                 const std::array<double,32>* excavationDensities=nullptr) {
+                 const std::array<double,32>* excavationDensities=nullptr,const earth::shape::Densities* shapingDensities=nullptr) {
         std::array<double,32> initial{},delta{};
         std::array<bool,32> used{};
         const size_t n=std::min<size_t>(32,(ledger[1]-ledger[0])/sizeof(double));
@@ -652,6 +920,7 @@ struct Earthworks final : Feature {
             if (!readCell(get,ground,tile.index,current)) { failure="reading back the edit"; break; }
             if (std::memcmp(&current,&tile.after,sizeof(Cell))) { failure="verifying the edit"; break; }
             const double heightChange=surface(current)-surface(tile.before);
+            if (shapingDensities) appliedMass+=earth::shape::work(tile.before,current,area,*shapingDensities);
             rise=std::max(rise,heightChange); cut=std::max(cut,-heightChange);
             for(int j=0;j<4;++j) {
                 delta[tile.after.material[j]&31]+=tile.after.depth[j]*area;
@@ -670,10 +939,17 @@ struct Earthworks final : Feature {
             else if(value==initial[i]) {if(!game::WriteAt(addr,value+delta[i])) ledgerMatch=false;}
             else if(std::abs(value-initial[i]-delta[i])>std::max(1e-6,std::abs(delta[i])*1e-5)) ledgerMatch=false;
         }
+        writeFailed=failure || !ledgerMatch;
+        if (shapingDensities) {
+            std::snprintf(note,sizeof note,"%s: %.3f t cut or filled across %zu columns.%s",brushNames[mode],appliedMass,count,
+                writeFailed ? " Stopped: terrain write or tally failed." : tiles.empty() ? " No cut or fill needed here." : "");
+            return;
+        }
         if (excavationDensities) {
             double removed=0;
             for (size_t i=0;i<n;++i) removed+=earth::mass(-delta[i],(*excavationDensities)[i]);
-            std::snprintf(note,sizeof note,"Removed %.3f of %.3f metric tons across %zu columns.",removed,tonnes,count);
+            appliedMass=removed;
+            std::snprintf(note,sizeof note,"Removed %.3f metric tons across %zu columns.",removed,count);
             size_t usedChars=std::strlen(note);
             if (failure) std::snprintf(note+usedChars,sizeof(note)-usedChars," Stopped while %s.",failure);
             else if (!ledgerMatch) std::strcat(note," Material tally verification failed.");
@@ -685,7 +961,7 @@ struct Earthworks final : Feature {
         else if (!ledgerMatch) std::snprintf(note,sizeof note,"%s %zu/%zu columns. Material tally verification failed.",verb,count,tiles.size());
         else if (changed) std::snprintf(note,sizeof note,"%s %zu/%zu columns. %zu changed during the stroke.",verb,count,tiles.size(),changed);
         else if (mode==replaceMode && tiles.empty()) say("No matching exposed material inside the brush.");
-        else if (mode==replaceMode) std::snprintf(note,sizeof note,"Replaced %s with %s across %zu columns.",earth::materials[material].name,earth::materials[replacement].name,count);
+        else if (mode==replaceMode) std::snprintf(note,sizeof note,"Replaced %s with %s across %zu columns.",replaceAll?"all exposed materials":earth::materials[material].name,earth::materials[replacement].name,count);
         else if (tiles.empty()) say("No eligible columns differ from the original terrain here.");
         else if (std::max(rise,cut)<0.001) std::snprintf(note,sizeof note,"Restored %zu columns. Surface height changed by less than 1 mm.",count);
         else std::snprintf(note,sizeof note,"Restored %zu columns. Largest rise %.3f m, cut %.3f m.",count,rise,cut);
@@ -701,10 +977,14 @@ struct Earthworks final : Feature {
     void shower(double dt) {
         if (!canEdit()) {dragging=false;return;}
         const auto& mat=earth::materials[material];
-        if (!(tonnes>0 && tonnes<=100000 && rate>=0.05f && rate<=20 && radius>=1 && radius<=16 && height>=1 && height<=40)) {
-            say("Choose a positive rain limit up to 100,000 t and a valid footprint, rate and height.");dragging=false;return;
+        const double totalRate=flowRate();
+        const bool unlimited=maxTonnes==-1;
+        if (!(std::isfinite(maxTonnes) && (unlimited || maxTonnes>0) && std::isfinite(totalRate) && totalRate>0 &&
+              std::isfinite(dt) && dt>=0 && radius>=1 && radius<=16 && height>=1 && height<=40)) {
+            say("Use -1 for no hold limit or a positive mass, a positive rain rate, and a valid radius and height.");dragging=false;return;
         }
         const auto ids = siteMaterials(true);
+        if (!checkMaterials(ids)) return;
         const int id = ids[material];
         auto emit=reinterpret_cast<Discharge>(game::Fn(game::B().discharge));
         uintptr_t ledger[2]{};
@@ -720,22 +1000,23 @@ struct Earthworks final : Feature {
         }
         if (!rain.emitted && !rain.fraction) strokeMass=credit=0;
         const double perGrain=earth::mass(earth::grainVolume,mat.density);
-        if (tonnes<std::min(perGrain,blended?earth::mass(earth::grainVolume,second.density):perGrain)) {say("The mass limit is smaller than one game grain.");dragging=false;return;}
+        if (!unlimited && maxTonnes<std::min(perGrain,blended?earth::mass(earth::grainVolume,second.density):perGrain)) {say("The mass limit is smaller than one game grain.");dragging=false;return;}
         double x0,z0,x1,z1;
         if (!game::MapRect(x0,z0,x1,z1) || !(centre.x>=x0 && centre.x<x1 && centre.z>=z0 && centre.z<z1)) {
             say("Point inside the site."); dragging=false;return;
         }
-        const int count=blended?128:rain.due(dt,rate,tonnes,mat.density);
+        const int count=blended?earth::maxRainGrainsPerFrame:rain.due(dt,totalRate,maxTonnes,mat.density);
         if(blended) {
             rain.fraction=1; // stroke has started, including time before its first grain
-            credit=std::min(credit+std::clamp(dt,0.0,0.1)*rate,128*std::max(perGrain,earth::mass(earth::grainVolume,second.density)));
+            credit=std::min(credit+std::clamp(dt,0.0,0.1)*totalRate,earth::maxRainGrainsPerFrame*std::max(perGrain,earth::mass(earth::grainVolume,second.density)));
         }
         bool massLimit=false;
         bool full=false;
-        for (int i=0;i<count;++i) {
+        int attempted=0;
+        for (;attempted<count;++attempted) {
             const bool useSecond=blended && ((rain.emitted*share+50)%100+share>=100);
             const double cost=useSecond?earth::mass(earth::grainVolume,second.density):perGrain;
-            if (strokeMass+cost>tonnes+1e-12) {massLimit=true;break;}
+            if (!unlimited && strokeMass+cost>maxTonnes+1e-12) {massLimit=true;break;}
             if(blended && credit<cost) break;
             const double angle=randomUnit()*6.283185307179586;
             const double distance=radius*std::sqrt(randomUnit());
@@ -749,106 +1030,102 @@ struct Earthworks final : Feature {
             if (!emitGrain(emit,targetSession,outlet,useSecond?secondId:id)) {full=true;dragging=false;break;}
             ++rain.emitted; strokeMass+=cost; if(blended) credit-=cost;
         }
-        const bool limit=massLimit || (!blended && (rain.emitted+1)*perGrain>tonnes+1e-12);
+        const bool limit=massLimit || (!unlimited && !blended && (rain.emitted+1)*perGrain>maxTonnes+1e-12);
         if(limit) dragging=false;
-        std::snprintf(note,sizeof note,"%s%.3f t of %s emitted (%llu grains).",full?"Emission refused; release to retry. ":limit?"Stroke limit reached. ":"",
+        const bool workLimit=attempted==earth::maxRainGrainsPerFrame;
+        std::snprintf(note,sizeof note,"%s%.3f t of %s emitted (%llu grains).",full?"Game emission refused; release to retry. ":limit?"Stroke limit reached. ":workLimit?"DirtyTools frame budget reached. ":"",
                       strokeMass,blended?"mix":mat.name,(unsigned long long)rain.emitted);
     }
+#ifndef DIRTYTOOLS_TEST
+    static bool primaryDown() {
+        return ImGui::GetIO().MouseDown[0] ||
+            (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON)&0x8000);
+    }
+    void beginPaint(int brush) {
+        menu::DeselectTools();
+        mode=brush;
+        targetSession=game::Session(); siteKey=tp::SiteKey();
+        if (!canEdit()) return;
+        canvas=true;
+        stopStroke(primaryDown());
+        say("Brush selected. Click or drag on the ground outside the menu.");
+    }
+#endif
     void Draw() override {
 #ifndef DIRTYTOOLS_TEST
-        if (ImGui::CollapsingHeader("Loose material volume calculator")) {
-            static int choice = 0;
-            static double mass = 1.0;
-            if (ImGui::BeginCombo("Reference material", earth::materials[choice].name)) {
-                for (int i = 0; i < int(std::size(earth::materials)); ++i)
-                    if (ImGui::Selectable(earth::materials[i].name, choice == i)) choice = i;
-                ImGui::EndCombo();
-            }
-            ImGui::InputDouble("Metric tonnes", &mass, 1, 10, "%.3f");
-            if (std::isfinite(mass) && mass >= 0 && mass <= 1000000)
-                ui::Hint("Estimated loose volume: %.2f cubic metres", earth::volume(mass, earth::materials[choice].density));
-            else ui::Hint("Enter a mass between 0 and 1,000,000 tonnes.");
-        }
         if (!game::FullRuntimeSupported()) {
             ImGui::TextWrapped("Earthworks is unavailable for %s. This version needs terrain column, material and loose-grain support for the running game.", game::BuildName());
             return;
         }
-        ImGui::Combo("Brush",&mode,brushNames,int(std::size(brushNames)));
-        MaterialIds ids{};
-        if(mode==2) ImGui::Checkbox("All materials",&excavateAll);
-        if(mode!=4 && !(mode==2 && excavateAll)) {
-            ids = siteMaterials(mode == 3);
-            const int selected = availableSelection(ids, material);
-            if (selected < 0) {
-                ui::Hint("No materials available for this brush on the current site.");
-                return;
-            }
-            material = selected;
-            if (ImGui::BeginCombo(mode==replaceMode?"From material":"Material",earth::materials[material].name)) {
-                for (int i=0;i<int(ids.size());++i)
-                    if (ids[i]>=0 && ImGui::Selectable(earth::materials[i].name,i==material)) material=i;
-                ImGui::EndCombo();
-            }
+        ui::Sub("Brush");
+        {
+            earth::buttons::Flow row;
+            for (int brush=0;brush<int(std::size(brushNames));++brush)
+                if (row.Button(brushNames[brush],canvas && mode==brush,ui::kPaperTop,
+                               static_cast<earth::buttons::Icon>(brush+1))) beginPaint(brush);
         }
-        if(mode==replaceMode) {
-            const int choice=availableSelection(ids,replacement,material);
-            if (choice<0) { ui::Hint("Replace needs two materials available at this site."); return; }
-            replacement=choice;
-            if (ImGui::BeginCombo("To material",earth::materials[replacement].name)) {
-                for (int i=0;i<int(ids.size());++i)
-                    if (i!=material && ids[i]>=0 && ImGui::Selectable(earth::materials[i].name,i==replacement)) replacement=i;
-                ImGui::EndCombo();
+        bool changed=false;
+        if (mode!=4) {
+            bool* all=mode==2 ? &excavateAll : mode==replaceMode ? &replaceAll : mode==spreadMode ? &spreadAll : nullptr;
+            changed|=earth::buttons::Materials(mode==replaceMode ? "From material" : "Material",material,all);
+            if (ui::Button("Pick ground",{},pickingMaterial)) {
+                beginPaint(mode);
+                pickingMaterial=canvas;
+                if (pickingMaterial) say("Click exposed ground to choose its material. This click will not paint.");
             }
-            ui::Hint("Swap the full exposed layer wherever it matches. Ground height stays the same.");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Click a material on the ground to select it. In Replace, this chooses From material.");
         }
-        if(mode!=4 && mode!=replaceMode) ImGui::InputDouble(mode==2?"Remove up to (metric tons per stamp)":mode==3?"Tonnes per hold (limit)":"Metric tonnes per stamp",&tonnes,1,10,"%.3f");
-        ui::Slider("Radius",&radius,1,16,"%.1f m");
-        if(mode==3) {
-            const int alternative = availableSelection(ids, secondary, material);
-            if (alternative < 0) mix = false;
-            ImGui::BeginDisabled(alternative < 0);
-            ImGui::Checkbox("Mix two materials",&mix);
-            ImGui::EndDisabled();
-            if(mix) {
-                secondary = alternative;
-                if(ImGui::BeginCombo("Second material",earth::materials[secondary].name)) {
-                    for(int i=0;i<int(std::size(earth::materials));++i)
-                        if(i!=material && ids[i]>=0 && ImGui::Selectable(earth::materials[i].name,i==secondary)) secondary=i;
-                    ImGui::EndCombo();
+        if (mode==replaceMode) {
+            changed|=earth::buttons::Materials("To material",replacement,nullptr,replaceAll ? -1 : material);
+            ui::Hint("Replace the full exposed layer. Ground height and buried layers stay the same.");
+        }
+        if (mode==gradeMode) {
+            ui::Sub("Grade sticks");
+            earth::buttons::Flow row;
+            if (row.Button("Closest",gradeArea<0,earth::buttons::allColor)) { gradeArea=-1; changed=true; }
+            const unsigned available=earth::grades::available();
+            for (int area=0;area<8;++area) if (available & (1u<<area))
+                if (row.Button(earth::grades::names[area],gradeArea==area,earth::buttons::gradeColors[area])) {
+                    gradeArea=area; changed=true;
                 }
+            if (!available) ui::Hint("Place grade sticks to use this brush.");
+            else if (gradeArea>=0 && !(available & (1u<<gradeArea))) ui::Hint("This color has no sticks. Choose another color or Closest.");
+            ui::Hint("Closest follows the color of the nearest stick to the cursor. Road and pad grades follow the game's surface.");
+        }
+        if (usesDensity()) {
+            changed|=rateControl.Draw("Density (t/s per pi m2)",&rate);
+            ui::Hint("%.1f t/s at 1 m radius. Current total: %.1f t/s.",rate,flowRate());
+        }
+        ui::Slider("Radius",&radius,1,16,"%.1f m");
+        if (mode==3) {
+            changed|=ImGui::Checkbox("Mix two materials",&mix);
+            if (mix) {
+                changed|=earth::buttons::Materials("Second material",secondary,nullptr,material);
                 ImGui::SliderInt("Second material by volume",&share,1,99,"%d%%");
             }
             ui::Slider("Release height",&height,1,40,"%.1f m");
-            ui::Slider("Rain rate",&rate,0.05f,20,"%.2f t/s");
         }
-        if(mode==2) ui::Hint("Each stamp removes available material from the surface down, up to the limit.");
-        if(mode!=4 && mode!=replaceMode && !(mode==2 && excavateAll) && std::isfinite(tonnes)&&tonnes>0) {
-            double density = earth::materials[material].density;
-            if (mode == 3 && mix) density = std::lerp(density, earth::materials[secondary].density, share / 100.0);
-            ui::Dim("%.3f cubic metres at %.0f kg/m3",earth::volume(tonnes,density),density);
+        if (mode!=4 && game::Session() && game::OnMainThread()) {
+            if (const char* missing=missingMaterial(siteMaterials(mode==3)))
+                ui::Warn("%s cannot use %s on this site.",brushNames[mode],missing);
         }
-        if(mode==4) ui::Hint("Paint to restore the site base surface and its material layers.");
-        if(ui::Button("Paint with mouse")) {
-            targetSession=game::Session(); siteKey=tp::SiteKey();
-            if(canEdit()) {
-                restorePointer.cancel(ImGui::GetIO().MouseDown[0] || (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000));
-                originals.clear(); cancelSweep(); resetHover(); lastRestore[0]=0;
-                canvas=true;dragging=false;pending=false;say("Point at the ground and hold the left mouse button.");}
+        if (mode==2) ui::Hint("Hold to remove material from the surface down at the chosen rate.");
+        if (mode==spreadMode) ui::Hint("Push exposed material away from the cursor within the circle. Keeps the material amount.");
+        if (mode==flattenMode) ui::Hint("Cut high spots and fill low spots with the selected material. Each hold keeps its starting ground height.");
+        if (mode==gradeMode) ui::Hint("Cut high spots and fill low spots with the selected material to match the chosen grade sticks.");
+        if (usesDensity() && mode<spreadMode && !(mode==2 && excavateAll) && std::isfinite(rate) && rate>0) {
+            double density=earth::materials[material].density;
+            if (mode==3 && mix) density=std::lerp(density,earth::materials[secondary].density,share/100.0);
+            ui::Dim("%.3f cubic metres/s at %.0f kg/m3",earth::volume(flowRate(),density),density);
         }
-        if(mode==3) {ui::Hint("%s",note);return;}
-        if(ui::Button("Pick ground under crosshair")) {
-            game::Vec3 point{};
-            const long long site=tp::SiteKey();
-            if(site && game::Session()&&game::OnMainThread()&&tp::Crosshair(point)) {
-                originals.clear(); centre=point;targetSession=game::Session();siteKey=site;
-                std::snprintf(note,sizeof note,"Ground selected. Apply once to edit this area.");
-            } else {Reset();std::snprintf(note,sizeof note,"No ground hit. Aim at the site and try again.");}
+        if (mode==4) ui::Hint("Paint to restore the site base surface and its material layers.");
+        if (usesDensity()) {
+            changed|=earth::buttons::Number("Optional tons per hold (-1 = infinite)",&maxTonnes);
+            ui::Hint("Release the button to reset the hold limit.");
         }
-        if(targetSession) ui::Dim("Centre X %.2f, Z %.2f",centre.x,centre.z);
-        ImGui::BeginDisabled(!targetSession||pending);
-        if(ui::Button("Apply brush once")) pending=true;
-        ImGui::EndDisabled();
-        ui::Hint("%s",note);
+        if (changed) { pickingMaterial=false; stopStroke(primaryDown()); }
+        if (!canvas) ui::Hint("%s",note);
 #endif
     }
 };
@@ -857,61 +1134,74 @@ REGISTER_FEATURE(Earthworks);
 
 #ifndef DIRTYTOOLS_TEST
 bool earth::BrushCanvasActive() { return g_feature_Earthworks.canvas; }
+bool earth::BackFromCanvas() {
+    if (!BrushCanvasActive()) return false;
+    g_feature_Earthworks.Reset();
+    return true;
+}
+void earth::DrawToolControls() {
+    auto& tool=g_feature_Earthworks;
+    if (!tool.canvas) return;
+    ui::Sub("Selected terrain tool (Esc to deselect)");
+    if (tool.pickingMaterial) {
+        ImGui::TextUnformatted("Pick ground: click exposed terrain to select its material.");
+        ImGui::TextUnformatted(tool.note);
+        if (ImGui::Button("Deselect tool (Esc)")) tool.Reset();
+        return;
+    }
+    if (tool.mode==4) ImGui::Text("Restore  |  %.1f m",tool.radius);
+    else if (tool.mode==replaceMode) ImGui::Text("Replace %s with %s  |  %.1f m",tool.replaceAll?"All":materials[tool.material].name,materials[tool.replacement].name,tool.radius);
+    else ImGui::Text("%s  |  %s  |  %.1f m",brushNames[tool.mode],
+        (tool.mode==2 && tool.excavateAll) || (tool.mode==spreadMode && tool.spreadAll) ? "All materials" : materials[tool.material].name,tool.radius);
+    if (tool.mode==gradeMode && tool.activeGrade>=0 && tool.activeGrade<8) ImGui::Text("Grade sticks: %s",grades::names[tool.activeGrade]);
+    ImGui::TextUnformatted("Hold LMB to use the brush. Wheel adjusts radius.");
+    if (tool.usesDensity()) { ui::Font font(ui::mono,ui::kMono); ImGui::Text("%.3f t this hold",tool.strokeMass); }
+    if (tool.mode==4) {
+        if (tool.aimed[0]) ImGui::TextUnformatted(tool.aimed);
+    }
+    ImGui::TextUnformatted(tool.note);
+    if (ImGui::Button("Deselect tool (Esc)")) tool.Reset();
+}
 bool earth::DrawBrushCanvas() {
     auto& tool=g_feature_Earthworks;
     if (!tool.canvas) return false;
     auto& io=ImGui::GetIO();
-    const bool focused=input::GameFocused() && menu::Mouse()==menu::MouseMode::Cursor;
-    ImGui::SetNextWindowPos(ui::HudAnchor(),ImGuiCond_Always,{0,1});
-    ImGui::SetNextWindowBgAlpha(0.92f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::kPaperTop);
-    ImGui::Begin("##earthworks_tools",nullptr,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove);
-    if (tool.mode==4) ImGui::Text("Restore  |  %.1f m",tool.radius);
-    else if (tool.mode==replaceMode) ImGui::Text("Replace %s with %s  |  %.1f m",materials[tool.material].name,materials[tool.replacement].name,tool.radius);
-    else ImGui::Text("%s  |  %s  |  %.1f m",brushNames[tool.mode],tool.mode==2 && tool.excavateAll?"All materials":materials[tool.material].name,tool.radius);
-    ImGui::TextUnformatted(tool.mode==3?"Hold LMB to rain. Wheel adjusts radius.":"Click to stamp. Drag to paint. Wheel adjusts radius.");
-    if (tool.mode==4) {
-        if (tool.aimed[0]) ImGui::TextUnformatted(tool.aimed);
-        ImGui::TextUnformatted("Enter also restores the spot under the cursor.");
-        if (tool.lastRestore[0]) ImGui::Text("Last stamp: %s",tool.lastRestore);
+    const bool focused=input::GameFocused();
+    const auto mouse=menu::ToolMouse();
+    const bool down=Earthworks::primaryDown();
+    if (!focused || !menu::ToolPointer() || !game::OnMainThread()) {
+        tool.leaveAim(down); return true;
     }
-    ImGui::TextUnformatted(tool.note);
-    menu::FreelookHint();
-    const bool back=ImGui::Button("Back to settings (RMB)");
-    const ImVec2 pos=ImGui::GetWindowPos(), size=ImGui::GetWindowSize(), mouse=io.MousePos;
-    ui::ReserveHud(size.y);
-    const bool overBar=mouse.x>=pos.x && mouse.y>=pos.y && mouse.x<pos.x+size.x && mouse.y<pos.y+size.y;
-    ImGui::End();
-    ImGui::PopStyleColor();
-    if (back || (focused && (ImGui::IsMouseClicked(ImGuiMouseButton_Right) || ImGui::IsKeyPressed(ImGuiKey_Escape)))) {
-        tool.Reset(); return true;
-    }
-    const bool restoreDown = tool.mode==4 && (io.MouseDown[0] ||
-        (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000));
-    if (!focused || overBar || !game::OnMainThread() || mouse.x<0 || mouse.y<0 ||
-        mouse.x>=io.DisplaySize.x || mouse.y>=io.DisplaySize.y) {
-        tool.leaveAim(restoreDown,focused && game::OnMainThread(),ImGui::GetTime()); return true;
-    }
-    tool.radius=std::clamp(tool.radius+io.MouseWheel*0.5f,1.0f,16.0f);
     game::Vec3 eye{},hit{};
     float yaw,pitch,fov;
     double x0,z0,x1,z1;
     if (!game::Camera(eye,yaw,pitch,&fov) || !game::MapRect(x0,z0,x1,z1)) {
-        tool.leaveAim(restoreDown,false,ImGui::GetTime()); tool.say("Waiting for site camera and map."); return true;
+        tool.leaveAim(down); tool.say("Waiting for site camera and map."); return true;
     }
     const View view=View::camera(eye,yaw,pitch,fov,io.DisplaySize.x,io.DisplaySize.y);
     if (!tp::GroundRay(eye,view.ray(mouse.x,mouse.y),hit) || !(hit.x>=x0 && hit.x<x1 && hit.z>=z0 && hit.z<z1)) {
-        tool.leaveAim(restoreDown,true,ImGui::GetTime()); tool.say("Aim at ground inside the site.");return true;
+        tool.leaveAim(down); tool.say("Aim at ground inside the site.");return true;
     }
     const bool clicked=ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-    if(clicked) {tool.dragging=true;tool.rain={};}
-    if(!ImGui::IsMouseDown(ImGuiMouseButton_Left)) tool.dragging=false;
+    if (tool.pickingMaterial) {
+        auto draw=ImGui::GetForegroundDrawList();
+        draw->AddCircle(mouse,7*ui::S(),ui::kInk,16,2*ui::S());
+        draw->AddLine({mouse.x-10*ui::S(),mouse.y},{mouse.x+10*ui::S(),mouse.y},ui::kInk,ui::S());
+        draw->AddLine({mouse.x,mouse.y-10*ui::S()},{mouse.x,mouse.y+10*ui::S()},ui::kInk,ui::S());
+        if (clicked && tool.pickMaterial(hit)) {
+            tool.pickingMaterial=false;
+            tool.stopStroke(Earthworks::primaryDown());
+        }
+        return true;
+    }
+    tool.radius=std::clamp(tool.radius+io.MouseWheel*0.5f,1.0f,16.0f);
     tool.centre=hit;
+    if(clicked) tool.beginHold();
+    if(!down) { tool.dragging=false; tool.credit=0; tool.cancelSweep(); }
     auto draw=ImGui::GetBackgroundDrawList();
     if(tool.mode==4) {
         const auto& preview=tool.hover;
-        const bool enter=ImGui::IsKeyPressed(ImGuiKey_Enter,false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter,false);
-        const bool stamp=tool.updateRestoreCanvas(restoreDown,io.MouseClicked[0],enter,ImGui::GetTime());
+        if (!tool.dragging) tool.updateRestoreCanvas(false,false,false,ImGui::GetTime());
         const auto quad=[&](const GhostColumn& c,double y,ImU32 tint) {
             ImVec2 q[4];
             if(!view.project({c.x,y,c.z},q[0].x,q[0].y) ||
@@ -929,7 +1219,7 @@ bool earth::DrawBrushCanvas() {
             const ImU32 tint=delta>0.001?IM_COL32(80,228,174,128):delta< -0.001?IM_COL32(255,158,73,132):IM_COL32(118,173,255,130);
             quad(c,c.target,tint);
         }
-        if(preview.valid && !stamp) std::snprintf(tool.note,sizeof tool.note,"%zu columns would change. Green: raise | Amber: lower | Blue: layers",preview.changed);
+        if(preview.valid && !tool.dragging) std::snprintf(tool.note,sizeof tool.note,"%zu columns would change. Green: raise | Amber: lower | Blue: layers",preview.changed);
     }
     const ImU32 colour=tool.mode==2?IM_COL32(255,140,70,255):IM_COL32(104,223,236,255);
     ImVec2 prev{},mid{};
@@ -954,11 +1244,7 @@ bool earth::DrawBrushCanvas() {
         draw->AddCircle(mid,7,IM_COL32(255,255,255,245),16,2);
         draw->AddText({mid.x+12,mid.y+8},IM_COL32(255,255,255,255),"Landing zone");
     }
-    if (!tool.dragging || tool.mode==4) return true;
-    if (tool.mode==3) tool.shower(io.DeltaTime);
-    else if (clicked || std::hypot(hit.x-tool.lastStamp.x,hit.z-tool.lastStamp.z)>=(tool.mode==4?0.25:tool.radius)) {
-        tool.run(); tool.lastStamp=hit;
-    }
+    tool.flow(io.DeltaTime,ImGui::GetTime());
     return true;
 }
 #endif

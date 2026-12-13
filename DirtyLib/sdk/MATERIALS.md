@@ -1,6 +1,12 @@
 # Material transfers v1
 
+On 27314317 the [properties and outlet services](CAPABILITIES.md) are available separately. The loose-grain intake workflow below requires the 27267753 adapter.
+
 `DirtyLib_GetMaterialAPI(1)` returns the optional table in [dirtymaterials.h](dirtymaterials.h). Require `material-transfers-v1` in the client manifest and check table size/version before registering the client. Existing ABI tables are unchanged. All operations require the recognized 27267753 build, a solo site and the simulation/main thread. Call from the shared runtime tick; do not use a background worker.
+
+## Site capacity
+
+Build 27314317 enforces 16 site materials. A grain with ID 16 or 17 can be stored without being counted. See the [native test and registry findings](MATERIAL_REGISTRY.md) before changing any ID limits.
 
 ## Properties and snapshots
 
@@ -20,7 +26,7 @@ No native pointers or native slot IDs escape. A successful new snapshot invalida
 
 `DMAT_UNAVAILABLE` means the thread/site is unavailable or another transfer is committing. `DMAT_INVALID` denotes invalid arguments; `DMAT_STALE` denotes an expired batch or changed grain; `DMAT_DENSITY` denotes unavailable density evidence; `DMAT_COMMIT` denotes failed durable preparation; `DMAT_IO` denotes a native view, synchronization, tally or retirement failure. Never treat a negative result as success. Return codes do not prove that a failed prepared transaction changed no native grains.
 
-The API does **not** make SQLite and the game save atomic. A crash after a completed transfer but before the game saves may restore loose grains from an older game state. The client must reconcile its journal against the loaded tick; durable machine identity and exact same-tick save reconciliation remain separate problems.
+The API does **not** make SQLite and the game save atomic. A crash after a completed transfer but before the game saves may restore loose grains from an older game state. The client must reconcile its journal against the loaded tick; durable machine identity and exact same-tick save reconciliation remain separate problems. See the [DA-612C journal policy](../../DirtyAsphalt/JOURNAL.md).
 
 ## Verification
 

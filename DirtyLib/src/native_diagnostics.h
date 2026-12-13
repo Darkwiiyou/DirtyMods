@@ -8,6 +8,7 @@ int timing(uint32_t phase,DirtyTiming* out){
 }
 int wheelMotion(DirtyVehicle handle,int32_t index,DirtyWheelMotion* out){
     if(!out||out->size<sizeof(*out))return -1;
+    if(dirtyvehicles::staging)return 0;
     auto row=dirtyvehicles::resolve(handle);if(!row||!row->definition)return 0;
     return dirtywheels::sample(row->machine,index,dirtyvehicles::world.tick,
         [](uintptr_t at,auto& value){return game::ReadAt(at,value);},*out)?1:0;

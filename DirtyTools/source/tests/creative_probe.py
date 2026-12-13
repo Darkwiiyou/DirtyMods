@@ -4,18 +4,23 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
-import subprocess
+import sys
 import tempfile
 import time
 import tomllib
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "DirtyLib/tests"))
+from quiet_game import launch_game
+
 source = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
-parser.add_argument("game", type=Path, help="Steam staging 27236198 game folder")
+parser.add_argument("game", type=Path, help="Steam staging 27314317, 27290801 or 27236198 game folder")
 game = parser.parse_args().game
 digest = hashlib.sha256((game/"dirttown.exe").read_bytes()).hexdigest()
-if digest != "180d7ec06ff178c2ae2adbf7dee3d6d5cfc2d6e60701e0561c5132ae6148423e":
-    raise SystemExit("The creative operation probe requires the reviewed 27236198 executable.")
+if digest not in {"8555122314ab4b2a00a3540532561a20bfd71c6757a611952cdb72a008f2fcbd",
+                  "180d7ec06ff178c2ae2adbf7dee3d6d5cfc2d6e60701e0561c5132ae6148423e",
+                  "669f09a3627b38e7ca06119b6f39a6220142ea0dd7d417cf2765d531291c73e1"}:
+    raise SystemExit("The creative operation probe requires a reviewed 27314317, 27290801 or 27236198 executable.")
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     for name in ("dirttown.exe","data.pack","steam_api64.dll"):
@@ -25,9 +30,15 @@ with tempfile.TemporaryDirectory() as folder:
     mods = root/"mods/CreativeProbe"
     mods.mkdir(parents=True)
     shutil.copyfile(source/"build/creative_probe.dll",mods/"CreativeProbe.dll")
-    env = dict(os.environ, APPDATA=str(root/"roaming"), LOCALAPPDATA=str(root/"local"))
-    process = subprocess.Popen([str(root/"dirttown.exe")],cwd=root,env=env,
-                               creationflags=subprocess.CREATE_NO_WINDOW)
+    roaming, local = root/"AppData/Roaming", root/"AppData/Local"
+    roaming.mkdir(parents=True)
+    local.mkdir()
+    env = dict(os.environ, USERPROFILE=str(root), APPDATA=str(roaming), LOCALAPPDATA=str(local))
+    for key in list(env):
+        if key.lower() in {"steamappid", "steamgameid", "steamoverlaygameid"}:
+            del env[key]
+    (root/"steam_appid.txt").write_text("5275590\n")
+    process = launch_game(root, env)
     try:
         deadline = time.monotonic()+25
         output = root/"creative-rows.toml"

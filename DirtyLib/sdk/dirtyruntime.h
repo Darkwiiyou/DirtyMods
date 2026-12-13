@@ -10,7 +10,11 @@ extern "C" {
 enum DirtyRuntimeFlags {
     DIRTY_RUNTIME_ENTER=1, DIRTY_RUNTIME_LEAVE=2, DIRTY_RUNTIME_REWIND=4,
     DIRTY_RUNTIME_TICK=8, DIRTY_RUNTIME_ROSTER=16, DIRTY_RUNTIME_SEAT=32,
-    DIRTY_RUNTIME_FOCUS=64
+    DIRTY_RUNTIME_FOCUS=64,
+    /* DirtyLib_GetObservedRuntimeAPI(1) only. A changed simulation tick
+       sampled on the game message thread. Intermediate ticks can be missed.
+       This never implies a post-springs callback or a physics write phase. */
+    DIRTY_RUNTIME_OBSERVED=128
 };
 enum DirtyRuntimeState {
     DIRTY_RUNTIME_STARTING=0, DIRTY_RUNTIME_READY=1,

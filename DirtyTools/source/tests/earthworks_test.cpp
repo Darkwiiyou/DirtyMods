@@ -1,6 +1,7 @@
 // Compile with MSVC. Exercise the production brush against an in-memory 8 m site.
 #define DIRTYTOOLS_TEST
 #include "../src/features/earthworks.cpp"
+#include "../src/features/earthworks_grade.cpp"
 #include <cassert>
 #include <iostream>
 #include <fstream>
@@ -40,6 +41,17 @@ bool gameTally=false;
 double* materialTallies=nullptr;
 long long key=101;
 int settlingColumn=-1, settlingReads=0;
+int rejectColumn=-1;
+bool rejectOnce=false;
+struct Stick { float x,z,mark; unsigned other[3]{}; };
+std::array<std::vector<Stick>,8> sticks;
+bool gradeValid=true;
+bool gradeSample(uintptr_t s,int area,float x,float z,float* y,float* dx,float* dz) {
+    assert(s==uintptr_t(session) && area>=0 && area<8 && !dx && !dz);
+    if (!gradeValid) return false;
+    *y=area==1 ? 3+0.5f*(x-4) : 2+0.25f*(z-4);
+    return true;
+}
 const Cell* get(uintptr_t, uint32_t i) {
     ++reads;
     if (!wideCells.empty()) return &wideCells.at(i);
@@ -55,6 +67,7 @@ void set(uintptr_t, const int32_t* at, const Cell* cell) {
         return;
     }
     assert(at[0]>=0 && at[0]<1024 && at[1]==-1 && at[2]==at[0]);
+    if (rejectOnce && at[0]==rejectColumn) { rejectOnce=false; return; }
     if(writes==stopAfter) return;
     if(materialTallies) for (int j=0;j<4;++j) {
         const Cell& old=cells[at[0]];
@@ -67,6 +80,11 @@ void set(uintptr_t, const int32_t* at, const Cell* cell) {
     ++writes;
 }
 template<class T> void field(size_t off,T value) { std::memcpy(session+off,&value,sizeof value); }
+void plant(int area,float x,float z) {
+    sticks[area].push_back({x,z,0});
+    field(build.grade_sticks+area*32,uintptr_t(sticks[area].data()));
+    field(build.grade_sticks+area*32+8,uintptr_t(sticks[area].data()+sticks[area].size()));
+}
 void reset(Earthworks& tool) {
     reads=0; side=32; wideCells.clear();
     std::memset(session,0,sizeof session);
@@ -82,12 +100,15 @@ void reset(Earthworks& tool) {
     field(32,uintptr_t(&ledger));field(40,uintptr_t(&ledger+1));
     field(64+0x9C,32u);field(64+0xA0,32u);field(64+0xA4,1u);
     build.recipe_block={};originX=originZ=recipeCalls=0;
+    build.grade_sticks=0x1000;build.grade_surface.rva=1;
+    for (auto& group:sticks) group.clear();
+    gradeValid=true;rejectColumn=-1;rejectOnce=false;
     writes=0;stopAfter=-1;gameTally=false;ledger=0;key=101;
-    accepted=0;sandCount=0;tool.mix=false;capacity=10000;grainLedger=0;tool.Reset();
+    accepted=0;sandCount=0;tool.mix=false;tool.excavateAll=tool.replaceAll=false;capacity=10000;grainLedger=0;tool.Reset();
     acceptedByMaterial.fill(0);
     field(0x1D108,uintptr_t(&grainLedger));field(0x1D110,uintptr_t(&grainLedger+1));
     tool.centre={4,0,4};tool.targetSession=uintptr_t(session);tool.siteKey=key;
-    tool.radius=2;tool.tonnes=1.8;tool.material=1;tool.mode=0;
+    tool.radius=2;tool.tonnes=tool.maxTonnes=1.8;tool.rate=1;tool.material=1;tool.mode=0;
 }
 double volume() {
     double sum=0;
@@ -102,7 +123,7 @@ uintptr_t Session(){return uintptr_t(fixture::session);}
 bool OnMainThread(){return true;}
 bool CopyIn(uintptr_t a,void* d,size_t n){std::memcpy(d,reinterpret_cast<void*>(a),n);return true;}
 bool CopyOut(uintptr_t a,const void* s,size_t n){std::memcpy(reinterpret_cast<void*>(a),s,n);return true;}
-uintptr_t Fn(const Code& c){if(&c==&B().recipe_block)return uintptr_t(&fixture::recipe);if(&c==&B().discharge)return uintptr_t(&fixture::accept);return &c==&B().cell_at ? uintptr_t(&fixture::get) : uintptr_t(&fixture::set);}
+uintptr_t Fn(const Code& c){if(&c==&B().grade_surface)return c.rva ? uintptr_t(&fixture::gradeSample) : 0;if(&c==&B().recipe_block)return uintptr_t(&fixture::recipe);if(&c==&B().discharge)return uintptr_t(&fixture::accept);return &c==&B().cell_at ? uintptr_t(&fixture::get) : uintptr_t(&fixture::set);}
 bool GroundHeight(double x,double z,float& y){y=float(x+z);return true;}
 bool MapRect(double& x,double& z,double& x1,double& z1){x=fixture::originX*0.25;z=fixture::originZ*0.25;x1=x+fixture::side*0.25;z1=z+fixture::side*0.25;return true;}
 }
@@ -130,17 +151,40 @@ void replaySiteRain() {
     auto ids = siteMaterials(true);
     assert(std::count_if(ids.begin(), ids.end(), [](int id){return id >= 0;}) == 16);
     assert(ids[2] == -1 && ids[11] == -1 && ids.back() == 15);
-    assert(availableSelection(ids, 2) == 0 && availableSelection(ids, 0, 0) == 1);
+    // A catalogue selection survives a missing site ID. Valley ID 2 is
+    // asphalt, so treating the clay button index as a native ID would paint it.
+    double terrainVolumes[16]{};
+    field(build.tally,uintptr_t(terrainVolumes));
+    field(build.tally+8,uintptr_t(terrainVolumes+16));
+    for (int missing : {2,11}) {
+        tool.material=missing;
+        tool.beginHold();
+        tool.flow(0.1);
+        assert(!writes && !tool.dragging && tool.material==missing);
+        assert(std::strstr(tool.note,earth::materials[missing].name));
+        tool.mode=replaceMode;
+        tool.replaceAll=true;
+        tool.replacement=missing;
+        tool.run();
+        assert(!writes && std::strstr(tool.note,earth::materials[missing].name));
+        tool.replacement=1;
+        assert(!tool.missingMaterial(siteMaterials(false)));
+        tool.mode=3;
+        tool.material=1;tool.mix=true;tool.secondary=missing;
+        tool.beginHold();tool.shower(0.1);
+        assert(!accepted && !tool.dragging && std::strstr(tool.note,earth::materials[missing].name));
+        tool.mode=0;
+    }
     tool.mode=3;tool.material=0;tool.secondary=int(ids.size()-1);tool.share=25;tool.mix=true;
-    tool.tonnes=0.1;tool.rate=1;tool.dragging=true;
+    tool.maxTonnes=0.1;tool.rate=1;tool.dragging=true;
     for (int i=0;i<120 && tool.dragging;++i) tool.shower(1.0/60);
     assert(!tool.dragging && accepted>0 && acceptedByMaterial[0]+acceptedByMaterial[15]==accepted);
     assert(std::abs(acceptedByMaterial[15]-accepted*0.25)<=0.5);
     assert(std::abs(tool.strokeMass-earth::grainVolume*(1.6*acceptedByMaterial[0]+3.0*acceptedByMaterial[15]))<1e-9);
-    assert(tool.strokeMass<=tool.tonnes && tool.tonnes-tool.strokeMass<earth::grainVolume*3.0);
+    assert(tool.strokeMass<=tool.maxTonnes && tool.maxTonnes-tool.strokeMass<earth::grainVolume*3.0);
     field(build.emitted_ledger + 8, uintptr_t(emittedVolumes + 1));
     ids=siteMaterials(true);
-    assert(availableSelection(ids, -1) == 0 && availableSelection(ids, 15, 0) == -1);
+    assert(ids[0]==0 && ids.back()==-1 && tool.missingMaterial(ids));
     int before=accepted;
     tool.shower(0.1);
     assert(accepted==before);
@@ -161,7 +205,7 @@ void replaySiteRain() {
     ids = siteMaterials(true);
     assert(ids[2] == 2 && ids[11] == 11 && ids[12] == 12 && ids.back() == -1);
     tool.shower(0.1);  // Valley's previously selected ore is unavailable.
-    assert(accepted == before);
+    assert(accepted == before && tool.secondary==17 && std::strstr(tool.note,"rusty_ore_2"));
     tool.mix = false;
     tool.material = 12;  // Dirt was ID 10 in Valley and is ID 12 here.
     tool.dragging = true;
@@ -405,6 +449,73 @@ void testReplace() {
     }
     std::puts("Replace: exposed layers, flags, volume tallies, radius, repeat stamp and guest guard passed.");
 }
+void testReplaceAll() {
+    using namespace fixture;
+    for (bool nativeTallies : {false,true}) {
+        Earthworks tool;
+        reset(tool);
+        std::array<std::array<unsigned char,0x170>,3> registry{};
+        const char* names[]={"gravel","sand","clay"};
+        for (size_t i=0;i<registry.size();++i) {
+            const uintptr_t view[]={uintptr_t(names[i]),std::strlen(names[i])};
+            std::memcpy(registry[i].data(),view,sizeof view);
+        }
+        double totals[]={12,4,1};
+        field(build.materials,uintptr_t(registry.data()));
+        field(build.materials+8,uintptr_t(registry.data()+registry.size()));
+        field(build.tally,uintptr_t(totals));
+        field(build.tally+8,uintptr_t(totals+3));
+        tool.mode=replaceMode; tool.replaceAll=true; tool.replacement=2; tool.tonnes=0;
+        const int centre=16*32+16;
+        Cell first{};
+        first.depth[0]=2; first.depth[1]=0.5f; first.material[1]=0xa0;
+        cells[centre]=cells[0]=first;
+        Cell second=first; second.material[1]=0xc1; cells[centre+1]=second;
+        Cell target=first; target.material[1]=0xe2; cells[centre+2]=target;
+        materialTallies=nativeTallies ? totals : nullptr;
+        field(build.guest,(unsigned char)1);
+        tool.run(); assert(writes==0);
+        field(build.guest,(unsigned char)0);
+        tool.run();
+        Cell expectedFirst=first; expectedFirst.material[1]=0xa2;
+        Cell expectedSecond=second; expectedSecond.material[1]=0xc2;
+        assert(writes==2 && !std::memcmp(&cells[centre],&expectedFirst,sizeof(Cell)));
+        assert(!std::memcmp(&cells[centre+1],&expectedSecond,sizeof(Cell)));
+        assert(!std::memcmp(&cells[centre+2],&target,sizeof(Cell)));
+        assert(!std::memcmp(&cells[0],&first,sizeof(Cell)));
+        assert(totals[0]==12-0.03125 && totals[1]==4-0.03125 && totals[2]==1+0.0625);
+        tool.run(); assert(writes==2 && std::strstr(tool.note,"No matching"));
+        materialTallies=nullptr;
+    }
+    std::puts("Replace All: mixed exposed materials, flags, buried layers, unchanged targets and both tally paths passed.");
+}
+void testMaterialPick() {
+    using namespace fixture;
+    Earthworks tool;
+    reset(tool);
+    double totals[]={12,4};
+    field(build.tally,uintptr_t(totals));
+    field(build.tally+8,uintptr_t(totals+2));
+    const int centre=16*32+16;
+    cells[centre].depth[0]=2;
+    cells[centre].depth[1]=0.5f;
+    cells[centre].material[1]=0xe1; // Sand has site ID 1 and catalogue index 0.
+    const Cell original=cells[centre];
+    tool.mode=replaceMode; tool.replaceAll=true;
+    assert(tool.pickMaterial({4.1,0,4.1}) && tool.material==0 && !tool.replaceAll);
+    tool.mode=2; tool.excavateAll=true;
+    assert(tool.pickMaterial({4.1,0,4.1}) && !tool.excavateAll);
+    assert(writes==0 && !std::memcmp(&cells[centre],&original,sizeof(Cell)));
+    tool.mode=3; tool.material=1; // Only gravel has an available rain ledger entry.
+    assert(!tool.pickMaterial({4.1,0,4.1}) && tool.material==1);
+    tool.mode=0;
+    cells[centre].material[1]=31;
+    assert(!tool.pickMaterial({4.1,0,4.1}) && tool.material==1);
+    cells[centre]={};
+    assert(!tool.pickMaterial({4.1,0,4.1}) && !tool.pickMaterial({8,0,4.1}));
+    assert(writes==0);
+    std::puts("Ground material picking: site IDs, surface flags, All selection, rain limits, unknown materials and read-only behavior passed.");
+}
 static void excavateLayers() {
     using namespace fixture;
     for (bool native:{false,true}) {
@@ -449,8 +560,328 @@ static void excavateLayers() {
     std::puts("Capped excavation: selected surface, mixed-density layers, partial and exhausted footprints, native and manual tallies passed.");
 }
 
+static void testRainControls() {
+    using namespace fixture;
+    Earthworks tool;
+    assert(tool.maxTonnes==-1 && tool.tonnes==10);
+    for (bool mixed:{false,true}) {
+        reset(tool);
+        double emittedLedger[2]{};
+        field(build.emitted_ledger,uintptr_t(emittedLedger));
+        field(build.emitted_ledger+8,uintptr_t(emittedLedger+2));
+        tool.mode=3; tool.mix=mixed; tool.secondary=0; tool.maxTonnes=-1;
+        tool.tonnes=0.001; tool.radius=1; tool.rate=50; tool.dragging=true; capacity=100000;
+        for (int frame=0;frame<60;++frame) tool.shower(1.0/60);
+        assert(tool.dragging && accepted>0 && tool.strokeMass>10 && !writes);
+        const int before=accepted;
+        tool.rate=0.001;
+        tool.stopStroke(false); tool.dragging=true;
+        for (int frame=0;frame<300;++frame) tool.shower(1.0/60);
+        assert(tool.dragging && accepted>before && accepted-before<=3);
+        for (double invalid:{0.0,-2.0,std::nan(""),double(INFINITY)}) {
+            tool.maxTonnes=invalid; tool.dragging=true;
+            const int count=accepted;
+            tool.shower(0.1);
+            assert(!tool.dragging && accepted==count);
+        }
+        tool.maxTonnes=-1;
+        for (double invalid:{0.0,-1.0,std::nan(""),double(INFINITY)}) {
+            tool.rate=invalid; tool.dragging=true;
+            const int count=accepted;
+            tool.shower(0.1);
+            assert(!tool.dragging && accepted==count);
+        }
+    }
+    earth::RainStroke rain;
+    assert(rain.due(0.1,1e308,-1,1800)==earth::maxRainGrainsPerFrame && std::isfinite(rain.fraction));
+    assert(rain.due(0.1,50,200000,1800)>128);
+    std::puts("Rain: infinite hold default, mixed and single streams, typed rates and invalid input guards passed.");
+}
+
+static void testHeldTerrain() {
+    using namespace fixture;
+    for (int mode:{0,1,2}) for (bool native:{false,true}) {
+        Earthworks tool;
+        reset(tool); gameTally=native;
+        tool.mode=mode; tool.radius=1; tool.rate=0.18; tool.maxTonnes=-1;
+        if (mode==2) { for (auto& cell:cells) cell.depth[0]=1; ledger=64; }
+        const double initial=volume();
+        tool.beginHold();
+        for (int frame=0;frame<60;++frame) tool.flow(1.0/60);
+        const double moved=earth::mass(std::abs(volume()-initial),1800);
+        assert(tool.dragging && writes>60 && std::abs(moved-0.18)<1e-5);
+        assert(std::abs(tool.strokeMass-moved)<1e-5 && std::abs(ledger-volume())<1e-6);
+        tool.beginHold(); tool.maxTonnes=0.225;
+        const double before=volume();
+        for (int frame=0;frame<240;++frame) tool.flow(1.0/60);
+        const double capped=earth::mass(std::abs(volume()-before),1800);
+        if (tool.dragging || std::abs(capped-0.225)>=1e-5 || tool.strokeMass>0.225+1e-7)
+            std::fprintf(stderr,"Hold cap: mode %d, native %d, moved %.12g, counted %.12g, credit %.12g, active %d, %s\n",
+                mode,native,capped,tool.strokeMass,tool.credit,tool.dragging,tool.note);
+        assert(!tool.dragging && std::abs(capped-0.225)<1e-5 && tool.strokeMass<=0.225+1e-7);
+        const int stopped=writes;
+        tool.flow(0.1); assert(writes==stopped);
+        tool.beginHold(); tool.flow(0.1);
+        assert(writes>stopped && tool.strokeMass<0.019);
+        tool.leaveAim(true);
+        const int lost=writes;
+        tool.flow(0.1); assert(writes==lost && tool.credit==0 && tool.sweep.order.empty());
+    }
+    for (int mode:{4,replaceMode}) {
+        Earthworks tool;
+        reset(tool);
+        double tallies[2]={64,0};
+        field(build.tally,uintptr_t(tallies)); field(build.tally+8,uintptr_t(tallies+2));
+        for (auto& cell:cells) cell.depth[0]=1;
+        Cell base[1024]{};
+        field(build.ground+0xe8,uintptr_t(base));field(build.ground+0xf0,uintptr_t(base+1024));
+        tool.mode=mode;tool.replacement=0;tool.rate=std::nan("");tool.maxTonnes=0;
+        tool.beginHold();tool.flow(0.001,0);
+        assert(writes>2 && tool.dragging && tool.strokeMass==0 && !tool.usesDensity());
+        const int first=writes;
+        assert(tallies[0]<64 && tallies[1]==(mode==replaceMode ? 64-tallies[0] : 0));
+        cells[16*32+16].depth[0]=2;cells[16*32+16].material[0]=0;
+        tool.flow(0.001,1);
+        assert(writes>first && tool.strokeMass==0);
+        const int before=writes;
+        tool.leaveAim(false);
+        tool.flow(0.1,1.1);
+        assert(writes==before && tool.sweep.order.empty());
+    }
+    for (double invalid:{0.0,-2.0,std::nan(""),double(INFINITY)}) {
+        Earthworks tool;
+        reset(tool);tool.rate=invalid;tool.beginHold();tool.flow(0.1);
+        assert(!writes && !tool.dragging);
+        reset(tool);tool.maxTonnes=invalid;tool.beginHold();tool.flow(0.1);
+        assert(!writes && !tool.dragging);
+    }
+    {
+        Earthworks tool;
+        reset(tool);stopAfter=1;tool.beginHold();tool.flow(0.1);
+        assert(tool.writeFailed && !tool.dragging && writes==1);
+        tool.flow(0.1);assert(writes==1);
+    }
+    std::puts("Held brushes: stationary flow, mass rates, limits, fresh holds, unrestricted Restore/Replace, ledgers and focus cancellation passed.");
+}
+
+static void testAreaFlowAndRaisedCaps() {
+    using namespace fixture;
+    for (int mode:{0,1,2}) for (float radius:{1.f,2.f,3.f}) {
+        Earthworks tool;
+        reset(tool);tool.mode=mode;tool.radius=radius;tool.rate=0.18;tool.maxTonnes=-1;
+        if (mode==2) { for (auto& cell:cells) cell.depth[0]=1; ledger=64; }
+        const double before=volume();
+        tool.beginHold();
+        for (int i=0;i<60;++i) tool.flow(1.0/60);
+        const double moved=earth::mass(std::abs(volume()-before),1800);
+        assert(std::abs(moved/(radius*radius)-0.18)<1e-5);
+        assert(std::abs(tool.strokeMass-moved)<1e-5);
+    }
+    for (bool mixed:{false,true}) for (float radius:{1.f,2.f}) {
+        Earthworks tool;
+        reset(tool);tool.mode=3;tool.mix=mixed;tool.secondary=0;
+        tool.radius=radius;tool.rate=0.5;tool.maxTonnes=-1;
+        double emitted[2]{};
+        field(build.emitted_ledger,uintptr_t(emitted));field(build.emitted_ledger+8,uintptr_t(emitted+2));
+        tool.beginHold();
+        for (int i=0;i<60;++i) tool.flow(1.0/60);
+        assert(tool.dragging && accepted>0);
+        assert(std::abs(tool.strokeMass/(radius*radius)-0.5)<0.003);
+    }
+    for (bool mixed:{false,true}) {
+        Earthworks tool;
+        reset(tool);tool.mode=3;tool.mix=mixed;tool.secondary=0;
+        tool.radius=1;tool.rate=1e9;tool.maxTonnes=-1;capacity=40000;
+        double emitted[2]{};
+        field(build.emitted_ledger,uintptr_t(emitted));field(build.emitted_ledger+8,uintptr_t(emitted+2));
+        tool.beginHold();tool.flow(0.1);
+        assert(accepted==earth::maxRainGrainsPerFrame && tool.dragging);
+        assert(std::strstr(tool.note,"DirtyTools frame budget"));
+        capacity=accepted+20;tool.flow(0.1);
+        assert(accepted==earth::maxRainGrainsPerFrame+20 && !tool.dragging);
+        assert(std::strstr(tool.note,"Game emission refused"));
+    }
+    for (int mode:{0,1}) {
+        Earthworks tool;
+        reset(tool);tool.mode=mode;tool.tonnes=200;tool.run();
+        assert(writes>0 && std::abs(earth::mass(volume(),1800)-200)<0.001);
+        float tallest=0;
+        for (const auto& cell:cells) tallest=std::max(tallest,cell.depth[0]);
+        assert(tallest>8 && tallest<256);
+    }
+    std::puts("Area density: radius-one baseline, squared-radius flow, mixed rain, higher rain and terrain limits, and game refusal passed.");
+}
+
+static void testShapingBrushes() {
+    using namespace fixture;
+    const int middle=16*32+16;
+    for (bool native:{false,true}) {
+        Earthworks tool;
+        reset(tool);tool.mode=flattenMode;tool.material=0;tool.radius=1;tool.rate=2;tool.maxTonnes=-1;
+        for (auto& c:cells) c.depth[0]=2;
+        cells[middle].depth[0]=3;cells[middle+1].depth[0]=1;
+        cells[middle].material[0]=0xa0;
+        cells[0].depth[0]=7;
+        double totals[]={volume(),0};
+        field(build.tally,uintptr_t(totals));field(build.tally+8,uintptr_t(totals+2));
+        materialTallies=native ? totals : nullptr;
+        tool.centre.y=2;tool.beginHold();
+        tool.flow(0.05);
+        assert(writes && tool.strokeMass>0.09999 && tool.strokeMass<=0.1);
+        assert(surface(cells[middle])>2 && surface(cells[middle+1])<2);
+        tool.centre.y=8; // A rising or falling hit point must not change this hold's plane.
+        for (int i=0;i<120;++i) tool.flow(1.0/60);
+        assert(std::abs(surface(cells[middle])-2)<1e-6 && std::abs(surface(cells[middle+1])-2)<1e-6);
+        assert(cells[middle].material[0]==0xa0 && cells[middle+1].material[1]==1 && cells[0].depth[0]==7);
+        assert(std::abs(tool.strokeMass-0.2125)<1e-6);
+        assert(std::abs(totals[0]+totals[1]-volume())<1e-6);
+        materialTallies=nullptr;
+    }
+    for (bool native:{false,true}) for (int selection:{-1,0,1}) {
+        Earthworks tool;
+        reset(tool);tool.mode=gradeMode;tool.gradeArea=selection;tool.material=0;
+        tool.radius=1;tool.rate=100;tool.maxTonnes=-1;
+        plant(0,3,4);plant(1,6,4);
+        assert(earth::grades::available()==3 && earth::grades::closest(4,4)==0 && earth::grades::closest(7,4)==1);
+        for (auto& cell:cells) cell.depth[0]=2.5f;
+        double totals[]={volume(),0};
+        field(build.tally,uintptr_t(totals));field(build.tally+8,uintptr_t(totals+2));
+        materialTallies=native ? totals : nullptr;
+        tool.beginHold();
+        for (int i=0;i<60;++i) tool.flow(1.0/60);
+        assert(tool.activeGrade==(selection<0 ? 0 : selection));
+        for (int z=0;z<32;++z) for (int x=0;x<32;++x) {
+            const double px=(x+0.5)*0.25,pz=(z+0.5)*0.25;
+            double expected=2.5;
+            if (std::hypot(px-4,pz-4)<1) assert(earth::grades::height(tool.activeGrade,px,pz,expected));
+            assert(std::abs(surface(cells[z*32+x])-expected)<1e-6);
+        }
+        assert(std::abs(totals[0]+totals[1]-volume())<1e-6);
+        const int before=writes;
+        gradeValid=false;tool.flow(0.1);assert(writes==before);
+        gradeValid=true;sticks[tool.activeGrade].clear();
+        field(build.grade_sticks+tool.activeGrade*32,uintptr_t(0));
+        field(build.grade_sticks+tool.activeGrade*32+8,uintptr_t(0));
+        if (selection>=0) { tool.flow(0.1);assert(writes==before); }
+        materialTallies=nullptr;
+    }
+    {
+        Earthworks tool;
+        reset(tool);tool.mode=gradeMode;tool.beginHold();tool.flow(0.1);
+        assert(!writes && !earth::grades::available() && earth::grades::closest(4,4)==-1);
+        plant(0,4,4);build.grade_surface.rva=0;tool.flow(0.1);assert(!writes && !earth::grades::available());
+        build.grade_surface.rva=1;
+        field(build.grade_sticks+8,uintptr_t(sticks[0].data())+25);
+        assert(!earth::grades::available());
+    }
+    for (int mode:{flattenMode,gradeMode}) {
+        Earthworks tool;
+        reset(tool);tool.mode=mode;tool.radius=1;tool.material=1;tool.rate=1;
+        plant(0,4,4);tool.centre.y=2;tool.maxTonnes=0.025;
+        tool.beginHold();for (int i=0;i<60 && tool.dragging;++i) tool.flow(1.0/60);
+        if (tool.dragging || tool.strokeMass>0.025 || tool.strokeMass<=0.02499)
+            std::fprintf(stderr,"shape cap mode=%d mass=%.12g credit=%.12g note=%s\n",mode,tool.strokeMass,tool.credit,tool.note);
+        assert(!tool.dragging && tool.strokeMass<=0.025 && tool.strokeMass>0.02499);
+        const int before=writes;tool.flow(0.1);assert(writes==before);
+        tool.beginHold();tool.flow(0.01);assert(writes>before && tool.strokeMass<=0.01);
+        tool.leaveAim(true);tool.flow(0.1);assert(!tool.dragging);
+    }
+    // Preserve unsupported layers, a full four-layer column and the base height.
+    earth::shape::Densities densities{};densities[0]=1800;densities[1]=1600;
+    Cell original{},after{};float base=1;
+    std::memcpy(original.geometry,&base,4);original.depth[0]=2;original.material[0]=31;
+    assert(!earth::shape::level(original,after,0,1,10,0.0625,densities));
+    assert(!std::memcmp(&original,&after,sizeof original));
+    original.material[0]=0;
+    earth::shape::level(original,after,-10,1,10,0.0625,densities);
+    assert(earth::top(after)==-1 && surface(after)==1 && !std::memcmp(original.geometry,after.geometry,12));
+    for (int i=0;i<4;++i) { original.depth[i]=1;original.material[i]=0; }
+    assert(!earth::shape::level(original,after,20,1,10,0.0625,densities));
+    assert(earth::shape::level(original,after,1.5,1,10,0.0625,densities)>0);
+    assert(std::abs(surface(after)-1.5)<1e-6 && after.depth[0]==0.5f && after.depth[1]==0);
+    std::puts("Flatten and Grade: fixed hold plane, live slopes/colors/closest, cuts and fills, mass caps, native/manual tallies and invalid surfaces passed.");
+}
+
+static void testSpreadBrush() {
+    using namespace fixture;
+    const int middle=16*32+16;
+    const auto moment=[]() {
+        double result=0;
+        for (int z=0;z<32;++z) for (int x=0;x<32;++x) {
+            const double r2=std::pow((x+0.5)*0.25-4,2)+std::pow((z+0.5)*0.25-4,2);
+            for (float depth:cells[z*32+x].depth) result+=depth*r2;
+        }
+        return result;
+    };
+    for (bool native:{false,true}) for (bool all:{false,true}) {
+        Earthworks tool;
+        reset(tool);tool.mode=spreadMode;tool.spreadAll=all;tool.material=1;
+        tool.radius=2;tool.rate=0.02;tool.maxTonnes=-1;
+        for (int z=13;z<19;++z) for (int x=13;x<19;++x) {
+            cells[z*32+x].depth[0]=2;cells[z*32+x].material[0]=0xa0;
+        }
+        cells[middle].depth[1]=0.5f;cells[middle].material[1]=0xc1;
+        const double beforeVolume=volume(),beforeMoment=moment();
+        double totals[]={beforeVolume-0.03125,0.03125};
+        field(build.tally,uintptr_t(totals));field(build.tally+8,uintptr_t(totals+2));
+        materialTallies=native ? totals : nullptr;
+        const double a=totals[0],b=totals[1];
+        tool.beginHold();
+        for (int frame=0;frame<60;++frame) {
+            const double oldMoment=moment();tool.flow(1.0/60);
+            assert(!tool.writeFailed && moment()>=oldMoment-1e-8);
+        }
+        assert(writes && moment()>beforeMoment && std::abs(volume()-beforeVolume)<1e-10);
+        assert(std::abs(totals[0]-a)<1e-10 && std::abs(totals[1]-b)<1e-10);
+        assert(tool.strokeMass>0.0799 && tool.strokeMass<=0.08 && cells[0].depth[0]==0);
+        if (!all) assert(cells[middle].material[1]==0xc1 && cells[middle].depth[1]==0.5f);
+        materialTallies=nullptr;
+    }
+    // A rejected source write must undo the destination and its native tally.
+    for (bool native:{false,true}) {
+        Earthworks tool;
+        reset(tool);tool.mode=spreadMode;tool.spreadAll=true;tool.radius=1;
+        cells[middle].depth[0]=2;
+        std::array<Cell,1024> saved{};std::copy(std::begin(cells),std::end(cells),saved.begin());
+        double totals[]={volume(),0};
+        field(build.tally,uintptr_t(totals));field(build.tally+8,uintptr_t(totals+2));
+        materialTallies=native ? totals : nullptr;
+        rejectColumn=middle;rejectOnce=true;
+        tool.beginHold();tool.flow(0.1);
+        assert(tool.writeFailed && !tool.dragging && tool.strokeMass==0);
+        assert(!std::memcmp(cells,saved.data(),sizeof cells) && std::abs(totals[0]-0.125)<1e-12 && totals[1]==0);
+        materialTallies=nullptr;
+    }
+    {
+        Earthworks tool;
+        reset(tool);tool.mode=spreadMode;tool.spreadAll=true;tool.radius=1;tool.maxTonnes=0.025;
+        cells[middle].depth[0]=2;
+        tool.beginHold();for (int i=0;i<60 && tool.dragging;++i) tool.flow(1.0/60);
+        assert(!tool.dragging && tool.strokeMass<=0.025 && tool.strokeMass>0.02499);
+        assert(std::abs(volume()-0.125)<1e-12);
+        const int before=writes;tool.leaveAim(true);tool.flow(0.1);assert(writes==before);
+        tool.spreadAll=true;assert(tool.pickMaterial({4.1,0,4.1}) && !tool.spreadAll);
+    }
+    // A whole block with upper spans stays unchanged for all three brushes.
+    for (int mode:{spreadMode,flattenMode,gradeMode}) {
+        Earthworks tool;
+        reset(tool);tool.mode=mode;tool.radius=1;tool.centre.y=2;
+        cells[middle].depth[0]=3;plant(0,4,4);
+        uintptr_t spans[3]={1,2,2};field(build.ground+0x1f8,uintptr_t(spans));
+        tool.beginHold();tool.flow(0.1);assert(!writes && cells[middle].depth[0]==3);
+    }
+    std::puts("Spread: outward motion, All/one material, exact volume, flags, native/manual tallies and refused-write rollback passed.");
+}
+
 int main(int argc, char** argv) {
+    testShapingBrushes();
+    testSpreadBrush();
+    testHeldTerrain();
+    testAreaFlowAndRaisedCaps();
+    testRainControls();
     testReplace();
+    testReplaceAll();
+    testMaterialPick();
     testLargeRestoreSweep();
     testRestorePreviewBudget();
     testRestoreBlockEviction();
@@ -482,7 +913,7 @@ int main(int argc, char** argv) {
     reset(tool);
     for(auto& c:cells)for(int i=0;i<4;++i){c.depth[i]=1;c.material[i]=3;}
     tool.run();assert(!writes);
-    reset(tool);tool.mode=3;tool.dragging=true;tool.tonnes=0.1;tool.rate=1;
+    reset(tool);tool.mode=3;tool.dragging=true;tool.maxTonnes=0.1;tool.rate=1;
     for(int i=0;i<60 && tool.dragging;++i)tool.shower(1.0/60);
     assert(accepted==44 && !tool.dragging && !writes && ledger==0);
     assert(std::abs(earth::mass(grainLedger,1800)-0.099)<1e-6);
@@ -494,14 +925,14 @@ int main(int argc, char** argv) {
     tool.mode=3;tool.shower(0.1);assert(!accepted);
     reset(tool);tool.mode=3;tool.centre={0,0,0};tool.shower(0.1);assert(accepted>0);
     reset(tool);field(0x1D110,uintptr_t(&grainLedger));tool.shower(0.1);assert(!accepted);
-    reset(tool);tool.tonnes=0.0001;tool.shower(0.1);assert(!accepted);
+    reset(tool);tool.maxTonnes=0.0001;tool.shower(0.1);assert(!accepted);
     reset(tool);tool.mode=3;tool.mix=true;tool.share=25;tool.secondary=0;tool.dragging=true;
     double emittedLedger[2]{};
     field(0x1D108,uintptr_t(emittedLedger));field(0x1D110,uintptr_t(emittedLedger+2));
-    tool.tonnes=0.22;
+    tool.maxTonnes=0.22;
     for(int i=0;i<300 && tool.dragging;++i) tool.shower(1.0/120);
     assert(!tool.dragging && accepted>90 && std::abs(sandCount-accepted*0.25)<=0.5);
-    assert(tool.strokeMass<=tool.tonnes && tool.tonnes-tool.strokeMass<0.00226);
+    assert(tool.strokeMass<=tool.maxTonnes && tool.maxTonnes-tool.strokeMass<0.00226);
     assert(std::abs(tool.strokeMass-earth::grainVolume*(sandCount*1.6+(accepted-sandCount)*1.8))<1e-9);
     // Restore from the engine's base array after an edit made outside the brush.
     for(bool autoLedger:{false,true}) {
@@ -571,7 +1002,7 @@ int main(int argc, char** argv) {
     for(int i=0;i<30;++i)slow.emitted+=slow.due(1.0/30,1,20,1800);
     for(int i=0;i<120;++i)fast.emitted+=fast.due(1.0/120,1,20,1800);
     assert(slow.emitted==fast.emitted && fast.emitted==444);
-    assert(slow.due(5,20,999,200)<=128);
+    assert(slow.due(5,20,999,200)<=earth::maxRainGrainsPerFrame);
     for(double aspect:{1.0,16.0/9,21.0/9}) {
         const auto view=earth::View::camera({3,12,9},0.8f,-0.4f,65,1000*aspect,1000);
         for (double x:{0.0,300.0,810.0}) {

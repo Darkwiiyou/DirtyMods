@@ -3,6 +3,7 @@
 #include "../src/keys.h"
 #include "../src/settings.h"
 #include "../src/features/overlay.cpp"
+#include "../src/features/earthworks_buttons.h"
 #include "imgui_internal.h"
 #include <windows.h>
 #include <cassert>
@@ -147,6 +148,158 @@ static void CheckPixelSlider() {
     click({ruler.Min.x+1,ruler.GetCenter().y},0); assert(value==10);
     click({ruler.Max.x-1,ruler.GetCenter().y},0); assert(value==990);
 }
+static void CheckEarthworkButtons() {
+    for (float width : {260.f,380.f}) {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({20,20});
+        ImGui::SetNextWindowSize({width*ui::S(),700*ui::S()});
+        ImGui::Begin("##earthwork_button_check",nullptr,ImGuiWindowFlags_NoSavedSettings);
+        const float left=ImGui::GetCursorScreenPos().x, full=ImGui::GetContentRegionAvail().x;
+        const char* brushes[]={"Pile","Circle","Excavate","Rain","Restore","Replace","Spread","Flatten","Grade"};
+        float firstY=0, lastY=0, pileWidth=0, digWidth=0;
+        {
+            earth::buttons::Flow row;
+            for (int i=0;i<int(std::size(brushes));++i) {
+                row.Button(brushes[i],i==2,ui::kPaperTop,static_cast<earth::buttons::Icon>(i+1));
+                const auto a=ImGui::GetItemRectMin(), b=ImGui::GetItemRectMax();
+                assert(a.x>=left-1 && b.x<=left+full+1);
+                if (i==0) { firstY=a.y; pileWidth=b.x-a.x; }
+                if (i==2) digWidth=b.x-a.x;
+                lastY=a.y;
+            }
+        }
+        assert(lastY>firstY && digWidth>pileWidth);
+        ui::Sub("Grade sticks");
+        {
+            earth::buttons::Flow row;
+            row.Button("Closest",true,earth::buttons::allColor);
+            const char* colors[]={"Red","Blue","Yellow","Green","Black","Purple","Pink","Cyan"};
+            for (int i=0;i<8;++i) {
+                row.Button(colors[i],false,earth::buttons::gradeColors[i]);
+                assert(ImGui::GetItemRectMin().x>=left-1 && ImGui::GetItemRectMax().x<=left+full+1);
+            }
+        }
+        ui::Sub("Materials");
+        {
+            earth::buttons::Flow row;
+            for (size_t i=0;i<std::size(earth::materials);++i) {
+                row.Button(earth::materials[i].name,i==3,earth::buttons::materialColors[i]);
+                const auto a=ImGui::GetItemRectMin(), b=ImGui::GetItemRectMax();
+                assert(a.x>=left-1 && b.x<=left+full+1);
+            }
+        }
+        double amount=-1;
+        earth::buttons::Number("Metric tons per hold (-1 = infinite)",&amount);
+        assert(ImGui::GetItemRectMin().x>=left-1 && ImGui::GetItemRectMax().x<=left+full+1);
+        earth::buttons::RateControl rate;
+        amount=1;
+        rate.Draw("Metric tons/s",&amount);
+        assert(ImGui::GetItemRectMin().x>=left-1 && ImGui::GetItemRectMax().x<=left+full+1);
+        ImGui::End();
+        ImGui::Render();
+    }
+}
+
+static void CheckMaterialPalette() {
+    // Measure the full catalogue, then click those positions in the shipping
+    // widget. The UI fixture supplies no site material table or ledgers.
+    static_assert(std::size(earth::materials)==18);
+    ImVec2 centres[18]{};
+    auto& io=ImGui::GetIO();
+    const struct { const char* label; bool withAll; int first; } rows[]={
+        {"Material",false,-1},{"From material",true,-1},{"To material",false,1},{"Second material",false,1}
+    };
+    for (const auto& [label,withAll,first] : rows) {
+        int selected=1;
+        bool all=withAll;
+        auto frame=[&](bool measure=false) {
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos({20,20});
+            ImGui::SetNextWindowSize({380*ui::S(),700*ui::S()});
+            ImGui::Begin("##palette",nullptr,ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoDecoration);
+            if (measure) {
+                ui::Sub(label);
+                earth::buttons::Flow row;
+                if (withAll) row.Button("All",true,earth::buttons::allColor);
+                for (int i=0;i<18;++i) {
+                    row.Button(earth::materials[i].name,false,earth::buttons::materialColors[i]);
+                    centres[i]=ImRect(ImGui::GetItemRectMin(),ImGui::GetItemRectMax()).GetCenter();
+                }
+            } else earth::buttons::Materials(label,selected,withAll ? &all : nullptr,first);
+            ImGui::End();
+            ImGui::Render();
+        };
+        frame(true);
+        frame();
+        for (int i=0;i<18;++i) {
+            const int previous=selected;
+            io.AddMousePosEvent(centres[i].x,centres[i].y); frame();
+            io.AddMouseButtonEvent(0,true); frame();
+            io.AddMouseButtonEvent(0,false); frame();
+            assert(!all && selected==(first==i ? previous : i));
+        }
+    }
+}
+static void CheckRateControl() {
+    double value=8;
+    earth::buttons::RateControl control;
+    ImRect slider,entry,minus,plus;
+    auto frame=[&]() {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({30,30});
+        ImGui::SetNextWindowSize({380*ui::S(),180*ui::S()});
+        ImGui::Begin("Rate control",nullptr,ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoDecoration);
+        ImVec2 p=ImGui::GetCursorScreenPos();
+        const float full=ImGui::GetContentRegionAvail().x;
+        float height;
+        { ui::Font font(ui::mono,ui::kMono); height=ImGui::GetFrameHeight(); }
+        const float gap=ImGui::GetStyle().ItemInnerSpacing.x;
+        const float entryWidth=std::min(88*ui::S(),full*0.28f)+2*(height+gap);
+        const float width=full-entryWidth-gap;
+        control.Draw("Metric tons/s",&value);
+        const float bottom=ImGui::GetItemRectMax().y;
+        slider={{p.x,bottom-height},{p.x+width,bottom}};
+        entry={{slider.Max.x+gap,slider.Min.y},{p.x+full-2*(height+gap),bottom}};
+        minus={{entry.Max.x+gap,slider.Min.y},{entry.Max.x+gap+height,bottom}};
+        plus={{minus.Max.x+gap,slider.Min.y},{p.x+full,bottom}};
+        assert(entry.GetWidth()<=88*ui::S()+1 && plus.Max.x<=p.x+full+1);
+        assert(entry.Min.x>slider.Max.x && minus.Min.x>entry.Max.x && plus.Min.x>minus.Max.x);
+        ImGui::End(); ImGui::Render();
+    };
+    auto& io=ImGui::GetIO();
+    auto point=[&](float fraction) {
+        float x=std::lerp(slider.Min.x+5*ui::S(),slider.Max.x-5*ui::S(),fraction);
+        if (fraction==0) x-=2;
+        if (fraction==1) x+=2;
+        io.AddMousePosEvent(x,slider.GetCenter().y);
+        frame();
+    };
+    frame();frame();
+    point(0.5f); io.AddMouseButtonEvent(0,true);frame();
+    point(0); assert(std::abs(value-4)<0.01);
+    frame();assert(std::abs(value-4)<0.01); // Holding still never multiplies again.
+    io.AddMouseButtonEvent(0,false);frame();
+    assert(control.position==0 && std::abs(value-4)<0.01);
+    point(0.5f);io.AddMouseButtonEvent(0,true);frame();
+    point(1);assert(std::abs(value-8)<0.01);
+    io.AddMouseButtonEvent(0,false);frame();
+    assert(control.position==0 && std::abs(value-8)<0.01);
+    point(0.5f);io.AddMouseButtonEvent(0,true);frame();
+    point(1);assert(std::abs(value-16)<0.01);
+    io.AddMouseButtonEvent(0,false);frame();
+    assert(control.position==0);
+    io.AddMousePosEvent(plus.GetCenter().x,plus.GetCenter().y);frame();
+    io.AddMouseButtonEvent(0,true);frame();io.AddMouseButtonEvent(0,false);frame();
+    assert(std::abs(value-16.1)<0.01);
+    io.AddMousePosEvent(minus.GetCenter().x,minus.GetCenter().y);frame();
+    io.AddMouseButtonEvent(0,true);frame();io.AddMouseButtonEvent(0,false);frame();
+    assert(std::abs(value-16)<0.01);
+    point(0.5f);io.AddMouseButtonEvent(0,true);frame();
+    point(0.7f);
+    assert(std::abs(value*10-std::round(value*10))<1e-8);
+    io.AddMouseButtonEvent(0,false);frame();assert(control.position==0);
+}
+
 int main() {
     ImGui::CreateContext();
     auto& io=ImGui::GetIO();
@@ -187,7 +340,11 @@ int main() {
         ImGui::GetStyle().FontScaleMain=scale;
         CheckPlacement();
         CheckPixelSlider();
+        CheckEarthworkButtons();
+        CheckMaterialPalette();
+        CheckRateControl();
     }
+    puts("All 18 Earthworks material buttons, paired choices, number fields and rate drags passed at both UI scales.");
     ImGui::DestroyContext();
     puts("Saved keys, menu-key protection and bottom-left tool/toast stacking passed at 960x540, 1920x1080 and 2560x1440.");
     puts("HUD placement, centre snapping, one-pixel buttons, bounds, resize and saved placement passed at both UI scales.");

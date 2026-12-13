@@ -191,7 +191,7 @@ namespace game {
         __try {
             auto vt = *reinterpret_cast<PosFn**>(m);
             alignas(32) double v[4];
-            vt[off::vt_position](v, reinterpret_cast<void*>(m));
+            vt[B().position_slot](v, reinterpret_cast<void*>(m));
             if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2])) return false;
             p = { v[0], v[1], v[2] };
             return true;

@@ -20,6 +20,8 @@ struct Fly : Feature {
     game::Vec3 pos;
     float facing = 0;
     game::Vec3 velocity{};
+    fly::Altitude altitude{};
+    uintptr_t flightMachine = 0;
     int flyingIn = -1;                 // machine number moved: the walker, or the machine sat in
     uintptr_t flightSession = 0;
     long long flightSite = 0;
@@ -31,7 +33,7 @@ struct Fly : Feature {
     const char* Tab() override { return "Move"; }
     int Order() override { return 20; }
     const char* Key() override { return keys::Name(keys::Fly); }
-    bool Badge(char* b, size_t n) override { if (!on) return false; snprintf(b, n, "FLY"); return true; }
+    bool Badge(char* b, size_t n) override { if (!on) return false; snprintf(b, n, "%s", have && altitude.limited ? "FLY GROUND" : "FLY"); return true; }
     void Reset() override { if (on) Stop(); }
     void LoadSettings() override { speed = settings::F("fly.speed", 12.0f, 2.0f, 80.0f); boost = settings::F("fly.boost", 4.0f, 1.0f, 10.0f); land = settings::B("fly.land", true); }
     void SaveSettings() override { settings::Set("fly.speed", speed); settings::Set("fly.boost", boost); settings::Set("fly.land", land); }
@@ -39,12 +41,16 @@ struct Fly : Feature {
     void Stop() {
         size_t walker,active;
         if (have && land && flyingIn >= 0 && flightSession == game::Session() &&
-            flightSite == tp::SiteKey() && game::ControlSlots(walker,active) && active==size_t(flyingIn)) {
+            flightSite == tp::SiteKey() && game::ControlSlots(walker,active) && active==size_t(flyingIn) &&
+            flightMachine && game::Machine(active)==flightMachine) {
             float g;
             double up = active == walker ? 1.0 : 1.5;
-            if (game::GroundHeight(pos.x, pos.z, g) && pos.y > g) { pos.y = g + up; game::Place(size_t(flyingIn), pos, facing); }
+            if (game::GroundHeight(pos.x, pos.z, g) && (active!=walker || pos.y > g)) {
+                pos.y = g + up;
+                game::Place(active, pos, facing);
+            }
         }
-        on = false; have = false; flyingIn = -1;
+        on = false; have = false; flyingIn = -1; flightMachine = 0; altitude = {};
     }
 
     void Tick() override {
@@ -65,7 +71,9 @@ struct Fly : Feature {
             on=have=false; return;
         }
         int seat = me==walker ? -1 : int(me);
-        if (have && int(me) != flyingIn) have = false;                  // got in or out: start again from here
+        const auto machine = game::Machine(me);
+        if (!machine) { on = have = false; return; }
+        if (have && (int(me) != flyingIn || machine != flightMachine)) have = false;
 
         LARGE_INTEGER now, freq; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&freq);
         if (!have) {
@@ -75,6 +83,8 @@ struct Fly : Feature {
             if (!tp::PlayerPos(pos)) { on = false; return; }
             facing = tp::PlayerYaw(); velocity={};
             pos.y += seat >= 0 ? 1.0 : 0.5;
+            flightMachine = machine;
+            altitude = {};
             have = true; last = now; flyingIn = int(me);
         }
         double dt = double(now.QuadPart - last.QuadPart) / double(freq.QuadPart);
@@ -87,6 +97,8 @@ struct Fly : Feature {
         double r = (input::Down('D') ? 1 : 0) - (input::Down('A') ? 1 : 0);
         double u = (keys::Down(keys::FlyUp) ? 1 : 0) - (keys::Down(keys::FlyDown) ? 1 : 0);
         double v = speed * (keys::Down(keys::FlyFast) ? boost : 1.0) * dt;
+        const auto lastPosition = pos;
+        const auto lastFacing = facing;
         // a machine keeps its heading (a chase camera would chase it round); Q / E turn it
         if (seat >= 0) facing += float(((input::Down('E') ? 1 : 0) - (input::Down('Q') ? 1 : 0)) * 1.6 * dt);
         if (seat < 0) {
@@ -112,16 +124,39 @@ struct Fly : Feature {
                 pos.x+=(std::sin(yaw)*f+std::cos(yaw)*r)*v;
                 pos.z+=(-std::cos(yaw)*f+std::sin(yaw)*r)*v;
             }
-            pos.y+=u*v;
         }
         if (!tp::ClampToMap(pos)) {
             snprintf(note, sizeof note, "site bounds unavailable");
             on = have = false;
             return;
         }
+        const bool sameFootprint = pos.x == lastPosition.x && pos.z == lastPosition.z && facing == lastFacing;
+        const bool hold = seat >= 0 && altitude.limited && u < 0 && sameFootprint;
+        if (seat >= 0 && !hold) pos.y += u*v;
         if (!game::Place(me, pos, facing)) {
             snprintf(note, sizeof note, game::OnMainThread() ? "the game refused the move" : "not on the game thread (report this)");
             on = false; have = false;
+            return;
+        }
+        if (seat >= 0) {
+            game::Vec3 actual;
+            if (game::Machine(me) != machine || !game::MachinePos(me, actual)) {
+                snprintf(note, sizeof note, "vehicle position unavailable");
+                on = have = false;
+                return;
+            }
+            // A placement receipt can stop descent but cannot power a climb.
+            // When sliding along a slope, bound any rise by sampled terrain.
+            double ceiling = lastPosition.y;
+            if (pos.y < lastPosition.y && altitude.raised(pos.y, actual.y)) {
+                // A late reading far above ground must not latch Ctrl off.
+                float ground;
+                if (game::GroundHeight(pos.x, pos.z, ground)) {
+                    const double clearance = ground + 1.5; // same margin as landing
+                    ceiling = altitude.limited && !sameFootprint ? clearance : std::min(ceiling, clearance);
+                }
+            }
+            altitude.observe(pos.y, actual.y, lastPosition.y, hold, ceiling);
         }
     }
 
@@ -129,7 +164,7 @@ struct Fly : Feature {
 
     void Draw() override {
         bool want = on;
-        if (ui::Toggle("Fly", &want, "Walk through anything, no gravity. Works in machines too: it flies the machine, Q / E turn it.")) {
+        if (ui::Toggle("Fly", &want, "Fly on foot or in a machine. Q / E turn the machine. Some vehicles stop at the terrain.")) {
             if (want) { on = true; note[0] = 0; } else Stop();
         }
         ui::Toggle("Set me down when I stop", &land);
@@ -140,9 +175,11 @@ struct Fly : Feature {
         ImGui::SameLine(0, sp); ui::KeyHelp(keys::Name(keys::FlyUp), "up");
         ImGui::SameLine(0, sp); ui::KeyHelp(keys::Name(keys::FlyDown), "down");
         ImGui::SameLine(0, sp); ui::KeyHelp(keys::Name(keys::FlyFast), "fast");
-        ui::KeyHelp(keys::Name(keys::FlyMouse), "freelook / menu cursor");
+        ui::KeyHelp(keys::Name(keys::FlyMouse), "toggle cursor / freelook");
+        ui::KeyHelp(keys::Name(keys::LookHold), "hold for the other mouse mode");
         ui::Key("Q"); ImGui::SameLine(0, 2); ui::KeyHelp("E", "turn the machine you are flying");
         if (on && have) ui::Note("flying at %.0f, %.0f, %.0f", pos.x, pos.y, pos.z);
+        if (on && have && altitude.limited) ui::Note("Terrain holds this vehicle up. Fly up or move sideways.");
         if (note[0]) ui::Warn("%s", note);
     }
 };

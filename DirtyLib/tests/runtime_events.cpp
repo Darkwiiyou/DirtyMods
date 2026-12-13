@@ -36,6 +36,19 @@ int main(){
     events.observe(world);assert(a.empty()); // unsupported / starting never dispatches
     events.availability(DIRTY_RUNTIME_UNSUPPORTED,"test mismatch");events.observe(world);assert(a.empty());
     events.availability(DIRTY_RUNTIME_READY,"ready");
+    Events sampled;sampled.availability(DIRTY_RUNTIME_READY,"observed");
+    std::vector<DirtyRuntimeEvent> callbacks;
+    assert(!sampled.subscribed());
+    auto observationToken=sampled.subscribe("sample","site",record,&callbacks);
+    assert(observationToken&&sampled.subscribed());
+    auto observation=world;
+    sampled.observe(observation,true,true);sampled.observe(observation,true,true);
+    observation.tick+=7;sampled.observe(observation,true,true);
+    assert(callbacks.size()==2&&callbacks.back().deltaTicks==7);
+    for(const auto& callback:callbacks)assert((callback.flags&DIRTY_RUNTIME_OBSERVED)&&!(callback.flags&DIRTY_RUNTIME_TICK));
+    observation.tick=1;sampled.observe(observation,true,true);
+    assert(callbacks.size()==4&&callbacks[2].flags==DIRTY_RUNTIME_LEAVE&&(callbacks[3].flags&DIRTY_RUNTIME_REWIND));
+    assert(sampled.unsubscribe("sample",observationToken)&&!sampled.subscribed());
     events.observe(world,false);assert(a.empty()); // message pump cannot enter
     events.observe(world);assert(a.size()==1 && a.back().deltaTicks==0 && a.back().epoch==1);
     assert((a.back().flags&(DIRTY_RUNTIME_ENTER|DIRTY_RUNTIME_TICK|DIRTY_RUNTIME_ROSTER))==25);

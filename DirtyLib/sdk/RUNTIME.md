@@ -1,5 +1,7 @@
 # Simulation and lifecycle events on 27267753
 
+For 27314317, use the [observed lifecycle service](CAPABILITIES.md). It uses the same subscription ABI and reports sampled ticks separately. The native post-springs phase described here applies to 27267753.
+
 Resolve `DirtyLib_GetRuntimeAPI(1)` using `dirtyruntime.h`, after loading DirtyLib with `dirtyLib()`. Check the returned version and size. The `simulation-events-v1` contract is optional; `DirtyLib_GetAPI(1)` and every older table retain their layouts.
 
 `status` distinguishes adapter startup, readiness, an unsupported executable and unavailable/occupied native call sites. Readiness means the native phase attached. `active` separately reports whether a local solo site has been observed. A ready library in the main menu is not evidence of playable-site operation. The manifest declares support; the runtime status reports this process's actual availability.

@@ -7,6 +7,7 @@
 namespace earth {
 // Loose volume of one grain in the supported staging simulation (cubic metres).
 inline constexpr double grainVolume=0.0012500000884756446;
+inline constexpr int maxRainGrainsPerFrame=32768;
 struct alignas(16) Outlet {
     float position[4]{}, velocity[4]{}, lateral[4]{};
     float width=0, surfaceHint=0;
@@ -20,12 +21,13 @@ struct RainStroke {
     // and never accumulate time spent pointing off the map or in menus.
     int due(double dt, double rate, double tonnes, double density) {
         const double perGrain=grainVolume*density/1000.0;
-        if (!(dt>=0 && rate>0 && tonnes>0 && tonnes<=100000 && density>0)) return 0;
+        if (!(std::isfinite(dt) && dt>=0 && std::isfinite(rate) && rate>0 && std::isfinite(tonnes) &&
+              (tonnes==-1 || tonnes>0) && std::isfinite(perGrain) && perGrain>0)) return 0;
         const double accumulated=fraction+std::min(dt,0.1)*rate/perGrain;
         const double whole=std::floor(accumulated);
-        fraction=accumulated-whole;
-        const double remaining=std::floor(tonnes/perGrain+1e-10)-double(emitted);
-        return int(std::clamp(std::min(remaining,whole),0.0,128.0));
+        fraction=std::isfinite(accumulated) ? accumulated-whole : 0;
+        const double remaining=tonnes==-1 ? maxRainGrainsPerFrame : std::floor(tonnes/perGrain+1e-10)-double(emitted);
+        return int(std::clamp(std::min(remaining,whole),0.0,double(maxRainGrainsPerFrame)));
     }
 };
 
@@ -53,4 +55,6 @@ struct View {
 };
 bool DrawBrushCanvas();
 bool BrushCanvasActive();
+bool BackFromCanvas();
+void DrawToolControls();
 }

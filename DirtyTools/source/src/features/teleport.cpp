@@ -1,4 +1,4 @@
-// Teleport: to the crosshair, forward, to typed coordinates, and to saved spots.
+// Teleport: to the crosshair, forward, to the station, or to a point on the map.
 #include "teleport.h"
 #include "../feature.h"
 #include "../input.h"
@@ -157,10 +157,7 @@ namespace {
 
 struct Teleport : Feature {
     float forward = 25.0f;
-    double target[3] = { 0, 0, 0 };
-    bool targetGround = true;
     std::vector<tp::Spot>& spots = tp::Spots();
-    char spotName[48] = "";
     char note[128] = "";
     bool loaded = false;
 
@@ -175,8 +172,8 @@ struct Teleport : Feature {
         else ui::Toast("%s", note);
     }
 
-    void LoadSettings() override { forward = settings::F("tp.forward", 25.0f, 5.0f, 300.0f); targetGround = settings::B("tp.ground", true); }
-    void SaveSettings() override { settings::Set("tp.forward", forward); settings::Set("tp.ground", targetGround); }
+    void LoadSettings() override { forward = settings::F("tp.forward", 25.0f, 5.0f, 300.0f); }
+    void SaveSettings() override { settings::Set("tp.forward", forward); }
 
     void GoBack() { const char* why = ""; bool ok = tp::Back(&why); Note(ok, "went back", why); }
 
@@ -206,13 +203,6 @@ struct Teleport : Feature {
                 else if (sscanf(line, "%lf %lf %lf %127[^\n]", &x, &y, &z, name) >= 3) spots.push_back({ name, { x, y, z }, 0 });
             }
             fclose(f);
-        }
-    }
-
-    void Save() {
-        if (FILE* f = paths::Write(SpotsFile())) {
-            for (auto& s : spots) fprintf(f, "S %lld %.3f %.3f %.3f %s\n", s.site, s.p.x, s.p.y, s.p.z, s.name.c_str());
-            paths::Commit(f, SpotsFile());
         }
     }
 
@@ -265,56 +255,7 @@ struct Teleport : Feature {
         if (ui::Button("Forward station", ImVec2(-1, 0))) ToStation();
         ui::Slider("Forward distance", &forward, 5, 300, "%.0f m", true);
 
-        ui::Sub("Coordinates");
-        float hereW = ui::ButtonWidth("Here"), goW = ui::ButtonWidth("Go");
-        {
-            ui::Font f(ui::mono, ui::kMono);
-            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - hereW - goW - gap * 2);
-            ImGui::InputScalarN("##xyz", ImGuiDataType_Double, target, 3, nullptr, nullptr, "%.1f");
-        }
-        ImGui::SameLine(0, gap);
-        if (ui::Button("Here") && tp::PlayerPos(p)) { target[0] = p.x; target[1] = p.y; target[2] = p.z; }
-        ImGui::SameLine(0, gap);
-        if (ui::Button("Go")) {
-            const char* why; bool ok = tp::Player({ target[0], target[1], target[2] }, targetGround, &why);
-            Note(ok, "teleported", why);
-        }
-        ui::Toggle("Land on the ground, whatever the height", &targetGround);
-
-        ui::Sub("Saved spots");
-        float saveW = ui::ButtonWidth("Save here");
-        bool enter;
-        {
-            ui::Font f(ui::mono, ui::kMono);
-            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - saveW - gap);
-            enter = ImGui::InputTextWithHint("##spot", "name this spot", spotName, sizeof spotName, ImGuiInputTextFlags_EnterReturnsTrue);
-        }
-        ImGui::SameLine(0, gap);
-        if ((ui::Button("Save here") || enter) && tp::PlayerPos(p)) {
-            int here = 0; for (auto& s : spots) here += tp::SpotHere(s);
-            char auto_name[48]; snprintf(auto_name, sizeof auto_name, "Spot %d", here + 1);
-            spots.push_back({ spotName[0] ? spotName : auto_name, p, tp::SiteKey() });
-            spotName[0] = 0; Save();
-        }
-        int shown = 0;
-        int remove = -1;
-        float goS = ui::ButtonWidth("Go"), delS = ui::ButtonWidth("Delete");
-        for (int i = 0; i < int(spots.size()); ++i) {
-            if (!tp::SpotHere(spots[i])) continue;                      // each site has its own
-            ++shown;
-            ImGui::PushID(i);
-            char line[96]; snprintf(line, sizeof line, "%s  (%.0f, %.0f)", spots[i].name.c_str(), spots[i].p.x, spots[i].p.z);
-            ui::Row(line, goS + gap + delS);
-            if (ui::Button("Go")) {
-                const char* why; bool ok = tp::GoToSpot(spots[i], &why);
-                Note(ok, "teleported", why);
-            }
-            ImGui::SameLine(0, gap);
-            if (ui::Button("Delete")) remove = i;
-            ImGui::PopID();
-        }
-        if (!shown) ui::Hint("No saved spots on this site yet. They are kept between game launches and shown on the map.");
-        if (remove >= 0) { spots.erase(spots.begin() + remove); Save(); }
+        tp::DrawMap();
         if (note[0]) ui::Note("%s", note);
     }
 };

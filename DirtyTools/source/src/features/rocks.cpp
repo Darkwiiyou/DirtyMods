@@ -27,12 +27,14 @@ struct RockEditor : Feature {
     uint64_t key=0;
     long long site=0;
     bool active=false, placing=false, wasDown=false;
+    Action pendingAction=Select;
     char status[144]{};
     const char* Name() override { return "Individual rocks"; }
-    const char* Page() override { return "Rocks"; }
-    const char* Tab() override { return "World"; }
+    const char* Page() override { return "Boulders"; }
+    const char* Tab() override { return "Creative"; }
+    bool HasPage() override { return false; }
     int Order() override { return 25; }
-    void Reset() override { active=false; placing=false; key=0; wasDown=false; moveOnPick=false; aim.begin(); }
+    void Reset() override { active=false; placing=false; key=0; wasDown=false; moveOnPick=false; pendingAction=Select; aim.begin(); }
     void Tick() override {
         if (active && (!menu::Visible() || !localSite() || world.session!=game::Session() || site!=tp::SiteKey())) Reset();
     }
@@ -42,6 +44,7 @@ struct RockEditor : Feature {
         if (ui::Button("Select a rock") && !start(false)) ui::Warn("Rock physics unavailable.");
     }
     bool start(bool move) {
+        menu::DeselectTools();
         Reset();
         site=tp::SiteKey();
         if (!localSite() || !site || !world.bind()) return false;
@@ -75,9 +78,21 @@ struct RockEditor : Feature {
             if (i!=j && visible[i] && visible[j]) draw->AddLine(corners[i],corners[j],IM_COL32(80,240,200,245),2);
         }
     }
+    void controls() {
+        ui::Sub("Selected rock tool (Esc to deselect)");
+        if (key) ImGui::Text("Rock %016llX",key);
+        if (placing) ImGui::Text("Hold R + move mouse to rotate (%.0f deg). Click to place.",aim.yaw*57.29578f);
+        else ImGui::TextUnformatted(status);
+        ImGui::BeginDisabled(!key || !input::GameFocused() || menu::Mouse()!=menu::MouseMode::Cursor);
+        if (ImGui::Button(placing?"Cancel move":"Move")) { placing=!placing; aim.begin(); }
+        ImGui::SameLine(); if (ImGui::Button("Break")) pendingAction=Break;
+        ImGui::SameLine(); if (ImGui::Button("Destroy")) pendingAction=Destroy;
+        ImGui::EndDisabled();
+        if (ImGui::Button("Deselect tool (Esc)")) Reset();
+    }
     void canvas() {
         auto& io=ImGui::GetIO();
-        bool focused=input::GameFocused() && menu::Mouse()==menu::MouseMode::Cursor;
+        bool focused=input::GameFocused();
         const int button=GetSystemMetrics(SM_SWAPBUTTON)?VK_RBUTTON:VK_LBUTTON;
         bool down=io.MouseDown[0] || (GetAsyncKeyState(button)&0x8000);
         bool click=io.MouseClicked[0] || (down && !wasDown);
@@ -94,52 +109,33 @@ struct RockEditor : Feature {
         }
         if (key) outline(view,rock);
 
-        ImGui::SetNextWindowPos(ui::HudAnchor(),ImGuiCond_Always,{0,1});
-        ImGui::PushStyleColor(ImGuiCol_WindowBg,ui::kPaperTop);
-        Action action=Select;
-        ImGui::Begin("##rock_tools",nullptr,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove);
-        if (key) ImGui::Text("Rock %016llX  |  %.0f kg",key,rock.mass);
-        else ImGui::TextUnformatted("Individual rocks");
-        if (placing) ImGui::Text("Hold R + move mouse to rotate (%.0f deg). Click to place.",aim.yaw*57.29578f);
-        else ImGui::TextUnformatted(status);
-        menu::FreelookHint();
-        ImGui::BeginDisabled(!key || !focused);
-        if (ImGui::Button(placing?"Cancel move":"Move")) { placing=!placing; aim.begin(); }
-        ImGui::SameLine(); if (ImGui::Button("Break")) action=Break;
-        ImGui::SameLine(); if (ImGui::Button("Destroy")) action=Destroy;
-        ImGui::EndDisabled();
-        ImGui::SameLine(); bool back=ImGui::Button("Back");
-        auto pos=ImGui::GetWindowPos(), size=ImGui::GetWindowSize(), mouse=io.MousePos;
-        ui::ReserveHud(size.y);
-        bool overTools=mouse.x>=pos.x && mouse.y>=pos.y && mouse.x<pos.x+size.x && mouse.y<pos.y+size.y;
-        ImGui::End();
-        ImGui::PopStyleColor();
-        if (!focused) { aim.rotating=false; return; }
-        if (back || ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-            if (placing && !back) placing=false;
-            else Reset();
+        if (pendingAction!=Select) {
+            const auto action=pendingAction;
+            pendingAction=Select;
+            if (focused && key) command(action);
             return;
         }
-        if (action!=Select) { command(action); return; }
-        bool inWorld=!overTools && mouse.x>=0 && mouse.y>=0 && mouse.x<io.DisplaySize.x && mouse.y<io.DisplaySize.y;
-        if (!placing && (!inWorld || !click)) return;
+        if (!focused || !menu::ToolPointer()) { aim.rotating=false; return; }
+        const auto mouse=menu::ToolMouse();
+        if (!placing && !click) return;
         const Vec3 ray=view.ray(mouse.x,mouse.y);
         Vec3 hit{};
         bool hold=ImGui::IsKeyDown(ImGuiKey_R);
-        bool ground=inWorld && !(placing && hold && aim.valid) && tp::GroundRay(eye,ray,hit);
+        bool ground=!(placing && hold && aim.valid) && tp::GroundRay(eye,ray,hit);
         if (placing) {
-            if (!aim.update(hold,io.MouseDelta.x,mouse.x,mouse.y,ground?&hit:nullptr)) return;
+            const float turn=menu::Mouse()==menu::MouseMode::Camera ? 0 : io.MouseDelta.x;
+            if (!aim.update(hold,turn,mouse.x,mouse.y,ground?&hit:nullptr)) return;
             Pose preview{};
             Points points{};
             if (!world.editorPose(rock,preview)) return;
             if (const char* reason=world.fit(rock,preview,aim.target,aim.yaw,points)) {
-                if (inWorld) ImGui::GetForegroundDrawList()->AddText({mouse.x+11,mouse.y},IM_COL32(255,160,100,255),reason);
+                ImGui::GetForegroundDrawList()->AddText({mouse.x+11,mouse.y},IM_COL32(255,160,100,255),reason);
                 return;
             }
             placement::Ghost ghost{view};
             ghost.hull(preview,points);
             ghost.direction(preview,rock.half[0]);
-            if (inWorld && click) command(Move,aim.target);
+            if (click) command(Move,aim.target);
         } else {
             double end=ground ? std::clamp(dot(subtract(hit,eye),ray),0.,1500.) : 1500.;
             uint64_t found=0;
@@ -154,7 +150,15 @@ struct RockEditor : Feature {
 REGISTER_FEATURE(RockEditor);
 }
 bool StartMove() { return g_feature_RockEditor.start(true); }
+void DrawTools() { g_feature_RockEditor.Draw(); }
 bool CanvasActive() { return g_feature_RockEditor.active; }
+bool BackFromCanvas() {
+    auto& tool=g_feature_RockEditor;
+    if (!tool.active) return false;
+    tool.Reset();
+    return true;
+}
+void DrawToolControls() { if (CanvasActive()) g_feature_RockEditor.controls(); }
 bool DrawCanvas() {
     auto& tool=g_feature_RockEditor;
     if (!tool.active) return false;

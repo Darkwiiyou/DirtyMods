@@ -23,9 +23,8 @@
 namespace game {
     // offsets inside the game's objects: the same in every build the trainer knows
     namespace off {
-        // Machine (vtable at +0): +0x08 std::string name; vtable[22] position (dvec4, hidden return)
+        // Machine (vtable at +0): +0x08 std::string name; build-specific position getter (dvec4, hidden return)
         constexpr uintptr_t m_name = 0x08;
-        constexpr int vt_position = 22;
         // Walker (the player on foot), a Machine
         // the walker's own fields differ by build: B().w_pos, w_vel, w_yaw, w_seat, w_config
         // AvatarConfig

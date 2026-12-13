@@ -8,6 +8,8 @@ import tempfile
 import time
 from zipfile import ZipFile
 
+from quiet_game import launch_game
+
 
 def run(game, bundle, source=None):
     if source is None:
@@ -38,10 +40,7 @@ def run(game, bundle, source=None):
         (stage/"compile.cmd").write_text(f'@echo off\ncall "{vs}\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul || exit /b 1\n'
             f'cl /nologo /O2 /MT /LD "{source}" /Fe:mods\\TrackCheck\\TrackCheck.dll user32.lib\n')
         subprocess.run(["cmd","/c","compile.cmd"],check=True,cwd=stage,env=env)
-        startup=subprocess.STARTUPINFO()
-        startup.dwFlags|=subprocess.STARTF_USESHOWWINDOW
-        startup.wShowWindow=0
-        process=subprocess.Popen([str(stage/"dirttown.exe")],cwd=stage,env=env,startupinfo=startup)
+        process=launch_game(stage, env)
         try:
             receipt=stage/"dt10-render-test.txt"
             for _ in range(200):

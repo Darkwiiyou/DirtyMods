@@ -45,12 +45,12 @@ namespace ui {
     bool Slider(const char* label, float* v, float lo, float hi, const char* fmt, bool log = false);
     bool PixelSlider(const char* label, float* v, float lo, float hi); // one-pixel buttons and a centre snap point
     bool Mult(const char* label, float* v, float lo, float hi);    // a multiplier; right-click puts it back to 1
-    // a row of buttons at the right; returns the one clicked or -1. `selected` is drawn inked.
+    // A row of buttons at the right; returns the one clicked or -1. Red lines mark selections.
     int Pick(const char* label, const char* const* items, int count, int selected = -1);
     void Stat(const char* key, const char* value, bool red = false);       // typewriter key / value line
     void Total(const char* label, const char* value, bool rule = true);    // dotted rule, LABEL, bold value underlined red
 
-    // --- buttons (always capitals, ink border; inked when held or selected)
+    // --- buttons (capitals, ink border, red line when selected)
     float ButtonWidth(const char* label);
     bool Button(const char* label, ImVec2 size = ImVec2(0, 0), bool selected = false);   // x: 0 fits, <0 fills the row
     bool SmallButton(const char* label);

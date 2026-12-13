@@ -36,11 +36,12 @@ void fixtureBodyPose(GradePose* pose,const uintptr_t* host,int bodyIndex) {
 }
 
 namespace game {
-const Build& B(){
-    static const Build b=[](){Build v{};v.id="48a77946f76f";v.networked=8;v.guest=9;v.local_player=12;
+Build& fixture(){
+    static Build b=[](){Build v{};v.id="48a77946f76f";v.networked=8;v.guest=9;v.local_player=12;
         v.site_path=16;v.creative_tick=32;return v;}();
     return b;
 }
+const Build& B(){return fixture();}
 bool Known(){return true;}
 void Update(){}
 bool OnMainThread(){return true;}
@@ -61,6 +62,7 @@ bool MachineClass(size_t i,char* out,size_t n){
 bool MachinePos(size_t i,Vec3& p){if(i>=2)return false;p={0.,2.,zPosition[i]};return true;}
 int Seat(){return seatIndex;}
 bool MapRect(double&,double&,double&,double&){return false;}
+bool GroundHeight(double,double,float&){return false;}
 uintptr_t Fn(const Code&){return 0;}
 }
 
@@ -180,4 +182,135 @@ int main(){
     current=api->atSlot(0);siteMemory[8]=1;assert(!api->atSlot(0));
     siteMemory[8]=0;assert(api->atSlot(0)!=current);
     puts("Passed twin vehicle handles, seat, parent/child, body pose, wheel loads, velocity, independent axes, owner conflicts, class fallback, replacement, exit and save rewind.");
+
+    auto caps=DirtyLib_GetCapabilityAPI(1);
+    assert(caps&&caps->size==sizeof(*caps)&&!DirtyLib_GetCapabilityAPI(2));
+    DirtyCapability capability{};
+    assert(!caps->query(DIRTY_SERVICE_ROSTER,&capability));
+    capability.size=sizeof(capability);
+    auto state=[&](uint32_t service){
+        assert(caps->query(service,&capability)&&capability.service==service&&capability.reason[0]);
+        return capability.state;
+    };
+    assert(!caps->query(caps->lastService+1,&capability)&&!caps->query(0,&capability));
+    assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_STARTING);
+    nativeReady=false;runtimeadapter::initialize();
+    assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_UNSUPPORTED);
+    stationLayout=&station90801;runningGearReady=true;
+    assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_UNSUPPORTED&&capability.build==27290801);
+    assert(state(DIRTY_SERVICE_SIMULATION_SDK)==DIRTY_CAP_UNSUPPORTED);
+    stationLayout=&station14317;dirtyvehicles::staging=true;runtimeadapter::initialize();
+    assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_CONFLICT); // Wrong revision
+    game::fixture().id="4b79ec0bbdee";
+    assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_READY&&capability.build==27314317);
+    dirtyvehicles::messageThread=0;assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_GAME_THREAD);
+    dirtyvehicles::messageThread=GetCurrentThreadId();
+    siteMemory[8]=1;assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_SOLO_SITE);siteMemory[8]=0;
+    assert(state(DIRTY_SERVICE_OBSERVED_LIFECYCLE)==DIRTY_CAP_READY);
+    assert(state(DIRTY_SERVICE_SIMULATION)==DIRTY_CAP_UNSUPPORTED);
+    assert(state(DIRTY_SERVICE_SIMULATION_SDK)==DIRTY_CAP_READY);
+    assert(state(DIRTY_SERVICE_MATERIAL_TRANSFER)==DIRTY_CAP_UNSUPPORTED);
+    assert(state(DIRTY_SERVICE_MACHINERY)==DIRTY_CAP_UNSUPPORTED);
+    assert(state(DIRTY_SERVICE_SAVE_MIGRATION)==DIRTY_CAP_UNSUPPORTED);
+    assert(state(DIRTY_SERVICE_NATIVE_FAMILIES)==DIRTY_CAP_REGISTER);
+    nativefamilies::providerState=-1;assert(state(DIRTY_SERVICE_NATIVE_FAMILIES)==DIRTY_CAP_CONFLICT);
+    nativefamilies::providerState=1;assert(state(DIRTY_SERVICE_NATIVE_FAMILIES)==DIRTY_CAP_READY);
+    auto observed=DirtyLib_GetObservedRuntimeAPI(1);
+    assert(observed&&observed->size==sizeof(*observed)&&!DirtyLib_GetObservedRuntimeAPI(2));
+    DirtyRuntimeStatus status{sizeof(status)};
+    assert(observed->status(&status)&&status.state==DIRTY_RUNTIME_READY);
+    assert(DirtyLib_GetRuntimeAPI(1)->status(&status)&&status.state==DIRTY_RUNTIME_UNSUPPORTED);
+
+    // Factory-shaped staging storage and the exact production dispatch path.
+    // Do not inherit any handle, definition or channel from the older fixture.
+    ++walker;tick(100);
+    gameImage.resize(0x1dd3000);image=uintptr_t(gameImage.data());
+    machineryadapter::hooked=false;
+    machines[1]=uintptr_t(second.data());
+    std::array<char,224> stageBody{};
+    std::array<char,2*0x1a0> stageWheels{};
+    writeAt(stageWheels.data(),0,37u);writeAt(stageBody.data(),0,37u);
+    for(int i=0;i<3;++i)writeAt(stageBody.data(),0x20+i*20,1.f);
+    writeAt(stageBody.data(),0x60,DirtyVehicleVec{2.,3.,4.});
+    for(auto m:{first.data(),second.data()}){
+        writeAt(m,0,image+0x1dd2b20);
+        writeAt(m,0x1068,definition.data());
+        vectorAt(m,0x1078,stageBody.data(),stageBody.size());
+        vectorAt(m,0xf18,stageWheels.data(),stageWheels.size());
+    }
+    char channels[5*0xb0]{};unsigned index=0;
+    for(auto name:{"travel","turn","brake","lift","tilt"}){
+        auto& label=*reinterpret_cast<GameString*>(channels+0xb0*index++);
+        assert(copy(label,name,strlen(name)));
+    }
+    vectorAt(definition.data(),0x6c0,channels,sizeof(channels));
+    assert(api->enumerate(rows,2)==2);
+    a=rows[0].handle;b=rows[1].handle;
+    assert(a!=current&&api->seat()==b&&api->pose(a,0,&pose)&&pose.origin.z==4&&pose.forward.z==1);
+    assert(!api->pose(a,1,&pose)&&!api->attachment(b,0)&&!api->wheel(b,0,&w));
+    int32_t owner=-1;
+    assert(DirtyLib_GetWheelOwnerV1(a,0,&owner)&&owner==0);
+    assert(!DirtyLib_GetWheelOwnerV1(a,1,&owner)&&!DirtyLib_GetWheelOwnerV1(a,2,&owner));
+    auto sim=DirtyLib_GetSimulationAPI(1);
+    DirtySimSpec profile{sizeof(profile),DSIM_PROFILE,DSIM_HUB_LOADS,"RigLab","fixture","Test profile",123};
+    assert(sim->publish(&profile)==DSIM_OK);
+    dirtysimadapter::HubPose hubs[2]{};
+    for(auto& h:hubs)for(int i=0;i<3;++i)h.axes[i][i]=1;
+    hubs[0].position[2]=9.5;
+    for(auto m:{first.data(),second.data()})vectorAt(m,0xf8,hubs,2);
+    DirtySimInstance instance{sizeof(instance)};
+    assert(sim->inspect(a,&instance)==DSIM_OK && instance.vehicle==a && instance.registered);
+    assert(instance.backend==DSIM_PROFILE && instance.tick==100 && instance.wheelCount==2 && instance.bodyCount==1);
+    assert(sim->inspect(b,&instance)==DSIM_OK && instance.vehicle==b && instance.registered);
+    DirtySimHub h{sizeof(h)};
+    assert(sim->hub(a,100,0,&h)==DSIM_OK && h.body==0 && h.center.z==9.5 && h.normalLoadN==loads[0]);
+    assert(sim->hub(a,99,0,&h)==DSIM_STALE && sim->hub(a,100,1,&h)==DSIM_UNAVAILABLE);
+    hubs[0].axes[0][0]=0;assert(sim->hub(b,100,0,&h)==DSIM_UNAVAILABLE);hubs[0].axes[0][0]=1;
+    const float originalLoad=loads[0];loads[0]=-1;
+    assert(sim->hub(a,100,0,&h)==DSIM_UNAVAILABLE && h.normalLoadN==originalLoad);loads[0]=originalLoad;
+    vectorAt(first.data(),0xf8,hubs,1);
+    assert(sim->hub(a,100,0,&h)==DSIM_UNAVAILABLE && sim->hub(b,100,0,&h)==DSIM_OK);
+    vectorAt(first.data(),0xf8,hubs,2);
+    // Use the actual surface call with a cached solo grid at the same tick.
+    auto& terrainState=dirtyterrain::context;
+    terrainState.site=11;terrainState.lastTick=100;
+    terrainState.path=uintptr_t(path);terrainState.walker=game::Walker();
+    auto& terrainGrid=terrainState.grid;
+    terrainGrid.session=game::Session();terrainGrid.width=terrainGrid.depth=32;
+    terrainGrid.cellArea=.25*.25;
+    terrainGrid.reader=+[](uintptr_t,uint32_t)->const dirtyterrain::Cell*{
+        static dirtyterrain::Cell c{};float floor=2.5f;
+        std::memcpy(c.geometry,&floor,sizeof(floor));return &c;
+    };
+    DirtySimPoint points[]={{0,{0,-.25,1}},{DSIM_WORLD,{1,2,3}}};
+    DirtySimSurface surfaces[2]{};
+    assert(sim->surface(a,100,points,2,surfaces)==DSIM_OK);
+    assert(surfaces[0].site==11 && surfaces[0].x==8 && surfaces[0].z==20);
+    assert(surfaces[0].clearance==.25 && surfaces[1].clearance==-.5);
+    surfaces[0].site=99;points[1].at.z=-1;
+    assert(sim->surface(a,100,points,2,surfaces)==DSIM_OUTSIDE && surfaces[0].site==99);
+    assert(sim->surface(b,99,points,1,surfaces)==DSIM_STALE);
+    points[0].body=2;assert(sim->surface(a,100,points,1,surfaces)==DSIM_UNAVAILABLE);
+    assert(!machinery->submit("Test",a,&command)&&!machinery->cabToggle(a,"travel",&pressed));
+    wheelMotion.size=sizeof(wheelMotion);
+    assert(!machinery->bodyContact(a,0,&pressed)&&!diagnostics->wheelMotion(a,0,&wheelMotion));
+    assert(state(DIRTY_SERVICE_INSTANCE_AXES)==DIRTY_CAP_REGISTER);
+    assert(!api->axis("Test",a,"travel",1)&&state(DIRTY_SERVICE_INSTANCE_AXES)==DIRTY_CAP_CONFLICT);
+    writeAt(gameImage.data(),0x1dd2b20+24,image+0x1ca4c0);
+    assert(api->axis("Test",a,"travel",.3f)&&state(DIRTY_SERVICE_INSTANCE_AXES)==DIRTY_CAP_READY);
+    assert(!api->axis("Test",a,"missing",1)&&!api->axis("Rival",b,"travel",.3f));
+    assert(api->axis("Test",b,"travel",-.1f)&&api->axis("Test",b,"tilt",.8f));
+    static float tilt=0,pedal=0;
+    machineryadapter::original=+[](char*,void*,float,const dirtymachinery::CabInput* c){
+        dispatched=c?c->levers[0]:-9;tilt=c?c->levers[4]:0;
+        if(c)std::memcpy(&pedal,c->base+0x3c,sizeof(pedal));
+    };
+    step(machines[0]);assert(dispatched==.3f&&pedal==.3f&&tilt==0);
+    step(machines[1]);assert(dispatched==-.1f&&pedal==.1f&&tilt==.8f&&cab.levers[0]==.9f&&cab.levers[4]==0);
+    assert(api->clearAxis("Test",a,"travel"));step(machines[0]);assert(dispatched==.9f);
+    writeAt(second.data(),0x1068,uintptr_t(0));step(machines[1]);assert(dispatched==.9f&&api->atSlot(1)!=b);
+    assert(sim->inspect(b,&instance)==DSIM_STALE && sim->hub(b,100,0,&h)==DSIM_STALE);
+    assert(sim->inspect(a,&instance)==DSIM_OK);
+    siteMemory[8]=1;assert(sim->inspect(a,&instance)==DSIM_STALE);siteMemory[8]=0;
+    puts("27314317 fixture PASS: build, provider and site gates, independent cab axes, pose, replacement and legacy-service rejection");
 }
