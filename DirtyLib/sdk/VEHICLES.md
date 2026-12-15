@@ -1,6 +1,10 @@
 # Per-instance vehicles
 
-On 27397682, see the [staging3 service table](CAPABILITIES.md). The vehicle API reads format 2 poses, wheel load and touching state. Use direction 0 for the carrier and direction 1 for its child. The lookup also covers native trailers. Use the declared control name for each cab lever. Toggle writes and class-wide controls stay off.
+Build 27397682 provides the optional `vehicle-instances-v1` table in a local solo site. See the [staging3 service table](CAPABILITIES.md).
+
+- For a direct site placement with an empty class, DirtyLib looks up the exact format 2 definition in the game registry. It requires one matching definition and one matching item ID. A name alone never grants access. If the definition changes or loses its registration, discard the old handle and enumerate again.
+- Read format 2 poses, wheel load and contact by handle. Call `attachment(handle,0)` for the carrier and `attachment(handle,1)` for its first child. The lookup covers format 2 implements, native loader buckets, tools and trailers. A native tool can report its parent without providing a format 2 pose.
+- Call `axis` with a declared lever name. Clear your values when done. Leaving the seat clears its overrides. Losing game focus clears all overrides and blocks new ones until focus returns. A class and control pair stays reserved for its first owner. DirtyLib only changes existing cab input. It cannot create keyboard bindings or a station preview for a live import. Toggle writes and class-wide controls stay off.
 
 ## Earlier builds
 

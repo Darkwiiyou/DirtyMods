@@ -31,15 +31,16 @@ class QuietLaunch(unittest.TestCase):
         player.write_text("fullscreen = true\n")
         staged = self.stage / "out/home/456/settings.machine.toml"
         staged.parent.mkdir(parents=True)
-        staged.write_text("width = 900\nfullscreen = true\n[camera_distance]\ntractor = 2\n")
+        staged.write_text("width = 900\nfullscreen = true\nmusic = 0.750\n[camera_distance]\ntractor = 2\n")
         for _ in range(2):
             quiet_game._windowed_profiles(self.stage, self.env)
         for home in (self.stage / "out/home", self.root / "roaming/Dirt Town"):
             for name in ("local", "0", "123", "456"):
                 settings = tomllib.loads((home / name / "settings.machine.toml").read_text())
                 self.assertIs(settings["fullscreen"], False)
+                self.assertEqual(settings["music"], 0)
         self.assertEqual(tomllib.loads(staged.read_text()),
-                         {"width": 900, "fullscreen": False, "camera_distance": {"tractor": 2}})
+                         {"width": 900, "fullscreen": False, "music": 0.0, "camera_distance": {"tractor": 2}})
         self.assertEqual(player.read_text(), "fullscreen = true\n")
 
     def test_refuse_live_paths(self):

@@ -2,6 +2,8 @@
 #include "../src/station.cpp"
 #include <cassert>
 #include "station_27397682.hpp"
+#include "model_pose_27397682.hpp"
+#include "versioned_save_27397682.hpp"
 
 namespace game { void SetOfflineGameImage(uintptr_t); }
 
@@ -71,8 +73,9 @@ void checkSiteImage(uintptr_t base) {
     assert(!game::Ready());
 
     const uintptr_t site[]={b.cell_at.rva,b.put_cell.rva,b.ground_height.rva,b.discharge.rva,
-        0x1ef89d,0x1b66e60,0x1f4130,0x1cf1b5,0x1cf20c,0x33d894,0x55e844,0x6fbea5,0x114c968};
-    const uintptr_t drops[]={site3::parseFolders,0x45a576,0x45c7f0,0x543acb,0x543b08};
+        0x1ef89d,0x1b66e60,0x1f4130,0x1cf1b5,0x1cf20c,0x33d894,0x1a1ee15,0x1a48715,0x1612d8,0x55e844,0x6fbea5,0x114c968};
+    const uintptr_t drops[]={site3::parseFolders,0x45a576,0x45c7f0,0x543acb,0x543b08,
+        site3::refreshControls,0x94afae,0x94afcb,0x94afdf,0x31304};
     std::vector<unsigned char> data(imageSize);
     memcpy(data.data(),reinterpret_cast<const void*>(base),4096);
     const auto imageCopy=uintptr_t(data.data());
@@ -85,9 +88,56 @@ void checkSiteImage(uintptr_t base) {
             data[rva]^=1;
         }
     };
+    const uintptr_t diagnostics[]={0x3a1cf7,0x3a1d28,0x3a1d73,0x3a870f,0x3b2e21,0x5a19f0,0x5a1a06};
     check(site,site3::matches);
+    assert(!site3::diagnosticsMatch(imageCopy));
+    check(diagnostics,site3::diagnosticsMatch);
+    assert(site3::diagnosticsMatch(base));
+    const uintptr_t machinery[]={0x1ef87b,0x1cf1d6,0x1cf2ab,0x1bdb3f,0x474960,0x1f3776,0x1f3798,
+        0x1f37b4,site3::massSetter,0x1733335,0x1733438,0x17334c1,site3::touching,0x1bc70d,0x1bc727,site3::freeString};
+    assert(!site3::machineryMatch(imageCopy));
+    check(machinery,site3::machineryMatch);
+    assert(site3::machineryMatch(base));
+    const uintptr_t grains[]={site3::grainSync,0xf3fd0c,0xf3fd24,0xf3fd50,0xf3fd66,0x10b627c,0x10b62a1,
+        0x10b62ca,0x10b62e7,site3::grainOwner,0x1221141,0x1221183,0xfc290a,0x1df63e0,
+        0xfc2928,site3::grainRetire,0x13f7e26,0x13f7e38,0x13f7e60,0x13f7e79,0x13f7e89,
+        0x13f2ccd,0x13f7eb0,0x11c6580,0x11d3cb2};
+    assert(!site3::transfersMatch(imageCopy));
+    check(grains,site3::transfersMatch);
+    assert(site3::transfersMatch(base));
+    assert(*reinterpret_cast<const double*>(base+0x1df63e0)==dirtymaterials::grainVolume);
+    const uintptr_t pose[]={0xebe7a9,0xebe7c1,site3::draw,0x1e9281,0x1e6270,0x1e6ae0,0x1e6b84,
+        0x1e7043,0x1e72c9,0x42b539,0x42b565,0x42b61d,0x42b651,0x423319,0x423338,0x42336e,0x4234f6};
+    assert(!site3::poseMatch(imageCopy));
+    check(pose,site3::poseMatch);
+    assert(site3::poseMatch(base));
+    // A read-only image can retain its preferred base before relocation.
+    const auto dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    const auto nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
+    const auto method=*reinterpret_cast<const uintptr_t*>(base+site3::drawSlot);
+    assert(method==base+site3::draw || method==nt->OptionalHeader.ImageBase+site3::draw);
+    const uintptr_t saves[]={0xfa27be,0x10dfa72,0x1111ff7,0x1112000,0x111d150,0x111d1eb,0x111d401};
+    assert(!site3::savesMatch(imageCopy));
+    check(saves,site3::savesMatch);
+    assert(site3::savesMatch(base));
     check(drops,site3::importsMatch);
-    puts("PASS solo site and live import entries, rejected altered code and unrelated calls");
+
+    // A pending edit defers the refresh without changing the cached revision.
+    auto& revision=*reinterpret_cast<uint64_t*>(imageCopy+site3::controlsRevision);
+    revision=7;
+    static int refreshes=0;
+    auto refresh=+[]{++refreshes;};
+    drops::controlsPending=true;
+    data[site3::unsavedBindings]=1;
+    drops::refreshCabControls(imageCopy,refresh);
+    assert(drops::controlsPending && !refreshes && revision==7);
+    data[site3::unsavedBindings]=0;
+    drops::refreshCabControls(imageCopy,refresh);
+    assert(!drops::controlsPending && refreshes==1 && revision==UINT64_MAX);
+    revision=8;
+    drops::refreshCabControls(imageCopy,refresh);
+    assert(refreshes==1 && revision==8);
+    puts("PASS solo site, grain transfer, model pose, machinery, wheel diagnostics and live import entries, rejected altered code and unrelated calls");
 }
 
 void installedPair(const std::filesystem::path& folder) {
@@ -174,6 +224,10 @@ void checkServices() {
     assert(!api->axis("Test", "rover", "lift", 1));
     assert(DirtyLib_GetSimulationAPI(1)->publish(&spec) == DSIM_UNSUPPORTED);
     assert(!nativeReady && !dirtyvehicles::staging && !runningGearReady && !drops::enabled());
+    saveTest::exercise();
+    saveTest::serviceStatus();
+    stationLayout=&station97682;
+    poseTest::exercise();
     stationTest::exercise(api);
     stationLayout = nullptr;
     dirtycore::candidate = false;

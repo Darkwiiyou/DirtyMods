@@ -4,7 +4,6 @@
 
 namespace nativefamilies {
 namespace {
-Aliases aliases;
 Factory original{};
 uintptr_t moduleBase{};
 uintptr_t assignString{};
@@ -117,8 +116,8 @@ SharedSpec* findBucketSpec(SharedSpec* out, void* site, const NativeString* item
     return originalBucketSpec(out, site, item, fallback);
 }
 
-// On 27314317 the save writer copies the first string of the head's placement
-// (0x1033e3c). The spec reader's variant at +0x150 never reaches that record.
+// Both writers copy the first string of the head placement (27314317 at
+// 0x1033e3c, 27397682 at 0x1112000). The variant at +0x150 stays local.
 void replaceSpawnItem(void* site, void* result, std::string_view expected, const char* saved) {
     const auto& slots = *static_cast<Vector<size_t>*>(result);
     if (!slots.begin || slots.begin >= slots.end) return;
@@ -206,6 +205,7 @@ bool install() {
     };
     uintptr_t factory;
     if (match(station97682) && game::staging3::siteEnabled) {
+        if(!site3::savesMatch(base)) return false;
         factory = 0x10dbc60;
         assignString = 0x1c7d830;
         familyBuild = &station97682;

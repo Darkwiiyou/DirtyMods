@@ -10,9 +10,20 @@ struct Record {
     alignas(32) Vector<char> parsed[16]{};
     std::string title,series;
     uintptr_t definition=0;
+    bool savedRevision=false;
 };
 std::map<std::string,Record> records;
 std::atomic<bool> active{false};
+// Only the game message thread publishes drops and refreshes controls.
+bool controlsPending=false;
+void refreshCabControls(uintptr_t base,void (*refresh)()) {
+    if(!controlsPending || *reinterpret_cast<const uint8_t*>(base+site3::unsavedBindings))return;
+    // Appending items leaves the native mod revision unchanged. Invalidate
+    // only the controls list, then let Dirt Town apply defaults and player keys.
+    *reinterpret_cast<uint64_t*>(base+site3::controlsRevision)=UINT64_MAX;
+    refresh();
+    controlsPending=false;
+}
 bool enabled(){return active.load();}
 void report(Record& r,int state,const char* why) {
     r.receipt.state=state;
@@ -41,8 +52,13 @@ bool plain(const fs::path& file) {
     return flags!=INVALID_FILE_ATTRIBUTES && !(flags&FILE_ATTRIBUTE_REPARSE_POINT);
 }
 // Format-2 folders only. No native plugins or extra directories in an import root.
-bool content(const fs::path& root) {
+bool content(const fs::path& root,std::vector<fs::path>* files=nullptr) {
     if(!plain(root) || !plain(root/"vehicle") || !fs::is_regular_file(root/"vehicle/mod.toml")) return false;
+    if(files) {
+        if(!plain(root/"ready.ini") || !fs::is_regular_file(root/"ready.ini") || fs::file_size(root/"ready.ini")>65536)
+            return false;
+        files->push_back(root/"ready.ini");
+    }
     for(auto& entry:fs::directory_iterator(root))
         if(!plain(entry.path()) || (entry.path().filename()!="vehicle" && entry.path().filename()!="ready.ini")) return false;
     size_t count=0;
@@ -52,12 +68,14 @@ bool content(const fs::path& root) {
         if(entry.is_directory()) continue;
         if(!entry.is_regular_file() || entry.file_size()>128*1024*1024 ||
            (bytes+=entry.file_size())>256*1024*1024) return false;
+        if(files) files->push_back(entry.path());
         const auto ext=entry.path().extension();
         if(ext!=".toml" && ext!=".mesh" && ext!=".jpg" && ext!=".png" &&
            ext!=".luau" && ext!=".coarse" && ext!=".wav") return false;
     }
     return true;
 }
+#include "saved_revisions.inl"
 template<class T> struct Append {
     Vector<T>* dest;
     T* data=nullptr;
@@ -82,10 +100,12 @@ template<class T> struct Append {
 void rebase(GameString& dst,const GameString& src) {
     if(src.data==src.small) dst.data=dst.small;
 }
-void load(Record& r,const fs::path& root,const std::string& id,BoardSpan& board) {
+void load(Record& r,const fs::path& root,const std::string& id,BoardSpan& board,saved::Revision* revision) {
     auto reject=[&](const char* why){report(r,DIRTY_DROP_REJECTED,why);};
     auto manifest=root/"ready.ini";
-    if(!content(root)) return reject("Expected one complete vehicle folder with format-2 content");
+    if(revision && !revision->replay) {
+        if(!saved::inventory(root,id,revision->expected)) return reject("Cannot verify revision files");
+    } else if(!revision && !content(root)) return reject("Expected one complete vehicle folder with format-2 content");
     auto owner=field(manifest,L"Owner");
     r.title=field(manifest,L"Title");
     unsigned price{};
@@ -149,23 +169,33 @@ void load(Record& r,const fs::path& root,const std::string& id,BoardSpan& board)
     rebase(next.mod,incoming.mod);
     rebase(next.path,incoming.path);
     rows.data[rows.n]={incoming.id.data,r.title.c_str(),"",0x100,0};
-    auto inserted=listings.try_emplace(id,Listing{owner,id,r.title,static_cast<float>(price),true});
-    if(!inserted.second) return reject("Listing already owned");
+    Listing listing{owner,id,r.title,static_cast<float>(price),true};
+    const bool free=freeProfile();
     if(current){
-        inserted.first->second.profileMod.assign(incoming.mod.data,incoming.mod.length);
-        inserted.first->second.appliedPrice=freeProfile()?0.f:float(price);
+        listing.profileMod.assign(incoming.mod.data,incoming.mod.length);
+        listing.appliedPrice=free?0.f:float(price);
     }
-    // Allocate all replacement tables before inserting a shipment. No fallible work
-    // remains after mergeOffer commits, and no callback runs between publications.
-    if(!mergeOffer(table,inserted.first->second,freeProfile(),false,true)) {
+    auto inserted=listings.try_emplace(id,std::move(listing));
+    if(!inserted.second) return reject("Listing already owned");
+    // A failed archive, ID claim or shipment leaves the old rows intact.
+    auto sell=[&] {return mergeOffer(table,inserted.first->second,free,false,true);};
+    auto publish=[&] {return nativefamilies::aliases.publishProfile(id,owner,sell);};
+    bool ok=false;
+    try {ok=revision ? revision->publish(root,publish) : sell();}
+    catch(...) {listings.erase(inserted.first); throw;}
+    if(!ok) {
         listings.erase(inserted.first);
-        return reject("Station full or conflicting shipment");
+        return reject("Cannot retain revision, conflicting vehicle ID or station full");
     }
+    r.savedRevision=revision!=nullptr;
     r.definition=incoming.definition;
     items.publish();
     rows.publish();
+    if(current)controlsPending=true;
     board={rows.dest->begin,rows.n+1};
     inserted.first->second.pending=false;
+    if(revision) Log("Saved revision %s: %s",id.c_str(),revision->recovered ?
+        "recovered original files from saved-revisions" : revision->replay ? "verified working files" : "stored original files");
     report(r,DIRTY_DROP_PUBLISHED,"Published definition, board, offer and shipment");
 }
 bool stillRegistered(const std::string& id) {
@@ -184,6 +214,14 @@ void admit(const fs::path& source,const fs::path& library,const std::string& id,
     const auto target=library/id;
     bool copied=false;
     try {
+        saved::Revision revision(library,id);
+        const bool current=stationLayout==&station97682;
+        if(current && (source==revision.archive || fs::exists(revision.archive))) {
+            r.savedRevision=true;
+            const auto original=revision.select(target);
+            if(original.empty()) return report(r,DIRTY_DROP_REJECTED,"Missing or changed saved revision. Restore the original files before opening the site");
+            return load(r,original,id,board,&revision);
+        }
         if(source!=target) {
             if(!content(source)) return report(r,DIRTY_DROP_REJECTED,"Incomplete or unsupported drop folder");
             fs::create_directories(library);
@@ -194,7 +232,7 @@ void admit(const fs::path& source,const fs::path& library,const std::string& id,
             fs::rename(staging,target);
             copied=true;
         }
-        load(r,target,id,board);
+        load(r,target,id,board,current?&revision:nullptr);
     } catch(const std::exception&) {report(r,DIRTY_DROP_REJECTED,"Import failed, check complete package");}
     if(copied && r.receipt.state!=DIRTY_DROP_PUBLISHED) {
         std::error_code ec;
@@ -209,12 +247,21 @@ void scan(BoardSpan& board) {
     try {
         const auto home=settingsFile().parent_path();
         const auto library=home/"revisions";
-        for(const auto& root:std::array<fs::path,2>{library, home/"drops"}) {
-            if(!plain(root) || !fs::is_directory(root)) continue;
+        const bool current=stationLayout==&station97682;
+        const auto originals=home/"saved-revisions";
+        for(const auto& root:std::array<fs::path,3>{originals,library,home/"drops"}) {
+            const bool archive=root==originals;
+            if(archive && !current) continue;
+            if(!fs::exists(root)) continue;
+            if(!plain(root) || !fs::is_directory(root)) {
+                if(archive) {saved::state=saved::State::conflict; return;}
+                continue;
+            }
             std::vector<fs::path> paths;
             for(const auto& entry:fs::directory_iterator(root)) {
-                if(!validId(entry.path().filename().u8string()) || !plain(entry.path()) ||
-                   !fs::is_regular_file(entry.path()/"ready.ini")) continue;
+                if(!validId(entry.path().filename().u8string())) continue;
+                // Even an incomplete archive reserves the accepted ID.
+                if(!archive && (!plain(entry.path()) || !fs::is_regular_file(entry.path()/"ready.ini"))) continue;
                 paths.push_back(entry.path());
             }
             std::sort(paths.begin(),paths.end());
@@ -224,19 +271,34 @@ void scan(BoardSpan& board) {
                 if(records.count(id)) continue;
                 // Startup registration includes the game's cab binding pass.
                 // Never import an inbox copy over a startup-owned definition.
-                if((id=="lvsr_test_r1" || id=="xl_loader_r1" || id=="xl_loader_r2") && isProfileItem(id.c_str())) continue;
+                if((id=="lvsr_test_r1" || id=="xl_loader_r1" || id=="xl_loader_r2") && isProfileItem(id.c_str())) {
+                    if(archive) {
+                        if(saved::state!=saved::State::conflict) Log("Saved revision %s conflicts with a startup profile",id.c_str());
+                        saved::state=saved::State::conflict;
+                    }
+                    continue;
+                }
                 if(records.size()>=limit) {
                     static bool warned=false;
                     if(!warned) Log("Drop limit reached, remaining packages deferred");
-                    warned=true; return;
+                    warned=true;
+                    if(current && root!=home/"drops") saved::state=saved::State::conflict;
+                    break;
                 }
                 game::Update();
                 dirtyvehicles::World world;
                 if(game::Session() && !dirtyvehicles::currentWorld(world)) return;
                 admit(path,library,id,board);
+                if(current && root!=home/"drops" && records.at(id).receipt.state!=DIRTY_DROP_PUBLISHED)
+                    saved::state=saved::State::conflict;
             }
         }
-    } catch(const std::exception&) {Log("Vehicle drop folder unavailable");}
+        if(current && saved::state!=saved::State::conflict)
+            saved::state=saved::State::ready;
+    } catch(const std::exception&) {
+        if(stationLayout==&station97682) saved::state=saved::State::conflict;
+        Log("Vehicle drop folder unavailable");
+    }
 }
 }
 extern "C" __declspec(dllexport) int DirtyLib_DropStatusV1(const char* id,DirtyDropReceipt* out) {

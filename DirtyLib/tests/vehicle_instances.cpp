@@ -15,6 +15,7 @@ std::array<uintptr_t,2> machines{};
 std::array<double,2> zPosition{};
 int seatIndex=1;
 uintptr_t walker=44;
+bool placed=false;
 const char* names[]={"first","second"};
 template<class T> void writeAt(char* dest,size_t offset,T value){memcpy(dest+offset,&value,sizeof value);}
 template<class T> void vectorAt(char* dest,size_t offset,T* first,size_t n){
@@ -57,13 +58,14 @@ uintptr_t Machine(size_t i){return i<machines.size()?machines[i]:0;}
 bool MachineName(size_t i,char* out,size_t n){return i<2 && !strcpy_s(out,n,names[i]);}
 bool MachineClass(size_t i,char* out,size_t n){
     if(i>=2)return false;
-    return !strcpy_s(out,n,machines[i]==uintptr_t(replacement.data())?"stock_hauler":"fixture");
+    return !strcpy_s(out,n,placed?"":machines[i]==uintptr_t(replacement.data())?"stock_hauler":"fixture");
 }
 bool MachinePos(size_t i,Vec3& p){if(i>=2)return false;p={0.,2.,zPosition[i]};return true;}
 int Seat(){return seatIndex;}
-bool MapRect(double&,double&,double&,double&){return false;}
+bool materialGrid=false;
+bool MapRect(double& x,double& z,double& xx,double& zz){x=z=0;xx=zz=2;return materialGrid;}
 bool GroundHeight(double,double,float&){return false;}
-uintptr_t Fn(const Code&){return 0;}
+uintptr_t Fn(const Code& c){return materialGrid&&(&c==&B().cell_at||&c==&B().put_cell)?1:0;}
 }
 
 int main(){
@@ -108,6 +110,20 @@ int main(){
     DirtyWheelContact w{};
     assert(api->wheel(b,0,&w)&&w.touching&&w.normalLoad==1200 && api->wheel(a,1,&w)&&!w.touching);
     assert(!api->wheel(b,2,&w)&&!api->wheel(b,-1,&w));
+    // The legacy reader still uses 128-byte bodies, with its own contact array.
+    std::array<char,2*0x1a0> legacyContacts{};
+    dirtywheels::Pose legacyHubs[2]{};
+    for(int i=0;i<3;++i)legacyHubs[0].axes[i][i]=1;
+    float springs[]={120000,210000},dampers[]={5000,7800};
+    writeAt(legacyContacts.data(),0,17u);
+    writeAt(body.data(),0,17u);
+    writeAt(body.data(),0x20,legacyHubs[0]);
+    vectorAt(first.data(),0xef8,legacyContacts.data(),legacyContacts.size());
+    vectorAt(first.data(),0xf8,legacyHubs,2);
+    vectorAt(first.data(),0x278,springs,2);
+    vectorAt(first.data(),0x290,dampers,2);
+    wheelMotion.size=sizeof(wheelMotion);
+    assert(diagnostics->wheelMotion(a,0,&wheelMotion)==1&&wheelMotion.bodyId==17&&wheelMotion.tick==10);
     DirtyVehicleVec velocity{};
     assert(!api->velocity(a,&velocity));
     zPosition[0]=1;tick(40);
@@ -207,6 +223,7 @@ int main(){
     dirtyvehicles::messageThread=GetCurrentThreadId();
     siteMemory[8]=1;assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_SOLO_SITE);siteMemory[8]=0;
     assert(state(DIRTY_SERVICE_OBSERVED_LIFECYCLE)==DIRTY_CAP_READY);
+    assert(state(DIRTY_SERVICE_WHEEL_DIAGNOSTICS)==DIRTY_CAP_UNSUPPORTED);
     assert(state(DIRTY_SERVICE_SIMULATION)==DIRTY_CAP_UNSUPPORTED);
     assert(state(DIRTY_SERVICE_SIMULATION_SDK)==DIRTY_CAP_READY);
     assert(state(DIRTY_SERVICE_MATERIAL_TRANSFER)==DIRTY_CAP_UNSUPPORTED);
@@ -322,8 +339,46 @@ int main(){
     game::staging3::siteEnabled=true;
     assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_READY&&capability.build==27397682);
     assert(state(DIRTY_SERVICE_WHEELS)==DIRTY_CAP_READY);
+    assert(state(DIRTY_SERVICE_WHEEL_DIAGNOSTICS)==DIRTY_CAP_UNSUPPORTED);
+    site3::diagnosticsEnabled=true;
+    assert(state(DIRTY_SERVICE_WHEEL_DIAGNOSTICS)==DIRTY_CAP_READY);
+    dirtyvehicles::messageThread=0;
+    assert(state(DIRTY_SERVICE_WHEEL_DIAGNOSTICS)==DIRTY_CAP_GAME_THREAD);
+    dirtyvehicles::messageThread=GetCurrentThreadId();
+    siteMemory[8]=1;
+    assert(state(DIRTY_SERVICE_WHEEL_DIAGNOSTICS)==DIRTY_CAP_SOLO_SITE);
+    siteMemory[8]=0;
     assert(state(DIRTY_SERVICE_RUNNING_GEAR)==DIRTY_CAP_REGISTER);
     assert(state(DIRTY_SERVICE_MATERIAL_TRANSFER)==DIRTY_CAP_UNSUPPORTED);
+    dirtymaterials::stagingGrains=dirtymaterials::grainProfile(0,true);
+    dirtyvehicles::messageThread=0;
+    assert(state(DIRTY_SERVICE_MATERIAL_TRANSFER)==DIRTY_CAP_GAME_THREAD);
+    dirtyvehicles::messageThread=GetCurrentThreadId();
+    siteMemory[8]=1;assert(state(DIRTY_SERVICE_MATERIAL_TRANSFER)==DIRTY_CAP_SOLO_SITE);siteMemory[8]=0;
+    assert(state(DIRTY_SERVICE_MATERIAL_TRANSFER)==DIRTY_CAP_CONFLICT); // No terrain in this fixture.
+    {
+        auto& build=game::fixture();
+        const auto saved=build;
+        build.materials=0x3218;build.tally=0x1d068;build.ground=0x39d0;
+        char materials[3*0x170]{};double ledger[3]{};
+        const char* labels[]={"sand","ice","rock"};float densities[]={1600,917,2700};
+        for(int i=0;i<3;++i){
+            writeAt(materials,0x170*i,labels[i]);writeAt(materials,0x170*i+8,strlen(labels[i]));
+            writeAt(materials,0x170*i+0x44,densities[i]);
+        }
+        auto p=siteMemory.data();
+        vectorAt(p,build.materials,materials,sizeof materials);vectorAt(p,build.tally,ledger,3);
+        writeAt(p,build.ground+0x9c,8u);writeAt(p,build.ground+0xa0,8u);writeAt(p,build.ground+0xa4,1u);
+        game::materialGrid=true;
+        assert(state(DIRTY_SERVICE_MATERIAL_TRANSFER)==DIRTY_CAP_READY);
+        writeAt(p,0x4fd0,uintptr_t(1));
+        assert(state(DIRTY_SERVICE_MATERIAL_TRANSFER)==DIRTY_CAP_CONFLICT);
+        assert(state(DIRTY_SERVICE_MATERIAL_PROPERTIES)==DIRTY_CAP_READY);
+        writeAt(p,0x4fd0,uintptr_t(0));
+        game::materialGrid=false;build=saved;
+        dirtyterrain::context.lastTick=-1;
+    }
+    dirtymaterials::stagingGrains={};
     assert(state(DIRTY_SERVICE_MACHINERY)==DIRTY_CAP_UNSUPPORTED);
     assert(state(DIRTY_SERVICE_IMPORT)==DIRTY_CAP_DISABLED);
     drops::active=true;
@@ -348,6 +403,34 @@ int main(){
         vectorAt(m,0x1940,stageBody.data(),stageBody.size());
         vectorAt(m,0xf20,stageWheels.data(),stageWheels.size());
     }
+    placed=true;
+    // A site placement has an empty class and a user-chosen name. Resolve
+    // the item by the registered definition, including when a twin exists.
+    assert(api->enumerate(rows,2)==2 && !strcmp(rows[0].vehicleClass,"fixture"));
+    a=rows[0].handle;b=rows[1].handle;
+    assert(a!=b && api->seat()==b && api->pose(a,0,&pose) && api->wheel(b,0,&w));
+    assert(api->axis("Test",a,"throttle",.6f) && !api->axis("Rival",b,"throttle",1));
+    step(machines[0]);assert(dispatched==.6f);
+    step(machines[1]);assert(dispatched==.9f);
+    VehicleItem ambiguous[]={item,item};
+    assert(copy(ambiguous[1].id,"other",5));
+    vectorAt(registry.data(),0x30,ambiguous,2);
+    assert(!api->pose(a,0,&pose) && !api->axis("Test",a,"throttle",1));
+    assert(api->enumerate(rows,2)==2 && !rows[0].vehicleClass[0]);
+    auto unknown=rows[0].handle;
+    ambiguous[1]=item;
+    ambiguous[1].definition=uintptr_t(replacement.data());
+    assert(!api->pose(api->atSlot(0),0,&pose)); // same ID on two definitions
+    ambiguous[1].definition=item.definition;
+    assert(copy(ambiguous[1].id,"other",5));
+    vectorAt(registry.data(),0x30,&item,1);
+    assert(api->atSlot(0)!=unknown && api->atSlot(0)!=a);
+    step(machines[0]);assert(dispatched==.9f);
+    placed=false;
+    // A conflicting nonempty class must never grant profile access.
+    vectorAt(registry.data(),0x30,&ambiguous[1],1);
+    assert(!api->pose(api->atSlot(0),0,&pose));
+    vectorAt(registry.data(),0x30,&item,1);
     assert(api->enumerate(rows,2)==2);
     a=rows[0].handle;b=rows[1].handle;
     assert(api->pose(a,0,&pose)&&pose.origin.z==4&&api->wheel(a,0,&w)&&w.touching);
@@ -356,11 +439,75 @@ int main(){
     loads[0]=-1;assert(!api->wheel(a,0,&w));loads[0]=originalLoad;
     contacts[0]=2;assert(!api->wheel(a,0,&w));contacts[0]=1;
     assert(sim->hub(a,105,0,&h)==DSIM_OK && h.center.z==9.5 && h.normalLoadN==loads[0]);
+    // The second wheel belongs to a rotated second body. Its up axis is
+    // world Z, so measuring height along world Y would give the wrong answer.
+    std::array<char,2*224> bodies{};
+    memcpy(bodies.data(),stageBody.data(),stageBody.size());
+    dirtywheels::Pose rotated{},moving[2]={legacyHubs[0],{}};
+    rotated.axes[0][1]=rotated.axes[1][2]=rotated.axes[2][0]=1;
+    rotated.pos[0]=2;rotated.pos[1]=3;rotated.pos[2]=4;
+    moving[0].pos[2]=12;
+    moving[1].axes[0][1]=moving[1].axes[1][0]=1;
+    moving[1].axes[2][2]=-1;
+    moving[1].pos[0]=2;moving[1].pos[1]=4;moving[1].pos[2]=7;
+    writeAt(bodies.data(),224,98u);
+    writeAt(bodies.data(),224+0x20,rotated);
+    writeAt(stageWheels.data(),0x1a0,98u);
+    vectorAt(first.data(),0x1940,bodies.data(),bodies.size());
+    vectorAt(first.data(),0xf8,moving,2);
+    vectorAt(second.data(),0x278,springs,2);
+    vectorAt(second.data(),0x290,dampers,2);
+    assert(diagnostics->wheelMotion(b,0,&wheelMotion)==1&&wheelMotion.hub.z==9.5);
+    assert(diagnostics->wheelMotion(a,0,&wheelMotion)==1&&wheelMotion.hub.z==12&&wheelMotion.touching);
+    assert(diagnostics->wheelMotion(a,1,&wheelMotion)==1&&!wheelMotion.touching);
+    assert(DirtyLib_GetWheelOwnerV1(a,1,&owner)&&owner==1&&wheelMotion.body==owner&&wheelMotion.bodyId==98);
+    assert(wheelMotion.tick==105&&wheelMotion.normalLoad==loads[1]&&wheelMotion.hubHeight==3&&
+           wheelMotion.forward.x==1&&std::abs(wheelMotion.rollRadians-std::acos(0.))<1.e-9&&
+           wheelMotion.springNPerM==springs[1]&&wheelMotion.damperNsPerM==dampers[1]);
+    auto reject=[&](int i){
+        const auto before=wheelMotion;
+        assert(diagnostics->wheelMotion(a,i,&wheelMotion)==0&&!memcmp(&before,&wheelMotion,sizeof(before)));
+    };
+    reject(-1);reject(2);reject(64);
+    assert(diagnostics->wheelMotion(a,0,nullptr)==-1);
+    site3::diagnosticsEnabled=false;reject(0);site3::diagnosticsEnabled=true;
+    dirtyvehicles::messageThread=0;reject(0);dirtyvehicles::messageThread=GetCurrentThreadId();
+    writeAt(bodies.data(),224,37u);reject(0);assert(!DirtyLib_GetWheelOwnerV1(a,0,&owner));
+    writeAt(bodies.data(),224,98u);
+    writeAt(stageWheels.data(),0x1a0,99u);reject(1);
+    writeAt(stageWheels.data(),0x1a0,UINT32_MAX);reject(1);
+    writeAt(stageWheels.data(),0x1a0,98u);
+    contacts[0]=2;reject(0);contacts[0]=1;
+    loads[0]=-1;reject(0);loads[0]=originalLoad;
+    springs[0]=NAN;reject(0);springs[0]=120000;
+    dampers[1]=-1;reject(1);dampers[1]=7800;
+    moving[0].pos[2]=INFINITY;reject(0);moving[0].pos[2]=12;
+    moving[0].axes[1][1]=0;moving[0].axes[1][0]=1;reject(0);moving[0]=legacyHubs[0];
+    vectorAt(first.data(),0x290,dampers,1);reject(0);
+    vectorAt(first.data(),0x290,dampers,2);
+    vectorAt(first.data(),0x1940,bodies.data(),bodies.size()-1);reject(0);
+    vectorAt(first.data(),0x1940,stageBody.data(),stageBody.size());
+    vectorAt(first.data(),0xf8,hubs,2);
+    writeAt(stageWheels.data(),0x1a0,0u);
+    assert(diagnostics->wheelMotion(a,0,&wheelMotion)==1);
     assert(!api->axis("Test",a,"attach",1));
     label(1,"throttle");assert(!api->axis("Test",a,"throttle",1));label(1,"steer");
     assert(api->axis("Test",a,"throttle",-.4f));
     step(machines[0]);assert(dispatched==-.4f&&pedal==.4f&&cab.levers[0]==.9f);
     step(machines[1]);assert(dispatched==.9f);
+    assert(api->axis("Test",b,"throttle",.7f));
+    seatIndex=0;
+    step(machines[1]);assert(dispatched==.9f && !api->clearAxis("Test",b,"throttle"));
+    step(machines[0]);assert(dispatched==-.4f);
+    runtimeadapter::fixtureFocus=false;
+    runtimeadapter::poll();
+    assert(!api->axis("Test",a,"throttle",.7f));
+    runtimeadapter::fixtureFocus=true;
+    step(machines[0]);assert(dispatched==.9f);
+    assert(api->axis("Test",a,"throttle",.4f));
+    assert(!api->clearAxis("Rival",a,"throttle") && api->clearAxis("Test",a,"throttle"));
+    step(machines[0]);assert(dispatched==.9f);
+    assert(api->axis("Test",a,"throttle",.4f));
     runtimeadapter::events.availability(DIRTY_RUNTIME_READY,"test");
     runtimeadapter::original=+[](uintptr_t){};
     runtimeadapter::installed=true;
@@ -380,6 +527,142 @@ int main(){
     writeAt(first.data(),0x1930,uintptr_t(0));
     step(machines[0]);assert(dispatched==.9f&&api->atSlot(0)!=a);
     assert(sim->inspect(a,&instance)==DSIM_STALE);
+    reject(0);
+    assert(!diagnostics->wheelMotion(api->atSlot(0),0,&wheelMotion));
+    assert(diagnostics->timing(DPROF_MACHINE_STEP,&timing)==1&&timing.calls>0&&timing.recentCount>0);
+    puts("PASS 27397682 diagnostics: twin hubs, rotated body, roll, suspension, invalid data, guards and stale handles");
+    // Machinery shares the staging cab provider. Only the last native calls
+    // for the mass setter, material name and step use fixture functions.
+    ++walker;tick(120);placed=true;
+    assert(copy(item.id,"twins",5));
+    assert(copy(type,"twins",5));
+    for(auto m:{first.data(),second.data()})writeAt(m,0x1930,definition.data());
+    assert(api->enumerate(rows,2)==2&&!strcmp(rows[0].vehicleClass,"twins"));
+    a=rows[0].handle;b=rows[1].handle;
+    DirtyMachinerySpec rig{sizeof(rig),"twins",2,2,2,2,{"throttle","lift"},
+        {{0,"frame",2,3,4,600},{1,"bin",1,2,3,300}},2,.6f};
+    DirtyMachineryCommand packet{sizeof(packet),1,1,{.65f},{120,60}};
+    assert(machinery->registerRig("Rig",&rig)==0&&machinery->submit("Rig",a,&packet)==0);
+    site3::machineryEnabled=true;
+    machineryadapter::hooked=false;
+    assert(state(DIRTY_SERVICE_MACHINERY)==DIRTY_CAP_REGISTER);
+    assert(machinery->registerRig("Rig",&rig)==-2&&state(DIRTY_SERVICE_MACHINERY)==DIRTY_CAP_CONFLICT);
+    writeAt(gameImage.data(),site3::vehicleTable+24,image+site3::step);
+    assert(api->axis("Rig",a,"lift",.25f));
+    assert(machinery->registerRig("Other",&rig)==-2);
+    assert(machinery->registerRig("Rig",&rig)==1&&machinery->registerRig("Rig",&rig)==1);
+    assert(state(DIRTY_SERVICE_MACHINERY)==DIRTY_CAP_READY);
+    assert(!api->axis("Other",b,"throttle",.5f)&&machinery->submit("Other",a,&packet)==-2);
+    auto badRig=rig;badRig.wheelCount=4;assert(machinery->registerRig("Rig",&badRig)==-2);
+    static float lift=0;
+    machineryadapter::original=+[](char*,void*,float,const dirtymachinery::CabInput* c){
+        dispatched=c?c->levers[0]:-9;lift=c?c->levers[3]:-9;
+        if(c)std::memcpy(&pedal,c->base+0x3c,sizeof(pedal));
+    };
+    std::array<char,2*0x1c0> defs{};
+    vectorAt(definition.data(),0x20,defs.data(),defs.size());
+    for(int i=0;i<2;++i){
+        const auto& c=rig.carriers[i];
+        auto entry=defs.data()+i*0x1c0;
+        assert(copy(*reinterpret_cast<GameString*>(entry),c.name,strlen(c.name)));
+        writeAt(entry,0x20,i?500.f:1000.f);
+    }
+    std::array<char,4*224> pairs{};
+    vectorAt(first.data(),0x1940,pairs.data(),448);
+    vectorAt(second.data(),0x1940,pairs.data()+448,448);
+    float k[]={30000,10000,70000,30000},d[]={400,200,800,300};
+    vectorAt(first.data(),0x278,k,2);vectorAt(first.data(),0x290,d,2);
+    vectorAt(second.data(),0x278,k+2,2);vectorAt(second.data(),0x290,d+2,2);
+    std::array<char,0x50> physics{},manager{};
+    std::array<char,0xe0> system{};
+    static char nativeBodies[4][0x90]{},motions[4][0x90]{};
+    char* entries[4]{};
+    writeAt(siteMemory.data(),0x28,physics.data());
+    writeAt(physics.data(),0x38,system.data());writeAt(system.data(),0xd8,manager.data());
+    writeAt(manager.data(),0,size_t(4));writeAt(manager.data(),0x10,&entries[0]);
+    for(int i=0;i<4;++i){
+        auto id=0x800000u+i;
+        writeAt(pairs.data(),224*i,id);
+        entries[i]=nativeBodies[i];
+        writeAt(entries[i],0x80,id);writeAt(entries[i],0x58,&motions[i][0]);
+        writeAt(motions[i],0x58,1.f/(i%2?500:1000));
+        for(int j=0;j<3;++j)writeAt(motions[i],0x20+j*4,1.f/float(100+100*j));
+        writeAt(motions[i],0x3c,1.f);
+    }
+    // A 45 degree turn gives a nonzero cross term in the unloaded tensor.
+    writeAt(motions[0],0x38,.38268343f);writeAt(motions[0],0x3c,.92387953f);
+    static int writes=0;
+    static dirtymachinery::MassProperties applied[4]{};
+    machineryadapter::profile::fixtureSetMass=+[](void* p,unsigned axes,const dirtymachinery::MassProperties* props){
+        assert(axes==0x3f);
+        int i=0;while(i<4&&motions[i]!=p)++i;
+        assert(i<4);applied[i]=*props;++writes;writeAt(motions[i],0x58,1.f/props->kg);
+    };
+    machineryadapter::profile::fixtureContact=+[](GameString* s,const uintptr_t* host,int i){
+        assert(host[2]==game::Session()&&host[1]==machines[0]&&(i==0||i==1));
+        assert(copy(*s,i?"soil":"",i?4:0));return s;
+    };
+    assert(machinery->bodyContact(a,0,&pressed)==1&&!pressed);
+    assert(machinery->bodyContact(a,1,&pressed)==1&&pressed&&machinery->bodyContact(a,2,&pressed)==-1);
+    float values[]={0,.5f,1};
+    vectorAt(first.data(),0x1a10,values,3);writeAt(channels,4*0xb0+0xa8,2);
+    assert(machinery->cabToggle(a,"attach",&pressed)==1&&pressed);
+    values[2]=.5f;assert(machinery->cabToggle(a,"attach",&pressed)==1&&!pressed);
+    values[2]=NAN;assert(!machinery->cabToggle(a,"attach",&pressed));values[2]=1;
+    writeAt(channels,4*0xb0+0xa8,3);assert(!machinery->cabToggle(a,"attach",&pressed));
+    label(1,"attach");assert(!machinery->cabToggle(a,"attach",&pressed));label(1,"steer");
+    assert(!machinery->cabToggle(a,"missing",&pressed));
+    vectorAt(first.data(),0xf20,stageWheels.data(),0x1a0);
+    assert(machinery->submit("Rig",a,&packet)==-2);
+    vectorAt(first.data(),0xf20,stageWheels.data(),stageWheels.size());
+    label(3,"wrong");assert(machinery->submit("Rig",a,&packet)==-2);label(3,"lift");
+    auto name0=defs[16];defs[16]='x';assert(machinery->submit("Rig",a,&packet)==-2);defs[16]=name0;
+    packet.kg[0]=601;assert(machinery->submit("Rig",a,&packet)==-1);packet.kg[0]=120;
+    packet.kg[1]=NAN;assert(machinery->submit("Rig",a,&packet)==-1);packet.kg[1]=60;
+    auto failBatch=[&](){
+        assert(machinery->submit("Rig",a,&packet)==1);step(machines[0]);
+        assert(!writes&&dispatched==.9f&&k[0]==30000&&d[1]==200);
+    };
+    writeAt(entries[1],0x80,1u);failBatch();writeAt(entries[1],0x80,0x800001u);
+    writeAt(motions[1],0x58,0.f);failBatch();writeAt(motions[1],0x58,1.f/500);
+    writeAt(motions[1],0x20,NAN);failBatch();writeAt(motions[1],0x20,.01f);
+    writeAt(motions[1],0x3c,0.f);failBatch();writeAt(motions[1],0x3c,1.f);
+    vectorAt(first.data(),0x290,d,1);failBatch();vectorAt(first.data(),0x290,d,2);
+    assert(machinery->submit("Rig",a,&packet)==1);
+    step(machines[0]);assert(dispatched==.65f&&pedal==.65f&&lift==.25f&&cab.levers[0]==.9f&&!cab.levers[3]);
+    auto closeFloat=[](float a,float b){return std::abs(a-b)<.001f;};
+    assert(writes==2&&applied[0].kg==1120&&applied[1].kg==560);
+    assert(closeFloat(applied[0].inertia[0][0],400)&&closeFloat(applied[0].inertia[0][1],-50)&&
+           closeFloat(applied[0].inertia[1][1],350)&&closeFloat(applied[1].inertia[0][0],165));
+    const float omega=6.2831853f*2;
+    assert(closeFloat((k[0]+k[1])/(omega*omega),1680)&&closeFloat(k[0]/k[1],3)&&closeFloat(d[0]/(1.2f*omega),1260));
+    step(machines[0]);step(machines[1]);assert(writes==2&&dispatched==.9f&&k[2]==70000);
+    assert(machinery->clear("Other",a)==-2&&machinery->clear("Rig",a)==1);
+    step(machines[0]);assert(dispatched==.9f&&writes==2);
+    packet.kg[0]=packet.kg[1]=0;packet.axisMask=0;
+    assert(machinery->submit("Rig",a,&packet)==1);step(machines[0]);
+    assert(writes==4&&applied[0].kg==1000&&applied[1].kg==500&&closeFloat(applied[0].inertia[0][0],150));
+    assert(closeFloat((k[0]+k[1])/(omega*omega),1500)&&closeFloat(k[0]/k[1],3));
+    packet.axisMask=1;packet.applyPayload=0;packet.axes[0]=-.4f;
+    assert(machinery->submit("Rig",b,&packet)==1);
+    tick(122);step(machines[1]);assert(dispatched==-.4f&&pedal==.4f&&writes==4);
+    tick(123);step(machines[1]);assert(dispatched==.9f);
+    assert(machinery->submit("Rig",a,&packet)==1);
+    seatIndex=1;step(machines[0]);assert(dispatched==.9f&&!lift);
+    assert(machinery->submit("Rig",b,&packet)==1);
+    runtimeadapter::fixtureFocus=false;runtimeadapter::poll();
+    assert(!machinery->submit("Rig",b,&packet));runtimeadapter::fixtureFocus=true;
+    step(machines[1]);assert(dispatched==.9f);
+    dirtyvehicles::messageThread=0;
+    assert(state(DIRTY_SERVICE_MACHINERY)==DIRTY_CAP_GAME_THREAD&&!machinery->submit("Rig",a,&packet));
+    dirtyvehicles::messageThread=GetCurrentThreadId();
+    siteMemory[8]=1;assert(state(DIRTY_SERVICE_MACHINERY)==DIRTY_CAP_SOLO_SITE&&!machinery->submit("Rig",a,&packet));
+    siteMemory[8]=0;assert(!machinery->submit("Rig",a,&packet)&&!machinery->clear("Rig",b));
+    a=api->atSlot(0);assert(machinery->submit("Rig",a,&packet)==1);
+    tick(1);step(machines[0]);assert(dispatched==.9f&&!machinery->submit("Rig",a,&packet));
+    assert(diagnostics->timing(DPROF_PAYLOAD,&timing)&&timing.calls>=8);
+    puts("PASS 27397682 machinery: cab, contacts, ownership, preflight, rotated inertia, split suspension, twins and expiry");
+
     // Native trailer and hauler have no format 2 definition. Only a trailer
     // can supply the parent field. A detached or foreign child must not match.
     ++walker;tick(108);
@@ -392,6 +675,22 @@ int main(){
     assert(!api->attachment(a,1)&&!api->attachment(b,0));
     writeAt(second.data(),0xff0,machines[0]);writeAt(second.data(),0,image+0x1f04670);
     assert(!api->attachment(a,1)&&!api->attachment(b,0));
+    // Only verified tool types may read the carrier. Reject dangling and
+    // self references, even when the stock tool has no placement class.
+    placed=true;
+    for(auto table:{0x1f01c70,0x1f02ed0}){
+        writeAt(second.data(),0,image+table);
+        writeAt(second.data(),0xff0,machines[0]);
+        a=api->atSlot(0);b=api->atSlot(1);
+        assert(api->attachment(a,1)==b && api->attachment(b,0)==a);
+        assert(!api->pose(b,0,&pose) && !api->attachment(a,2));
+        for(auto invalid:{uintptr_t(0),machines[1],uintptr_t(1234)}){
+            writeAt(second.data(),0xff0,invalid);
+            assert(!api->attachment(a,1) && !api->attachment(b,0));
+        }
+    }
+    tick(1);assert(!api->position(a,&position)&&api->atSlot(0)!=a);
+    walker=machines[0];assert(!api->atSlot(0));
     siteMemory[9]=1;assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_SOLO_SITE);
     puts("PASS 27397682 cab isolation, handles, bodies, wheel ownership, contacts, limits and solo checks");
 }
