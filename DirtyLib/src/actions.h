@@ -18,6 +18,8 @@ void visit(DirtyVisitAction visitor, void* context) {
 }
 
 int queue(const char* owner, const char* key) {
+    if (dirtycore::candidate && (!runtimeadapter::initialized || dirtycore::failure || !dirtyvehicles::messageThread))
+        return 0;
     if (!identifier(owner) || !identifier(key)) return 0;
     std::lock_guard guard(registryLock);
     auto it = menus.find({owner, key});

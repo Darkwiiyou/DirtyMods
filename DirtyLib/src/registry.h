@@ -15,6 +15,9 @@ struct Listing {
     std::string lastStatus;
     float registeredPrice=price;
     bool trailer=false;
+    std::string profileMod;
+    const char* publishedTag = nullptr;
+    float appliedPrice = 0;
 };
 struct MenuEntry {
     std::string owner,key,label;
@@ -36,6 +39,7 @@ bool identifier(const char* p) {
     return true;
 }
 int registerListing(const char* owner,const char* id,const char* text,float price,int delivery,bool trailer) {
+    if (!dirtycore::acceptsListings()) return 0;
     if (!identifier(owner)||!identifier(id)||!text||strlen(text)>1024||!std::isfinite(price)||price<0) return 0;
     std::lock_guard guard(registryLock);
     auto [it,added]=listings.try_emplace(id,Listing{owner,id,text,price,delivery!=0});
@@ -47,7 +51,7 @@ int registerOffer(const char* owner,const char* id,const char* text,float price,
     return registerListing(owner,id,text,price,delivery,false);
 }
 int setPrice(const char* owner,const char* id,float price) {
-    if (!identifier(owner)||!identifier(id)||!std::isfinite(price)||price<0) return 0;
+    if (!dirtycore::acceptsListings() || !identifier(owner)||!identifier(id)||!std::isfinite(price)||price<0) return 0;
     std::lock_guard guard(registryLock);
     auto it=listings.find(id);
     if(it==listings.end()||it->second.owner!=owner) return 0;
@@ -55,6 +59,7 @@ int setPrice(const char* owner,const char* id,float price) {
     return 1;
 }
 int registerAxis(const char* owner,const char* vehicle,const char* name,float value) {
+    if (dirtycore::candidate) return 0;
     if(!identifier(owner)||!identifier(vehicle)||!identifier(name)||!std::isfinite(value)||fabs(value)>1) return 0;
     std::lock_guard guard(registryLock);
     auto claim=instanceClaims.find({vehicle,name});

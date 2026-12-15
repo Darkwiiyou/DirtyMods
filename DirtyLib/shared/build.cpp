@@ -1,4 +1,5 @@
 #include "build.h"
+#include "staging_27397682.h"
 #include "log.h"
 #include <windows.h>
 #include <cstdio>
@@ -80,6 +81,7 @@ namespace {
         uintptr_t boardGuard, boardRows;
     };
     constexpr StagingRelease staging[] = {
+        {&game::staging3::profile, "27397682", game::staging3::timestamp, game::staging3::imageSize, 0, 0},
         {&kStaging27314317, "27314317", 1796986490, 0x2184000, 0x1F155C0, 0x1F155E0},
         {&kStaging27290801, "27290801", 1796913938, 0x2173000, 0x1F045C0, 0x1F045E0},
         {&kStaging27267753, "27267753", 1796842308, 0x212C000, 0x1EBD600, 0x1EBD620},
@@ -145,12 +147,15 @@ namespace {
             if (!HasText(b.id)) continue;
             const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(g_exe);
             const auto image = reinterpret_cast<const IMAGE_NT_HEADERS64*>(g_exe + dos->e_lfanew);
-            const bool release = image->FileHeader.TimeDateStamp == profile.timestamp &&
+            const bool release = image->Signature == IMAGE_NT_SIGNATURE &&
+                                 image->FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 &&
+                                 image->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC &&
+                                 image->FileHeader.TimeDateStamp == profile.timestamp &&
                                  image->OptionalHeader.SizeOfImage == profile.imageSize;
             if (release && Same(b.place_at) && Same(b.ground_height) && Same(b.cell_at) && Same(b.discharge)) {
                 g_build = &b;
                 snprintf(g_name, sizeof g_name, "%s %s (%s)", b.branch, profile.steam, b.id);
-                Log("build: %s; full DirtyTools runtime selected", g_name);
+                Log("build: %s (%s)", g_name, b.core_only ? "core selected, site checks pending" : "native profile");
             } else {
                 // Keep native controls disabled for a mismatched image.
                 snprintf(g_name, sizeof g_name, "%s %s with different native code", b.branch, profile.steam);
@@ -194,6 +199,7 @@ namespace {
 namespace game {
     ShopBoardStatus ReadShopMembership(const char* const* names, bool* present, size_t count) {
         Look();
+        if (g_build && g_build->core_only) return ShopBoardStatus::Unsupported;
         const StagingRelease* profile = nullptr;
         for (const auto& candidate : staging) {
             if (candidate.build == g_build) profile = &candidate;
@@ -245,7 +251,12 @@ namespace game {
         } __except (EXCEPTION_EXECUTE_HANDLER) { return ShopBoardStatus::Unsupported; }
     }
 #ifdef DIRTYTOOLS_OFFLINE_CHECK
-    void SetOfflineGameImage(uintptr_t image) { g_exe = image; }
+    void SetOfflineGameImage(uintptr_t image) {
+        g_exe = image;
+        g_build = nullptr;
+        g_currentMenu = false;
+        g_looked = false;
+    }
 #endif
     const Build& B() {
         Look();
@@ -256,6 +267,7 @@ namespace game {
     bool Known() { Look(); return g_build != nullptr; }
     bool SupportsShopProfiles() {
         Look();
+        if (g_build && g_build->core_only) return false;
         if (g_build == &kStaging27212622) return true;
         for (const auto& profile : staging)
             if (profile.build == g_build) return true;
@@ -264,6 +276,10 @@ namespace game {
     const char* BuildName() { Look(); return g_name; }
     uintptr_t Fn(const Code& c) {
         Look();
+        if (g_build && g_build->core_only) {
+            if (!staging3::siteEnabled || (&c != &g_build->ground_height && &c != &g_build->cell_at &&
+                &c != &g_build->put_cell && &c != &g_build->discharge)) return 0;
+        }
         const bool sceneReader = g_currentMenu && &c == &kStaging27212622.cell_at;
         return c.rva && (g_build || sceneReader) && Same(c) ? g_exe + c.rva : 0;
     }

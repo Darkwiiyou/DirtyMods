@@ -1,4 +1,8 @@
-# Per-instance vehicles on staging 27267753
+# Per-instance vehicles
+
+On 27397682, see the [staging3 service table](CAPABILITIES.md). The vehicle API reads format 2 poses, wheel load and touching state. Use direction 0 for the carrier and direction 1 for its child. The lookup also covers native trailers. Use the declared control name for each cab lever. Toggle writes and class-wide controls stay off.
+
+## Earlier builds
 
 For custom chassis collision on 27314317, set [`hull = true` in the selected machine body tables](SIMULATION_PROFILES.md#chassis-collision-and-soil-contact). Choose the owners in the vehicle definition before import. The option needs no per-instance callback.
 

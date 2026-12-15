@@ -11,10 +11,16 @@ int query(uint32_t service,DirtyCapability* out){
     };
     if(!runtimeadapter::initialized)return result(DIRTY_CAP_STARTING,"Build selection in progress");
     const bool legacy=nativeReady,staging=dirtyvehicles::staging;
-    out->build=stationLayout==&station45207?27345207:stationLayout==&station14317?27314317:stationLayout==&station90801?27290801:stationLayout==&station67753?27267753:0;
+    out->build=selectedBuild();
     if(service==DIRTY_SERVICE_SETTINGS||service==DIRTY_SERVICE_TIMING)
         return result(DIRTY_CAP_READY,"Process-local service");
+    if (dirtycore::candidate && dirtycore::failure)
+        return result(DIRTY_CAP_UNSUPPORTED, dirtycore::failure);
     if(!out->build)return result(DIRTY_CAP_UNSUPPORTED,"Executable or adapter unavailable");
+    if (!stationLayout && service != DIRTY_SERVICE_ACTIONS)
+        return result(DIRTY_CAP_UNSUPPORTED, "Station layout or allocator unavailable");
+    if (dirtycore::candidate && !staging && service != DIRTY_SERVICE_STATION && service != DIRTY_SERVICE_ACTIONS)
+        return result(DIRTY_CAP_UNSUPPORTED, "Solo site layout check failed");
     if(service==DIRTY_SERVICE_SIMULATION_SDK)
         return staging ? result(DIRTY_CAP_READY,"Additive machine registration and solo observations. Check plan and per-instance results")
                        : result(DIRTY_CAP_UNSUPPORTED,"Requires a staging machine adapter");
@@ -36,6 +42,8 @@ int query(uint32_t service,DirtyCapability* out){
         return result(DIRTY_CAP_REGISTER,"Check registration for the requested family and item");
     }
     if(service==DIRTY_SERVICE_RUNNING_GEAR){
+        if (!legacy && !runningGearReady)
+            return result(DIRTY_CAP_UNSUPPORTED, "No running gear adapter for this build");
         std::lock_guard guard(dirtygear::mutex);
         if(dirtygear::conflict)return result(DIRTY_CAP_CONFLICT,"Running gear adapter rejected");
         return dirtygear::installed?result(DIRTY_CAP_READY,"Running gear provider installed"):
@@ -49,7 +57,7 @@ int query(uint32_t service,DirtyCapability* out){
         runtimeadapter::status(&status);
         if(status.state!=DIRTY_RUNTIME_READY)return result(status.state,status.reason);
     }
-    if(!legacy&&(service==DIRTY_SERVICE_ATTACHMENTS||service==DIRTY_SERVICE_WHEELS||
+    if(!legacy&&(((service==DIRTY_SERVICE_ATTACHMENTS||service==DIRTY_SERVICE_WHEELS)&&!dirtyvehicles::currentProfile())||
         service==DIRTY_SERVICE_WHEEL_DIAGNOSTICS||service==DIRTY_SERVICE_CLASS_AXES||
         service==DIRTY_SERVICE_MODEL_POSE||service==DIRTY_SERVICE_MACHINERY||
         service==DIRTY_SERVICE_MATERIAL_TRANSFER))
@@ -104,8 +112,8 @@ extern "C" __declspec(dllexport) int DirtyLib_GetWheelOwnerV1(DirtyVehicle handl
     if(!row||!row->definition)return 0;
     uintptr_t contact=0,bodies[3]{};
     uint32_t owner=0;
-    if(!dirtyvehicles::span(row->machine,0xf18,0x1a0,wheel,contact)||!game::ReadAt(contact,owner)||
-       owner==UINT32_MAX||!game::ReadAt(row->machine+0x1078,bodies)||!bodies[0]||
+    if(!dirtyvehicles::span(row->machine,dirtyvehicles::contactOffset(),0x1a0,wheel,contact)||!game::ReadAt(contact,owner)||
+       owner==UINT32_MAX||!game::ReadAt(row->machine+dirtyvehicles::bodyOffset(),bodies)||!bodies[0]||
        bodies[1]<bodies[0]||bodies[2]<bodies[1]||(bodies[1]-bodies[0])%224||
        bodies[1]-bodies[0]>128*224)return 0;
     int32_t selected=-1;

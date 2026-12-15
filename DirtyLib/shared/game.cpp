@@ -1,4 +1,5 @@
 #include "game.h"
+#include "staging_27397682.h"
 #include "log.h"
 #include <windows.h>
 #include <tlhelp32.h>
@@ -160,7 +161,7 @@ namespace game {
         __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     }
 
-    bool Ready() { return Known(); }
+    bool Ready() { return Known() && (!B().core_only || staging3::siteEnabled.load()); }
 
     size_t MachineCount() {
         uintptr_t slots[3];

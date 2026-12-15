@@ -14,6 +14,13 @@ set "DIRTY_ENGINE=build\game.obj build\build.obj"
 cl /nologo /experimental:deterministic /pathmap:"%CD%=DirtyLib" /O2 /MT /EHsc /std:c++17 /DNOMINMAX /LD src\station.cpp /Fobuild\DirtyLib.obj /Febuild\DirtyLib.dll %DIRTY_ENGINE% /link /Brepro /INCREMENTAL:NO user32.lib advapi32.lib || exit /b 1
 dumpbin /nologo /exports build\DirtyLib.dll >build\exports.txt || exit /b 1
 if /i "%~1"=="--dll-only" goto built
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX /DDIRTYTOOLS_OFFLINE_CHECK /c "%DIRTY_GAME_SRC%\build.cpp" /Fobuild\core_build.obj || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\core_27397682.cpp /Fobuild\core_profile.obj /Febuild\core_profile.exe build\game.obj build\core_build.obj /link user32.lib advapi32.lib || exit /b 1
+if /i "%~1"=="--check-core" (
+    build\core_profile.exe "%~2" || exit /b 1
+    goto built
+)
+build\core_profile.exe || exit /b 1
 cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\adapter.cpp /Fobuild\adapter.obj /Febuild\adapter.exe %DIRTY_ENGINE% /link user32.lib advapi32.lib || exit /b 1
 build\adapter.exe || exit /b 1
 cl /nologo /O2 /MT /EHsc /std:c++17 /DNOMINMAX tests\hooklift.cpp /Fobuild\hooklift.obj /Febuild\hooklift.exe || exit /b 1

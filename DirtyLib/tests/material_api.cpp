@@ -6,6 +6,7 @@
 #include "game.h"
 #include "../src/terrain_batch.h"
 namespace dirtyvehicles {
+bool currentProfile(){return !strcmp(game::B().id,"2d4db417ddf2");}
 std::atomic<DWORD> messageThread{GetCurrentThreadId()};
 bool siteReady(){return true;}
 }
@@ -56,6 +57,16 @@ int main(){
     assert(api->properties("asphalt",&p)==1&&p.kgPerM3==1600);
     assert(api->snapshot("Test",&box,1,1u<<3,&grain,1,&count,&batch)==DMAT_UNAVAILABLE);
     assert(api->consume("Test",batch,nullptr,0,nullptr,nullptr)==DMAT_UNAVAILABLE);
+    assert(api->properties("roadmix",&p)==DMAT_OK&&p.id==5);
+    game::fixture().id="2d4db417ddf2";
+    game::fixture().terrain={0x9c,0xa0,0xa4,0xbc,0xf0,0x238,0x270};
+    set(ground+0x9c,8u);set(ground+0xa0,8u);set(ground+0xa4,1u);set(base+72,5);
+    assert(api->properties("roadmix",&p)==DMAT_OK&&p.id==4&&p.kgPerM3==1750);
+    int material=-1;
+    assert(dirtyterrain::findMaterial(p.site,"roadmix",&material)==DTERR_OK&&material==4);
+    assert(api->properties("asphalt",&p)==DMAT_OK&&p.id==3&&p.kgPerM3==1600);
+    assert(api->snapshot("Test",&box,1,1u<<3,&grain,1,&count,&batch)==DMAT_UNAVAILABLE);
+    assert(api->consume("Test",batch,nullptr,0,nullptr,nullptr)==DMAT_UNAVAILABLE);
     auto outlet=DirtyLib_GetOutletAPI(1);assert(outlet&&outlet->size==sizeof(*outlet)&&!DirtyLib_GetOutletAPI(2));
     game::fixture().emitted_ledger=112;
     set(base+112,uintptr_t(tallies));set(base+120,uintptr_t(tallies)+sizeof tallies);
@@ -69,6 +80,10 @@ int main(){
         +[](void*,uint32_t n,double kg){assert(kg==1600*dirtymaterials::grainVolume);reserved=n;return 1;},
         +[](void*,uint32_t n,uint32_t count,double){assert(n==reserved);accepted=count;return 1;}};
     DirtyOutletReceipt receipt{sizeof(receipt)};
+    game::fixture().id="4b79ec0bbdee";
+    assert(dirtyoutlet::available(3));
+    game::fixture().id="2d4db417ddf2";
+    assert(dirtyoutlet::available(3));
     ++request.site;assert(outlet->emit(&request,&receipt)==DMAT_STALE&&reserved==0);--request.site;
     request.x=2;assert(outlet->emit(&request,&receipt)==DMAT_INVALID&&reserved==0);request.x=1;
     assert(outlet->emit(&request,&receipt)==DMAT_OK&&reserved==96&&accepted==7&&receipt.accepted==7&&
@@ -77,7 +92,7 @@ int main(){
     request.settle=+[](void*,uint32_t,uint32_t,double){return 0;};
     assert(outlet->emit(&request,&receipt)==DMAT_COMMIT&&receipt.recoveryRequired);
     assert(outlet->emit(&request,&receipt)==DMAT_UNAVAILABLE);
-    puts("27314317 outlet: site, bounds, partial acceptance, shared budget and ambiguous settlement PASS");
+    puts("27397682 outlet: site, bounds, partial acceptance, shared budget and ambiguous settlement PASS");
     set(base+69,uint8_t(1));assert(api->properties("asphalt",&p)==DMAT_UNAVAILABLE);set(base+69,uint8_t(0));
     dirtyvehicles::messageThread=0;assert(api->properties("asphalt",&p)==DMAT_UNAVAILABLE);
     puts("PASS public Material API: version, modified target densities, unique calibration, cache tick refresh, empty snapshot, name/size and solo-thread gates");

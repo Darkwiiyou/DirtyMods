@@ -52,11 +52,15 @@ The optional [material service](sdk/MATERIALS.md) supplies validated runtime den
 
 The worker verifies the executable hash and native signatures. It locates the game's SDL window and processes registrations on its thread. Changes use the existing board, catalogue and shipment structures. The board must contain the vehicle before the offer can apply. An incompatible shipment stays queued for explicit clients. DirtyTools free startup profiles take precedence on application. Inspect DirtyLib.log beside the DLL for the reason a listing is waiting.
 
+On 27397682, register an existing vehicle with `offer`. A client may queue the request while DirtyLib checks the game files. Check `DIRTY_SERVICE_STATION` and `offerState` before reporting success. A stock offer keeps its price until the owner calls `price`. The game keeps its own fee and ownership rules. DirtyLib skips automatic profile prices. The native large loader can start with its own bucket. The hooklift can start with its registered cargo.
+
+A profile offer needs one enabled board row and one definition. DirtyLib remembers the mod ID for that item during the process. After a profile reload it withdraws its own offer if the item disappears or another mod claims it. It leaves the original IDs, saved records and matching shipment in place. The original mod can restore the offer. The game handles missing content when opening a save.
+
 On 27267753, 27290801 and 27314317, the station adapter scans the game's imported vehicle registry and board at service intervals after profile initialization. A discovery needs a loaded definition and a unique mod vehicle board row. Existing catalogue entries and incompatible shipments are skipped. A later client registration can take ownership of a DirtyLib-added row and supply its own description and price. The [player guide](README.md) documents INI prices for automatic listings.
 
 Clients can request a price or set an existing control value during a session. The optional [action host interface](sdk/actions.h) exposes registered entries and queues their callbacks. Install or replace DLLs, model and physics files, vehicle definitions and startup overrides before launch. Close the shop before changing the catalogue to see the updated prices when it reopens.
 
-The adapter retains older catalogue allocations after appending a new vehicle because another publisher or UI may hold references. Existing-price edits are in place. A long session registering many distinct IDs can consume additional memory. Applied registrations are not continually reconciled if another mod later replaces the catalogue. These constraints matter for a dynamic mod browser.
+The adapter retains older catalogue allocations after appending a new vehicle because another publisher or UI may hold references. Existing-price edits are in place. A long session registering many distinct IDs can consume additional memory. On 27397682 the adapter checks for missing offers, changed prices and replaced shipment tables on each scan.
 
 ## After a game update
 
@@ -92,9 +96,13 @@ Require `native-loader-bucket-v1` for a starting bucket. On a fresh station deli
 
 Resolve `DirtyLib_RegisterHaulerV1` using [dirtyfamilies.h](sdk/dirtyfamilies.h). Pass a catalogue ID of up to 12 characters. Register the same ID in the format-2 profile and offer it through the station API. The hauler reads `machines/<item>.toml` into its own spec during delivery and reload. The contract is `native-hauler-spec-v1`.
 
-## Station trailer category on 27267753 and 27314317
+## Station trailer category
 
 Resolve the optional `DirtyLib_RegisterTrailerOfferV1` export using the signature in `sdk/dirtylib.h`. Register a seated profile item with its normal ID, description and price. The `station-category-v1` contract places it in the trailer group and retains its same-ID shipment.
+
+On 27397682, register the trailer with its format 2 item ID. The station groups the trailer after the offer and shipment succeed. When the game has a matching native trailer spec, DirtyLib lets the native trailer factory handle that ID. Other items keep their format 2 physics. Check the offer state before ordering.
+
+Call native provider registration from a client worker after DLL load. A request can wait for DirtyLib to check the game files. On the game thread, query each [service](sdk/CAPABILITIES.md) before using a vehicle handle. Use the simulation event table for post-springs callbacks. The observed table can skip ticks.
 
 On 27314317, require `native-trailer-spec-v1` for a towable trailer. Add a spec with the same name to the site's trailer list. At delivery and site load, DirtyLib lets the game skip the seated preview when it finds a matching native trailer. A profile item without a matching trailer keeps its own physics.
 

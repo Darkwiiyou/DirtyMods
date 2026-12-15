@@ -10,6 +10,7 @@
 #include "../src/terrain_batch.h"
 
 namespace dirtyvehicles {
+bool currentProfile(){return false;}
 std::atomic<DWORD> messageThread{GetCurrentThreadId()};
 bool available=true;
 bool siteReady(){return available;}

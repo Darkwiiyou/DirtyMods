@@ -6,8 +6,8 @@
 #include <cassert>
 
 namespace {
-std::vector<char> siteMemory(0x20000),first(0x1200),second(0x1200),replacement(0x1200);
-std::vector<char> definition(0x900),control(0xb0),registry(0x40);
+std::vector<char> siteMemory(0x20000),first(0x2500),second(0x2500),replacement(0x1200);
+std::vector<char> definition(0xb00),control(0xb0),registry(0x50);
 std::array<char,128> body{};
 std::array<float,2> loads{1200,2400};
 std::array<uint8_t,2> contacts{1,0};
@@ -313,4 +313,85 @@ int main(){
     assert(sim->inspect(a,&instance)==DSIM_OK);
     siteMemory[8]=1;assert(sim->inspect(a,&instance)==DSIM_STALE);siteMemory[8]=0;
     puts("27314317 fixture PASS: build, provider and site gates, independent cab axes, pose, replacement and legacy-service rejection");
+
+    ++walker;tick(105);
+    stationLayout=&station97682;
+    dirtycore::candidate=true;dirtycore::failure=nullptr;
+    game::fixture().id="2d4db417ddf2";
+    assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_CONFLICT);
+    game::staging3::siteEnabled=true;
+    assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_READY&&capability.build==27397682);
+    assert(state(DIRTY_SERVICE_WHEELS)==DIRTY_CAP_READY);
+    assert(state(DIRTY_SERVICE_RUNNING_GEAR)==DIRTY_CAP_REGISTER);
+    assert(state(DIRTY_SERVICE_MATERIAL_TRANSFER)==DIRTY_CAP_UNSUPPORTED);
+    assert(state(DIRTY_SERVICE_MACHINERY)==DIRTY_CAP_UNSUPPORTED);
+    assert(state(DIRTY_SERVICE_IMPORT)==DIRTY_CAP_DISABLED);
+    drops::active=true;
+    assert(state(DIRTY_SERVICE_IMPORT)==DIRTY_CAP_READY);
+    DirtySimPlan plan{sizeof(plan)};
+    assert(sim->plan(&profile,&plan)==DSIM_OK && plan.maxItemLength==32);
+    profile.item="123456789012345678901234567890123";
+    assert(sim->plan(&profile,&plan)==DSIM_INVALID);
+
+    gameImage.resize(game::staging3::imageSize);image=uintptr_t(gameImage.data());
+    vectorAt(registry.data(),0x30,&item,1);
+    vectorAt(definition.data(),0x910,channels,sizeof(channels));
+    auto label=[&](int i,const char* name){
+        auto& text=*reinterpret_cast<GameString*>(channels+0xb0*i);
+        assert(copy(text,name,strlen(name)));
+    };
+    label(0,"throttle");label(1,"steer");label(4,"attach");
+    channels[4*0xb0+0x41]=1;
+    for(auto m:{first.data(),second.data()}){
+        writeAt(m,0,image+0x1f02630);
+        writeAt(m,0x1930,definition.data());
+        vectorAt(m,0x1940,stageBody.data(),stageBody.size());
+        vectorAt(m,0xf20,stageWheels.data(),stageWheels.size());
+    }
+    assert(api->enumerate(rows,2)==2);
+    a=rows[0].handle;b=rows[1].handle;
+    assert(api->pose(a,0,&pose)&&pose.origin.z==4&&api->wheel(a,0,&w)&&w.touching);
+    assert(DirtyLib_GetWheelOwnerV1(a,0,&owner)&&owner==0);
+    assert(sim->inspect(a,&instance)==DSIM_OK && instance.wheelCount==2 && instance.bodyCount==1);
+    loads[0]=-1;assert(!api->wheel(a,0,&w));loads[0]=originalLoad;
+    contacts[0]=2;assert(!api->wheel(a,0,&w));contacts[0]=1;
+    assert(sim->hub(a,105,0,&h)==DSIM_OK && h.center.z==9.5 && h.normalLoadN==loads[0]);
+    assert(!api->axis("Test",a,"attach",1));
+    label(1,"throttle");assert(!api->axis("Test",a,"throttle",1));label(1,"steer");
+    assert(api->axis("Test",a,"throttle",-.4f));
+    step(machines[0]);assert(dispatched==-.4f&&pedal==.4f&&cab.levers[0]==.9f);
+    step(machines[1]);assert(dispatched==.9f);
+    runtimeadapter::events.availability(DIRTY_RUNTIME_READY,"test");
+    runtimeadapter::original=+[](uintptr_t){};
+    runtimeadapter::installed=true;
+    int delivered=0;
+    auto runtime=DirtyLib_GetRuntimeAPI(1);
+    auto token=runtime->subscribe("Test","current",+[](const DirtyRuntimeEvent* e,void* count){
+        if(e->flags&DIRTY_RUNTIME_TICK)++*static_cast<int*>(count);
+    },&delivered);
+    assert(token&&state(DIRTY_SERVICE_SIMULATION)==DIRTY_CAP_READY);
+    runtimeadapter::springs(game::Session());
+    runtimeadapter::springs(game::Session());
+    tick(106);runtimeadapter::springs(game::Session());
+    assert(delivered==2);
+    tick(107);runtimeadapter::springs(game::Session()+32);
+    assert(delivered==2&&runtime->unsubscribe("Test",token));
+    runtimeadapter::installed=false;
+    writeAt(first.data(),0x1930,uintptr_t(0));
+    step(machines[0]);assert(dispatched==.9f&&api->atSlot(0)!=a);
+    assert(sim->inspect(a,&instance)==DSIM_STALE);
+    // Native trailer and hauler have no format 2 definition. Only a trailer
+    // can supply the parent field. A detached or foreign child must not match.
+    ++walker;tick(108);
+    writeAt(first.data(),0,image+0x1f04670);
+    writeAt(second.data(),0,image+0x1f052c0);
+    writeAt(second.data(),0xff0,machines[0]);
+    a=api->atSlot(0);b=api->atSlot(1);
+    assert(a && b && api->attachment(a,1)==b && api->attachment(b,0)==a);
+    writeAt(second.data(),0xff0,uintptr_t(0));
+    assert(!api->attachment(a,1)&&!api->attachment(b,0));
+    writeAt(second.data(),0xff0,machines[0]);writeAt(second.data(),0,image+0x1f04670);
+    assert(!api->attachment(a,1)&&!api->attachment(b,0));
+    siteMemory[9]=1;assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_SOLO_SITE);
+    puts("PASS 27397682 cab isolation, handles, bodies, wheel ownership, contacts, limits and solo checks");
 }

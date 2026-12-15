@@ -63,6 +63,7 @@ inline bool readCatalog(Catalog& catalog){
 }
 int properties(const char* name,DirtyMaterialProperties* out){
     if(!ownerName(name)||!out||out->size<sizeof(*out))return DMAT_INVALID;
+    if(dirtyvehicles::currentProfile() && !strcmp(name,"roadmix"))name="gravel";
     int ready=dirtyterrain::current();if(ready!=DTERR_OK)return ready;
     Catalog catalog;if(!readCatalog(catalog))return DMAT_DENSITY;
     for(unsigned i=0;i<catalog.count&&i<16;++i)if(catalog.names[i]==name){

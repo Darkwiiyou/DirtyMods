@@ -126,6 +126,7 @@ int gridInfo(DirtyTerrainGrid* out){
 int findMaterial(uint64_t site,const char* name,int32_t* out){
     if(!site||!name||!out)return DTERR_INVALID;
     size_t n=strnlen_s(name,128);
+    if(dirtyvehicles::currentProfile() && n==7 && !memcmp(name,"roadmix",7)){name="gravel";n=6;}
     if(n==0||n==128)return DTERR_INVALID;
     int status=current(site);if(status!=DTERR_OK)return status;
     const auto& g=context.grid;

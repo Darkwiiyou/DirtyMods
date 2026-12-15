@@ -1,6 +1,7 @@
 // Native station adapters. Keep game layouts and offsets out of client mods.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <intrin.h>
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -11,12 +12,41 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 
 #include <wincrypt.h>
 #include <mutex>
+#include "game.h"
+#include "staging_27397682.h"
+
+// Set once at process attach, before clients can queue work. The worker checks
+// the revision, code and file hashes before it publishes a build number.
+namespace dirtycore {
+bool candidate = false;
+HANDLE selected=nullptr;
+// Older clients register on their own worker as soon as the DLL appears.
+// Wait for file verification before making a permanent provider decision.
+bool awaitSite(){
+    if(!candidate)return true;
+    if(selected && WaitForSingleObject(selected,10000)!=WAIT_OBJECT_0)return false;
+    return game::staging3::siteEnabled;
+}
+bool acceptsListings();
+const char* failure = "Build selection in progress";
+
+bool matchesImage(uintptr_t base) {
+    auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    return nt->Signature == IMAGE_NT_SIGNATURE &&
+           nt->FileHeader.TimeDateStamp == game::staging3::timestamp &&
+           nt->OptionalHeader.SizeOfImage == game::staging3::imageSize;
+}
+}
+#include "site_27397682.h"
+namespace nativefamilies { namespace { bool prepareTrailers(); } }
+#include "family_relay.h"
 #include "registry.h"
 #include "../sdk/actions.h"
-#include "game.h"
 #include "log.h"
 #include "../sdk/dirtyvehicles.h"
 #include "../sdk/dirtymodelpose.h"
@@ -65,14 +95,24 @@ struct StationLayout {
     DWORD timestamp, imageSize;
     uintptr_t catalogue, shipments, board, insert, items, initialized;
     size_t itemsOffset = 0x18;
+    uint32_t build = 0;
 };
-constexpr StationLayout station67753{1796842308,34783232,0xdeef0,0x1287400,0x48bb10,0x1b47440,0x3afcc0,0x1ebcc80,0x18};
-constexpr StationLayout station90801{1796913938,35074048,0xdf740,0x12c6920,0x4c2d50,0x1b872c0,0x3e6fb0,0x1f03c40,0x18};
-constexpr StationLayout station14317{1796986490,35143680,0xdf740,0x12d5220,0x4d1850,0x1b98c80,0x3f5aa0,0x1f14c40,0x18};
-constexpr StationLayout station45207{1797100152,35631104,0xe5b40,0x133b8e0,0x50bd60,0x1c00880,0x4270f0,0x1f8ac40,0x30};
+constexpr StationLayout station67753{1796842308,34783232,0xdeef0,0x1287400,0x48bb10,0x1b47440,0x3afcc0,0x1ebcc80,0x18,27267753};
+constexpr StationLayout station90801{1796913938,35074048,0xdf740,0x12c6920,0x4c2d50,0x1b872c0,0x3e6fb0,0x1f03c40,0x18,27290801};
+constexpr StationLayout station14317{1796986490,35143680,0xdf740,0x12d5220,0x4d1850,0x1b98c80,0x3f5aa0,0x1f14c40,0x18,27314317};
+constexpr StationLayout station45207{1797100152,35631104,0xe5b40,0x133b8e0,0x50bd60,0x1c00880,0x4270f0,0x1f8ac40,0x30,27345207};
+constexpr StationLayout station97682{
+    game::staging3::timestamp, game::staging3::imageSize, game::staging3::profile.catalogue.rva,
+    game::staging3::profile.ship_list.rva, 0x543ab0, game::staging3::profile.tree_insert.rva,
+    0x45e0a0, 0x2051980, 0x30, game::staging3::steamBuild
+};
 const StationLayout* stationLayout=nullptr;
+uint32_t selectedBuild() {
+    if (stationLayout) return stationLayout->build;
+    return dirtycore::candidate && !dirtycore::failure ? game::staging3::steamBuild : 0;
+}
 bool stagingStation() {
-    return stationLayout==&station45207 || stationLayout==&station14317;
+    return stationLayout==&station45207 || stationLayout==&station14317 || stationLayout==&station97682;
 }
 bool buildMatch(const StationLayout& layout) {
     image=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
@@ -101,12 +141,20 @@ bool ensureAxisProvider() {
 #include "dt10_tracks.h"
 #include "menu.h"
 #include "actions.h"
+template<class T> bool validRange(const Vector<T>& rows, size_t limit) {
+    const auto first = reinterpret_cast<uintptr_t>(rows.begin);
+    const auto end = reinterpret_cast<uintptr_t>(rows.end);
+    const auto capacity = reinterpret_cast<uintptr_t>(rows.capacity);
+    if (!first) return !end && !capacity;
+    return first % alignof(T) == 0 && first <= end && end <= capacity &&
+           (end - first) % sizeof(T) == 0 && (capacity - first) % sizeof(T) == 0 &&
+           (end - first) / sizeof(T) <= limit;
+}
 Vector<VehicleItem> profileItems() {
     const auto registry=reinterpret_cast<const char*(*)()>(image+stationLayout->items)();
     if (!registry) return {};
     const auto items=*reinterpret_cast<const Vector<VehicleItem>*>(registry+stationLayout->itemsOffset);
-    if (!items.begin || items.end<items.begin || items.end>items.capacity || items.end-items.begin>4096) return {};
-    return items;
+    return validRange(items,4096) ? items : Vector<VehicleItem>{};
 }
 bool isProfileItem(const char* id) {
     auto items=profileItems();
@@ -136,14 +184,18 @@ bool registered(const BoardSpan& board,const char* vehicle,bool trailer=false) {
 }
 using InsertDelivery=void(*)(bool,ShipNode*,ShipNode*,ShipNode*);
 bool mergeDelivery(ShipNode* header,size_t* count,const char* vehicle,InsertDelivery insert) {
-    if(!header->parent || *count>4096) return false;
+    if(!header->parent || !*count || *count>4096) return false;
+    size_t remaining=*count;
     ShipNode* parent=header;
     bool left=true;
     for(auto n=header->parent;n;) {
-        int cmp=std::strcmp(vehicle,n->key.data);
-        if (!cmp) return n->delivery.begin && n->delivery.end==n->delivery.begin+1 && matches(*n->delivery.begin,vehicle);
+        if (!remaining-- || !n->key.data || !n->key.length || n->key.length>1024) return false;
+        const int cmp=std::string_view(vehicle).compare(std::string_view(n->key.data,n->key.length));
+        if (!cmp) return validRange(n->delivery,1) && n->delivery.begin &&
+            n->delivery.end==n->delivery.begin+1 && matches(*n->delivery.begin,vehicle);
         parent=n; left=cmp<0; n=left?n->left:n->right;
     }
+    if (*count==4096) return false;
     auto node=static_cast<ShipNode*>(allocate(sizeof(ShipNode)));
     auto item=static_cast<GameString*>(allocate(sizeof(GameString)));
     if(!node||!item) {release(node);release(item);return false;}
@@ -178,9 +230,7 @@ bool freeProfile() {
                                 active==contents(root/L"catalogues"/L"expanded-free.toml"));
 }
 bool validOffers(const Vector<Offer>* table) {
-    if(!table) return false;
-    if(!table->begin) return !table->end && !table->capacity;
-    return table->end>=table->begin && table->end<=table->capacity && table->end-table->begin<=1024;
+    return table && validRange(*table,1024);
 }
 Offer* findOffer(const Vector<Offer>& table,const char* id) {
     for(auto row=table.begin;row!=table.end;++row)
@@ -190,7 +240,57 @@ Offer* findOffer(const Vector<Offer>& table,const char* id) {
 // Keep track of the actual rows we supplied so a client registering late can
 // replace its automatic description and price without changing a native offer.
 std::map<std::string,const char*> automaticOfferTags;
-bool mergeOffer(Vector<Offer>* v,const Listing& listing,bool free,bool automatic=false,bool ship=false) {
+// Retain the old buffer because the station can hold pointers to its rows.
+// A profile reload may withdraw only an entry that this client published.
+bool rebuildOffers(Vector<Offer>* v, Listing& listing, bool free, bool automatic, bool ship, Offer* remove) {
+    const char* vehicle=listing.id.c_str();
+    const size_t count=v->begin ? static_cast<size_t>(v->end-v->begin) : 0;
+    if (remove && (!count || remove < v->begin || remove >= v->end || automatic || ship)) return false;
+    if (!remove && count>=1024) return false;
+    const size_t total=remove ? count-1 : count+1;
+    if (!total) {
+        *v={};
+        listing.publishedTag=nullptr;
+        return true;
+    }
+    auto rows=static_cast<Offer*>(allocate(total*sizeof(Offer)));
+    if(!rows) return false;
+    std::memset(rows,0,total*sizeof(Offer));
+    size_t next=0;
+    auto append=[&](const char* id,size_t idSize,const char* tagline,size_t tagSize,float price) {
+        auto& row=rows[next++];
+        row.price=price;
+        return copy(row.id,id,idSize) && copy(row.tagline,tagline,tagSize);
+    };
+    bool ok=true;
+    for(size_t i=0;ok && i<count;i++) {
+        auto& old=v->begin[i];
+        if (&old == remove) continue;
+        ok=old.id.data && old.tagline.data && old.id.length<=1024 && old.tagline.length<=65536 &&
+            append(old.id.data,old.id.length,old.tagline.data,old.tagline.length,old.price);
+    }
+    if(ok && !remove) ok=append(vehicle,listing.id.size(),listing.text.c_str(),listing.text.size(),free?0.f:listing.price);
+    if(ok && (automatic || ship)) ok=addDelivery(vehicle);
+    if(!ok) {for(size_t i=0;i<next;i++){clear(rows[i].id);clear(rows[i].tagline);}release(rows);return false;}
+    for(size_t i=0, dest=0;i<count;++i) {
+        auto& old=v->begin[i];
+        if (&old == remove) continue;
+        if (dirtycore::candidate) {
+            auto client=listings.find(old.id.data);
+            if(client!=listings.end() && client->second.publishedTag==old.tagline.data)
+                client->second.publishedTag=rows[dest].tagline.data;
+        } else if (!automaticOfferTags.empty()) {
+            auto tag=automaticOfferTags.find(old.id.data);
+            if(tag!=automaticOfferTags.end() && tag->second==old.tagline.data) tag->second=rows[dest].tagline.data;
+        }
+        ++dest;
+    }
+    if (dirtycore::candidate) listing.publishedTag=remove ? nullptr : rows[count].tagline.data;
+    if(automatic) automaticOfferTags[listing.id]=rows[count].tagline.data;
+    *v={rows,rows+total,rows+total};
+    return true;
+}
+bool mergeOffer(Vector<Offer>* v,Listing& listing,bool free,bool automatic=false,bool ship=false) {
     if(!validOffers(v)) return false;
     const char* vehicle=listing.id.c_str();
     if(auto row=findOffer(*v,vehicle)) {
@@ -209,38 +309,11 @@ bool mergeOffer(Vector<Offer>* v,const Listing& listing,bool free,bool automatic
         if(free || listing.explicitPrice || claimed) row->price=free ? 0.f : listing.price;
         return true;
     }
-    const size_t count=v->begin ? static_cast<size_t>(v->end-v->begin) : 0;
-    if(count>=1024) return false;
-    const size_t total=count+1;
-    auto rows=static_cast<Offer*>(allocate(total*sizeof(Offer)));
-    if(!rows) return false;
-    std::memset(rows,0,total*sizeof(Offer));
-    size_t next=0;
-    auto append=[&](const char* id,size_t idSize,const char* tagline,size_t tagSize,float price) {
-        auto& row=rows[next++];
-        row.price=price;
-        return copy(row.id,id,idSize) && copy(row.tagline,tagline,tagSize);
-    };
-    bool ok=true;
-    for(size_t i=0;ok && i<count;i++) {
-        auto& old=v->begin[i];
-        ok=append(old.id.data,old.id.length,old.tagline.data,old.tagline.length,old.price);
-    }
-    if(ok) ok=append(vehicle,listing.id.size(),listing.text.c_str(),listing.text.size(),free?0.f:listing.price);
-    if(ok && (automatic || ship)) ok=addDelivery(vehicle);
-    if(!ok) {for(size_t i=0;i<next;i++){clear(rows[i].id);clear(rows[i].tagline);}release(rows);return false;}
-    for(size_t i=0;i<count && !automaticOfferTags.empty();++i) {
-        auto& old=v->begin[i];
-        auto tag=automaticOfferTags.find(old.id.data);
-        if(tag!=automaticOfferTags.end() && tag->second==old.tagline.data) tag->second=rows[i].tagline.data;
-    }
-    if(automatic) automaticOfferTags[listing.id]=rows[count].tagline.data;
-    // An earlier publisher or native UI may retain the old table. Each new ID appends once.
-    *v={rows,rows+total,rows+total};
-    return true;
+    return rebuildOffers(v,listing,free,automatic,ship,nullptr);
 }
 #include "drops.inl"
 #include "profile_offers.h"
+#include "station_27397682.inl"
 BOOL CALLBACK gameWindow(HWND wnd,LPARAM data) {
     DWORD pid;DWORD thread=GetWindowThreadProcessId(wnd,&pid);
     if(pid!=GetCurrentProcessId() || GetWindow(wnd,GW_OWNER)) return TRUE;
@@ -250,6 +323,11 @@ BOOL CALLBACK gameWindow(HWND wnd,LPARAM data) {
     *reinterpret_cast<DWORD*>(data)=thread;return FALSE;
 }
 #include "runtime.h"
+bool dirtycore::acceptsListings() {
+    // A client may register while the worker hashes the files. Only the
+    // verified station thread can apply its queued request.
+    return !candidate || !runtimeadapter::initialized || (!failure && stationLayout);
+}
 extern "C" __declspec(dllexport) const DirtyActionApi* DirtyLib_GetActionAPI(uint32_t version) {
     static const DirtyActionApi api{sizeof(DirtyActionApi), 1, modactions::visit, modactions::queue};
     return version == 1 ? &api : nullptr;
@@ -274,7 +352,7 @@ extern "C" __declspec(dllexport) const DirtyVehicleApi* DirtyLib_GetVehicleAPI(u
 extern "C" __declspec(dllexport) const DirtyMachineryApi* DirtyLib_GetMachineryAPI(uint32_t version) {
     using namespace machineryadapter;
     static const DirtyMachineryApi api={sizeof(api),1,registerRig,submit,clear,bodyContact,cabToggle,
-        +[](const char* owner,const DirtyRunningGearSpec* spec)->int{return (nativeReady||runningGearReady.load())?dirtygear::registerGear(owner,spec):0;}};
+        +[](const char* owner,const DirtyRunningGearSpec* spec)->int{return dirtycore::awaitSite() && (nativeReady||runningGearReady.load())?dirtygear::registerGear(owner,spec):0;}};
     return version==1?&api:nullptr;
 }
 
@@ -289,6 +367,7 @@ extern "C" __declspec(dllexport) uintptr_t DirtyLib_ModelPoseOwner() {
 
 extern "C" __declspec(dllexport) int DirtyLib_RegisterModelPose(uint32_t abi, int nodes, int primitives,
     int marker, const char* name, DirtyModelPoseCallback callback) {
+    if (dirtycore::candidate) return 0;
     return dt10tracks::observe(abi,nodes,primitives,marker,name,callback);
 }
 #include "capabilities.inl"
