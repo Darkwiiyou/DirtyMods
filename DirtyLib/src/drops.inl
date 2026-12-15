@@ -1,4 +1,4 @@
-// Steam staging2 station drops. Imports and publication run only on the station service thread.
+// Station drops. Imports and publication run only on the station service thread.
 #include "../sdk/dirtydrops.h"
 #include <array>
 namespace drops {
@@ -109,9 +109,10 @@ void load(Record& r,const fs::path& root,const std::string& id,BoardSpan& board)
     if(!registry) return reject("No active vehicle registry");
     Append<VehicleItem> items{reinterpret_cast<Vector<VehicleItem>*>(registry+stationLayout->itemsOffset)};
     // Same board vector and guard as game::ReadShopMembership.
-    const uintptr_t boardGuard=stationLayout==&station45207?0x1f8b540:0x1f155c0;
-    const uintptr_t boardRows=stationLayout==&station45207?0x1f8b560:0x1f155e0;
-    const uintptr_t parseItems=stationLayout==&station45207?0x41d7a0:0x3f1370;
+    const bool current=stationLayout==&station97682;
+    const uintptr_t boardGuard=current?site3::boardGuard:stationLayout==&station45207?0x1f8b540:0x1f155c0;
+    const uintptr_t boardRows=current?site3::boardRows:stationLayout==&station45207?0x1f8b560:0x1f155e0;
+    const uintptr_t parseItems=current?site3::parseFolders:stationLayout==&station45207?0x41d7a0:0x3f1370;
     Append<BoardRow> rows{reinterpret_cast<Vector<BoardRow>*>(image+boardRows)};
     if(!*reinterpret_cast<volatile unsigned char*>(image+boardGuard) ||
        rows.dest->begin!=board.rows || !rows.prepare(1024) || rows.n!=board.count || !items.prepare(4096))
@@ -126,13 +127,22 @@ void load(Record& r,const fs::path& root,const std::string& id,BoardSpan& board)
     auto folder=root.generic_u8string();
     GameString path{};
     path.data=folder.data(); path.length=path.capacity=folder.size();
+    // Staging3 distinguishes local and Workshop roots and adds a vector before the items.
+    struct Folder { GameString path; uint32_t source; };
+    static_assert(sizeof(Folder)==40);
+    Folder input{path,0};
+    Vector<Folder> roots{&input,&input+1,&input+1};
     Vector<GameString> inputs{&path,&path+1,&path+1};
-    reinterpret_cast<void(*)(void*,const void*)>(image+parseItems)(r.parsed,&inputs);
-    auto& result=r.parsed[1];
-    if(r.parsed[2].begin!=r.parsed[2].end || !result.begin || result.end-result.begin!=sizeof(VehicleItem))
+    auto parse=reinterpret_cast<void(*)(void*,const void*)>(image+parseItems);
+    if(current)parse(r.parsed,&roots);else parse(r.parsed,&inputs);
+    auto& result=r.parsed[current?2:1];
+    auto& errors=r.parsed[current?3:2];
+    if(errors.begin!=errors.end || !result.begin || result.end-result.begin!=sizeof(VehicleItem))
         return reject("Native import requires exactly one valid item");
     const auto& incoming=*reinterpret_cast<VehicleItem*>(result.begin);
     if(!incoming.definition || !matches(incoming.id,id.c_str())) return reject("Definition missing or item ID differs from directory");
+    if(current && (!incoming.mod.data || !incoming.mod.length || incoming.mod.length>32 ||
+       id.size()>32 || id.front()<'a' || id.front()>'z'))return reject("Invalid mod or item ID");
     auto& next=items.data[items.n];
     next=incoming;
     rebase(next.id,incoming.id);
@@ -141,6 +151,10 @@ void load(Record& r,const fs::path& root,const std::string& id,BoardSpan& board)
     rows.data[rows.n]={incoming.id.data,r.title.c_str(),"",0x100,0};
     auto inserted=listings.try_emplace(id,Listing{owner,id,r.title,static_cast<float>(price),true});
     if(!inserted.second) return reject("Listing already owned");
+    if(current){
+        inserted.first->second.profileMod.assign(incoming.mod.data,incoming.mod.length);
+        inserted.first->second.appliedPrice=freeProfile()?0.f:float(price);
+    }
     // Allocate all replacement tables before inserting a shipment. No fallible work
     // remains after mergeOffer commits, and no callback runs between publications.
     if(!mergeOffer(table,inserted.first->second,freeProfile(),false,true)) {

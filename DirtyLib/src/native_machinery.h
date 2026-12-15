@@ -1,5 +1,31 @@
 // Included inside the station adapter after vehicles.h.
 namespace machineryadapter {
+// Both profile calls cross aligned instruction blocks on this build. The
+// common routines also serve stock vehicles. Only handle the profile caller.
+__declspec(noinline) void assembleProfile(char* m,void* world,uint32_t root,dirtygear::Span<dirtygear::Center>* a,
+                                        dirtygear::Span<dirtygear::Center>* b,void* tune){
+    if(uintptr_t(_ReturnAddress())==image+0x1f9493)dirtygear::rear(m,world,root,a,b,tune);
+    else dirtygear::nativeAssemble(m,world,root,a,b,tune);
+}
+__declspec(noinline) void finishProfile(char* m,dirtygear::Span<uint32_t>* bodies){
+    if(uintptr_t(_ReturnAddress())==image+0x1f7cb2)dirtygear::finish(m,bodies);
+    else dirtygear::nativeFinish(m,bodies);
+}
+bool installProfileGear(){
+    if(!game::staging3::siteEnabled || !dirtyvehicles::currentProfile() ||
+       !site3::bytes(image,0x1f7cad,"\xe8\x3e\x9c\x1a\x00") ||
+       !site3::bytes(image,0x1f945f,"\x48\x8d\x86\x58\x09\x00\x00") ||
+       !site3::bytes(image,0x1f948e,"\xe8\x6d\x43\x14\x00"))return false;
+    constexpr unsigned char finish[]={0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83,0xec,0x20,0x48,0x8b,0x6a,0x08};
+    constexpr unsigned char assemble[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x98};
+    dirtygear::layout={0x1c0,224,0xb4,0x958,site3::definition,site3::bodies,site3::contacts,station97682.itemsOffset};
+    dirtygear::registry=reinterpret_cast<dirtygear::Registry>(image+station97682.items);
+    static const bool active=dirtyrelay::install(image,0x3a18f0,finish,10,finishProfile,dirtygear::nativeFinish) &&
+                             dirtyrelay::install(image,0x33d800,assemble,8,assembleProfile,dirtygear::nativeAssemble);
+    return active;
+}
+
+
 struct Rig {std::string owner;DirtyMachinerySpec spec;};
 struct Binding {
     DirtyVehicle handle=0;
@@ -75,12 +101,12 @@ void step(char* machine,void* world,float dt,const dirtymachinery::CabInput* cab
                     char padding[512-sizeof(input)];
                 } copy{};
                 static_assert(sizeof(copy)==512);
-                if(!game::CopyIn(uintptr_t(cab),&copy.input,0x50+32*sizeof(float)))break;
+                if(!game::CopyIn(uintptr_t(cab),&copy.input,sizeof(copy.input)))break;
                 for(const auto& axis:live->overrides){
                     int channel=dirtyvehicles::cabChannel(live->definition,axis.first.c_str());
                     if(channel<0){original(machine,world,dt,cab);return;}
                     copy.input.levers[channel]=axis.second.value;
-                    if(!channel){
+                    if(!channel && (!dirtyvehicles::currentProfile() || axis.first=="travel" || axis.first=="throttle")){
                         const float pedal=std::abs(axis.second.value);
                         std::memcpy(copy.input.base+0x3c,&pedal,sizeof(pedal));
                     }
@@ -109,8 +135,8 @@ int attachCab(){
     // The staging factory fixture checks the format-2 table and physics
     // method separately. The older rig and payload paths stay gated.
     const bool staging=dirtyvehicles::staging;
-    auto slot=reinterpret_cast<void**>(image+(staging?0x1dd2b20+3*sizeof(void*):0x1d7d1f8));
-    original=reinterpret_cast<Step>(image+(staging?0x1ca4c0:0x1b1040));
+    auto slot=reinterpret_cast<void**>(staging?dirtyvehicles::profileTable()+3*sizeof(void*):image+0x1d7d1f8);
+    original=reinterpret_cast<Step>(image+(dirtyvehicles::currentProfile()?site3::step:staging?0x1ca4c0:0x1b1040));
     if(*slot!=reinterpret_cast<void*>(original)){cabConflict=true;return -2;}
     DWORD old=0;if(!VirtualProtect(slot,sizeof(*slot),PAGE_READWRITE,&old)){cabConflict=true;return 0;}
     const auto prior=InterlockedCompareExchangePointer(slot,reinterpret_cast<void*>(&step),reinterpret_cast<void*>(original));

@@ -1,6 +1,6 @@
-# Simulation and lifecycle events on 27267753
+# Simulation and lifecycle events on 27397682 and 27267753
 
-For 27314317, use the [observed lifecycle service](CAPABILITIES.md). It uses the same subscription ABI and reports sampled ticks separately. The native post-springs phase described here applies to 27267753.
+For 27314317, use the [observed lifecycle service](CAPABILITIES.md). It uses the same subscription ABI and reports sampled ticks separately. On 27397682, DirtyLib checks both simulation call sites and the shared springs routine. A failed check leaves the observed service available when the solo site check passes.
 
 Resolve `DirtyLib_GetRuntimeAPI(1)` using `dirtyruntime.h`, after loading DirtyLib with `dirtyLib()`. Check the returned version and size. The `simulation-events-v1` contract is optional; `DirtyLib_GetAPI(1)` and every older table retain their layouts.
 

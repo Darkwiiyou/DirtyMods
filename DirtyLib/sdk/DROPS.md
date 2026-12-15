@@ -1,6 +1,6 @@
 # Add a vehicle while Dirt Town is running
 
-This experimental service targets the exact 27314317 game pair in the release manifest. Install DirtyLib once with the game closed. The included version.dll loader and DirtyLib are sufficient. The game imports the format-2 definition, model and optional Luau script. No client DLL, DirtyTools, Python, editor, analyzer or background service is required to play.
+This experimental service targets the game and pack pairs in the 27397682 and 27314317 manifests. On 27397682 use a lowercase ID starting with a letter and at most 32 characters including the revision suffix. Install DirtyLib once with the game closed. The included version.dll loader and DirtyLib are sufficient. The game imports the format-2 definition, model and optional Luau script. No client DLL, DirtyTools, Python, editor, analyzer or background service is required to play.
 
 ## Install XL Front Loader R2
 

@@ -86,6 +86,6 @@ namespace game {
     // the depot: machines you own that are not on the map (what the station's "bring out" does)
     const char* CanBringOut(const char* cls);         // null when one of yours of that class is stowed
     int BringOut(const char* cls);                     // spawns it at the station, returns its number, -1 on failure
-    bool Ready();                                      // the game is a build the trainer knows (build.h)
+    bool Ready();                                      // the profile permits session lookup
     bool PreviewMode();                                // tools\preview.exe draws the menu without the game
 }

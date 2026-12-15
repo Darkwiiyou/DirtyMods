@@ -5,7 +5,11 @@ Two independent mods for the Windows x64 Steam staging branch of Dirt Town. Down
 | Mod | What it adds | Default key | Steam staging builds |
 | --- | --- | --- | --- |
 | [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **Ctrl+F6** | 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
-| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
+| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27397682 (test), 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
+
+## Steam staging3 27397682
+
+Use **DirtyLib-v1-27397682.zip** for isolated tests. See [DirtyLib verification](DirtyLib/VERIFICATION.md) for the checks and limits. DirtyTools still targets staging2.
 
 ## Steam staging 27345207
 

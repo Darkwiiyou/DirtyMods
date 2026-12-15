@@ -1,7 +1,6 @@
 #include "family_relay.h"
 #include "../sdk/dirtyfamilies.h"
 #include "native_family_dispatch.h"
-#include <intrin.h>
 
 namespace nativefamilies {
 namespace {
@@ -22,6 +21,10 @@ FindBucketSpec originalBucketSpec{};
 // 27314317 creates a loader at the station without running the site's
 // attachment pass. Keep the bucket in the same build and pin it once the
 // game has registered the collision groups for both machines.
+bool onStaging3(){ return familyBuild==&station97682; }
+void* loaderPool(void* site){
+    return onStaging3()?*reinterpret_cast<void**>(static_cast<char*>(site)+0x11770):site;
+}
 struct LoaderDelivery {
     void* site{};
     void* placement{};
@@ -29,22 +32,22 @@ struct LoaderDelivery {
     void* bucket{};
 
     void create(char* machine) {
-        if (!machine || !placement || loader || *reinterpret_cast<void**>(machine + 0x1028)) return;
+        if (!machine || !placement || loader || *reinterpret_cast<void**>(machine + (onStaging3()?0x1040:0x1028))) return;
         const auto& attachment = *reinterpret_cast<NativeString*>(static_cast<char*>(placement) + 0x130);
         // The internal "bucket" uses the loader's own spec. "large_bucket"
         // is the external item name and would read the stock model here.
         if (!attachment.data || std::string_view(attachment.data, attachment.size) != "bucket") return;
         loader = machine;
-        bucket = reinterpret_cast<void* (*)(void*, void*)>(moduleBase + 0xebf0a0)(site, loader);
+        bucket = reinterpret_cast<void* (*)(void*, void*)>(moduleBase + (onStaging3()?0xfa4de0:0xebf0a0))(site, loader);
     }
 
     void finish() {
         if (!placement) return;
-        if (bucket && !*reinterpret_cast<void**>(loader + 0x1028)) {
-            auto pin = reinterpret_cast<void (*)(void*, void*, void*)>(moduleBase + 0x338f10);
-            pin(loader, static_cast<char*>(site) + 0x4a20, bucket);
+        if (bucket && !*reinterpret_cast<void**>(loader + (onStaging3()?0x1040:0x1028))) {
+            auto pin = reinterpret_cast<void (*)(void*, void*, void*)>(moduleBase + (onStaging3()?0x3838b0:0x338f10));
+            pin(loader, static_cast<char*>(site) + (onStaging3()?0x4a90:0x4a20), bucket);
         }
-        Log("Large loader delivery: %s", bucket && *reinterpret_cast<void**>(loader + 0x1028) == bucket
+        Log("Large loader delivery: %s", bucket && *reinterpret_cast<void**>(loader + (onStaging3()?0x1040:0x1028)) == bucket
             ? "loader bucket pinned" : "no starting bucket pinned");
         if (logFile) fflush(logFile);
     }
@@ -55,8 +58,8 @@ char* findLoader(void* site, void* machine) {
     auto loader = originalFindLoader(site, machine);
     // The factory has named and positioned the loader. It has yet to take
     // the list of new bodies for the collision group.
-    if (reinterpret_cast<uintptr_t>(_ReturnAddress()) == moduleBase + 0xff94c4 &&
-        delivery && delivery->site == site && machine == loader)
+    if (reinterpret_cast<uintptr_t>(_ReturnAddress()) == moduleBase + (onStaging3()?0x10dc5c8:0xff94c4) &&
+        delivery && loaderPool(delivery->site) == site && machine == loader)
         delivery->create(loader);
     return loader;
 }
@@ -83,8 +86,8 @@ SharedSpec* bucketOwner(void* site, Request* request) {
     if (parent.substr(parent.size() - suffix.size()) != suffix) return nullptr;
     parent.remove_suffix(suffix.size());
 
-    auto& roster = *reinterpret_cast<Vector<char*>*>(static_cast<char*>(site) + 0x15790);
-    auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + 0x157a8);
+    auto& roster = *reinterpret_cast<Vector<char*>*>(static_cast<char*>(site) + (familyBuild==&station97682?0x15240:0x15790));
+    auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + (familyBuild==&station97682?0x15258:0x157a8));
     if (!roster.begin || !placements.begin || roster.end <= roster.begin ||
         placements.end <= placements.begin) return nullptr;
     const auto count = std::min(roster.end - roster.begin, placements.end - placements.begin);
@@ -95,15 +98,15 @@ SharedSpec* bucketOwner(void* site, Request* request) {
         auto& label = *reinterpret_cast<NativeString*>(machine + 8);
         if (!label.data || std::string_view(label.data, label.size) != parent) continue;
         if (!aliases.belongsTo(*placement, "large_loader") ||
-            originalFindLoader(site, machine) != machine) return nullptr;
-        auto spec = reinterpret_cast<SharedSpec*>(machine + 0x10f0);
+            originalFindLoader(loaderPool(site), machine) != machine) return nullptr;
+        auto spec = reinterpret_cast<SharedSpec*>(machine + (onStaging3()?0x11b0:0x10f0));
         return spec->object && spec->owner ? spec : nullptr;
     }
     return nullptr;
 }
 
 SharedSpec* findBucketSpec(SharedSpec* out, void* site, const NativeString* item, SharedSpec* fallback) {
-    if (ownBucketSpec && reinterpret_cast<uintptr_t>(_ReturnAddress()) == moduleBase + 0xebe2d0) {
+    if (ownBucketSpec && reinterpret_cast<uintptr_t>(_ReturnAddress()) == moduleBase + (onStaging3()?0xf901bf:0xebe2d0)) {
         // "large_bucket" would force the stock spec even with a custom fallback.
         NativeString internal{};
         strcpy_s(internal.small, "bucket");
@@ -120,7 +123,7 @@ void replaceSpawnItem(void* site, void* result, std::string_view expected, const
     const auto& slots = *static_cast<Vector<size_t>*>(result);
     if (!slots.begin || slots.begin >= slots.end) return;
     const auto head = *slots.begin;
-    const auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + 0x157a8);
+    const auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + (familyBuild==&station97682?0x15258:0x157a8));
     if (!placements.begin || placements.end <= placements.begin ||
         head >= size_t(placements.end - placements.begin)) return;
     auto key = placements.begin[head];
@@ -138,10 +141,13 @@ void* spawn(void* result, void* site, Request* request) {
         SharedSpec* bucket;
         ~Restore() { delivery = previous; ownBucketSpec = bucket; }
     } restore{delivery, ownBucketSpec};
-    delivery = familyBuild == &station14317 && caller == moduleBase + 0xffc9f7 ? &current : nullptr;
-    ownBucketSpec = familyBuild == &station14317 && originalBucketSpec ? bucketOwner(site, request) : nullptr;
-    const bool restoring = familyBuild == &station14317 &&
-        (caller == moduleBase + 0x103948c || caller == moduleBase + 0x103973b);
+    const bool ordering=onStaging3()?caller==moduleBase+0x10dfa77:
+        familyBuild==&station14317 && caller==moduleBase+0xffc9f7;
+    delivery = ordering ? &current : nullptr;
+    ownBucketSpec = (onStaging3() || familyBuild == &station14317) && originalBucketSpec ? bucketOwner(site, request) : nullptr;
+    const bool restoring = familyBuild == &station97682 ?
+        (caller == moduleBase + 0x111d155 || caller == moduleBase + 0x111d406) :
+        familyBuild == &station14317 && (caller == moduleBase + 0x103948c || caller == moduleBase + 0x103973b);
     if (ownBucketSpec) {
         // Only the external ID passes the spawn check. Keep the child in
         // its parent's save group, as the delivery routine does at 0xebf62a.
@@ -154,7 +160,7 @@ void* spawn(void* result, void* site, Request* request) {
     const Alias* spawned = nullptr;
     auto built = aliases.spawn(result, site, request, original, assignKey, restoring, &spawned);
     current.finish();
-    if (familyBuild == &station14317 && spawned && site && built)
+    if ((familyBuild == &station14317 || familyBuild == &station97682) && spawned && site && built)
         replaceSpawnItem(site, built, spawned->family, spawned->id.c_str());
     return built;
 }
@@ -180,49 +186,14 @@ SharedSpec* findLoaderSpec(SharedSpec* out, void* site, SharedSpec* cache, const
         SharedSpec spec{};
         ~PrivateCache() {
             if (spec.owner)
-                reinterpret_cast<void (*)(void*)>(moduleBase + 0x1b18110)(spec.owner);
+                reinterpret_cast<void (*)(void*)>(moduleBase + (onStaging3()?0x1c30b30:0x1b18110))(spec.owner);
         }
     } privateCache;
     return originalLoaderSpec(out, site, &privateCache.spec, id, placement, read);
 }
 template<class Fn, size_t N>
 bool relay(uintptr_t rva, const unsigned char (&signature)[N], size_t copied, Fn callback, Fn& next) {
-    auto entry = reinterpret_cast<unsigned char*>(moduleBase + rva);
-    if (memcmp(entry, signature, N)) return false;
-    auto page = dirtyrelay::allocate(moduleBase);
-    if (!page) return false;
-    auto absoluteJump = [](unsigned char* out, const void* target) {
-        constexpr unsigned char instruction[] = {0xff, 0x25, 0, 0, 0, 0};
-        memcpy(out, instruction, sizeof instruction);
-        memcpy(out + 6, &target, sizeof target);
-    };
-    memcpy(page, signature, copied);
-    absoluteJump(page + copied, entry + copied);
-    absoluteJump(page + 32, reinterpret_cast<void*>(callback));
-    const auto displacement = static_cast<int32_t>(reinterpret_cast<intptr_t>(page + 32) -
-                                                   reinterpret_cast<intptr_t>(entry + 5));
-    unsigned char jump[8] = {0xe9,0,0,0,0,0x90,0x90,0x90};
-    memcpy(jump + 1, &displacement, sizeof displacement);
-    LONG64 expected{},replacement{};
-    memcpy(&expected, signature, 8);
-    memcpy(&replacement, jump, 8);
-    DWORD previous{};
-    if (!VirtualProtect(page, 4096, PAGE_EXECUTE_READ, &previous) ||
-        !VirtualProtect(entry, 8, PAGE_EXECUTE_READWRITE, &previous)) {
-        VirtualFree(page, 0, MEM_RELEASE);
-        return false;
-    }
-    FlushInstructionCache(GetCurrentProcess(), page, 64);
-    next = reinterpret_cast<Fn>(page);
-    const auto before = InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(entry),
-                                                       replacement, expected);
-    DWORD ignored;
-    VirtualProtect(entry, 8, previous, &ignored);
-    FlushInstructionCache(GetCurrentProcess(), entry, 8);
-    if (before == expected) return true;
-    next = nullptr;
-    VirtualFree(page, 0, MEM_RELEASE);
-    return false;
+    return dirtyrelay::install(moduleBase,rva,signature,copied,callback,next);
 }
 
 bool install() {
@@ -234,7 +205,11 @@ bool install() {
         return nt->FileHeader.TimeDateStamp == layout.timestamp && nt->OptionalHeader.SizeOfImage == layout.imageSize;
     };
     uintptr_t factory;
-    if (match(station45207) && latestExecutable()) {
+    if (match(station97682) && game::staging3::siteEnabled) {
+        factory = 0x10dbc60;
+        assignString = 0x1c7d830;
+        familyBuild = &station97682;
+    } else if (match(station45207) && latestExecutable()) {
         factory = 0x1055a40;
         assignString = 0x1bc9fb0;
         familyBuild = &station45207;
@@ -261,6 +236,8 @@ bool install() {
 
 std::atomic<int> providerState{0};
 bool ready() {
+    // Do not cache a failed registration while the worker is still checking the game files.
+    if (!dirtycore::awaitSite()) return false;
     static const bool installed = install();
     providerState=installed?1:-1;
     return installed;
@@ -273,7 +250,7 @@ ProfileFactory originalProfile{};
 
 bool hasTrailerSpec(void* site, const NativeString& id) {
     using ReadTrailers = SharedSpec* (*)(void*);
-    const uintptr_t readTrailers = familyBuild == &station45207 ? 0xf076d0 : 0xeab150;
+    const uintptr_t readTrailers = familyBuild == &station97682 ? 0xf7ccd0 : familyBuild == &station45207 ? 0xf076d0 : 0xeab150;
     auto table = reinterpret_cast<ReadTrailers>(moduleBase + readTrailers)(site);
     if (!table || !table->object) return false;
     const auto& rows = *reinterpret_cast<const Vector<unsigned char>*>(
@@ -305,6 +282,12 @@ bool prepareTrailers() {
     const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    if (nt->FileHeader.TimeDateStamp == station97682.timestamp) {
+        if(!ready() || familyBuild!=&station97682)return false;
+        constexpr unsigned char profile3[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x38,0x02,0,0};
+        static const bool active=relay(0xfa2730,profile3,8,spawnProfile,originalProfile);
+        return active;
+    }
     // Older builds only support station grouping.
     if (nt->FileHeader.TimeDateStamp != station14317.timestamp &&
         nt->FileHeader.TimeDateStamp != station45207.timestamp) return true;
@@ -317,14 +300,26 @@ bool prepareTrailers() {
 }
 
 bool loaderReady() {
-    // Large-loader bucket helpers stay on 27314317 until the 27345207 bucket
-    // reader prologue is remapped; finder/lookup alone are insufficient.
-    if (!ready() || familyBuild != &station14317) return false;
+    // 27345207 still lacks a verified bucket reader.
+    if (!ready() || (!onStaging3() && familyBuild != &station14317)) return false;
     constexpr unsigned char signature[] = {0x41,0x57,0xb8,0xf8,0x13,0x00,0x00,0x41,0x56,
         0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
     constexpr unsigned char lookup[] = {0x56,0x53,0x48,0x83,0xec,0x28,0x48,0x89,0xce,0x48,0x8b,0x89,0xb8,0x1c,0x01,0};
     constexpr unsigned char bucket[] = {0x41,0x57,0xb8,0x28,0x14,0x00,0x00,0x41,0x56,
         0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
+    if(onStaging3()){
+        // The site's loader lookup now tail-calls a lookup on the loader pool.
+        constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x4c,0x8b,0x01,0x4c,0x8b,0x49,0x08,0x4d,0x29,0xc1};
+        static const bool active =
+            site3::bytes(moduleBase,0x10dc5c3,"\xe8\x88\x55\xc4\xff") &&
+            site3::bytes(moduleBase,0xd21b50,"\x48\x8b\x89\x70\x17\x01\x00\xe9\x54\xbf\xfe\xff") &&
+            site3::bytes(moduleBase,0xf901ba,"\xe8\x51\xd8\xfe\xff") &&
+            site3::bytes(moduleBase,0x383908,"\x4c\x39\x81\x40\x10\x00\x00") &&
+            relay(0x1b112c0,signature,9,findLoaderSpec,originalLoaderSpec) &&
+            relay(0xd0dab0,poolLookup,10,findLoader,originalFindLoader) &&
+            relay(0xf7da10,bucket,9,findBucketSpec,originalBucketSpec);
+        return active;
+    }
     static const bool installed = relay(0x19ff870, signature, 9, findLoaderSpec, originalLoaderSpec) &&
         relay(0xc5cf80, lookup, 9, findLoader, originalFindLoader) &&
         relay(0xeabe90, bucket, 9, findBucketSpec, originalBucketSpec);
@@ -334,7 +329,9 @@ bool loaderReady() {
 }
 }
 extern "C" __declspec(dllexport) int DirtyLib_RegisterTrailerOfferV1(const char* owner,const char* id,const char* text,float price) {
-    return nativefamilies::prepareTrailers() && registerListing(owner,id,text,price,1,true);
+    // Early requests can queue before startup. The service installs the trailer
+    // route once the game and both fingerprints have been checked.
+    return (dirtycore::candidate || nativefamilies::prepareTrailers()) && registerListing(owner,id,text,price,1,true);
 }
 extern "C" __declspec(dllexport) int DirtyLib_RegisterNativeFamilyV1(const char* id, const char* family) {
     if (!identifier(id) || strlen(id) > nativefamilies::Aliases::maxId || !identifier(family) || !strcmp(id, family)) return 0;
@@ -350,7 +347,7 @@ extern "C" __declspec(dllexport) int DirtyLib_RegisterLargeLoaderV1(const char* 
 }
 extern "C" __declspec(dllexport) int DirtyLib_RegisterHaulerV1(const char* id) {
     using namespace nativefamilies;
-    if (!validMachine(id, "hauler") || !ready() || familyBuild != &station14317 || !machineReady<Hauler>()) return 0;
+    if (!validMachine(id, "hauler") || !ready() || (familyBuild != &station14317 && familyBuild != &station97682) || !machineReady<Hauler>()) return 0;
     try {
         const auto path = machinePath(id);
         return !path.empty() && aliases.add(id, "hauler", {}, path);
