@@ -4,21 +4,24 @@
 #include <cassert>
 #include <cstdio>
 #include "game.h"
+namespace dirtycore {bool matchesImage(uintptr_t){return false;}}
+#include "../src/site_27397682.h"
 #include "../src/terrain_batch.h"
 namespace dirtyvehicles {
 bool currentProfile(){return !strcmp(game::B().id,"2d4db417ddf2");}
+std::atomic<bool> staging{false};
 std::atomic<DWORD> messageThread{GetCurrentThreadId()};
 bool siteReady(){return true;}
 }
 static uintptr_t image=0;
 namespace {
-alignas(16) unsigned char memory[0x5000]{},rows[6*0x170]{};
+alignas(16) unsigned char memory[0x25000]{},rows[6*0x170]{};
 double tallies[6]{};const char path[]="sites/materials.toml";
 template<class T>void set(uintptr_t at,const T& v){memcpy((void*)at,&v,sizeof(v));}
 }
 namespace game {
 uintptr_t Session(){return uintptr_t(memory);}uintptr_t Walker(){return 1;}
-bool CopyIn(uintptr_t at,void* dest,size_t size){memcpy(dest,(void*)at,size);return true;}
+bool CopyIn(uintptr_t at,void* dest,size_t size){__try{memcpy(dest,(void*)at,size);return true;}__except(EXCEPTION_EXECUTE_HANDLER){return false;}}
 bool CopyOut(uintptr_t at,const void* src,size_t size){memcpy((void*)at,src,size);return true;}
 bool MapRect(double& x,double& z,double& xx,double& zz){x=z=0;xx=zz=2;return true;}
 Build& fixture(){static Build b=[](){Build v{};v.id="48a77946f76f";v.ground=256;v.materials=16;v.tally=32;v.local_player=64;v.guest=68;v.networked=69;v.creative_tick=72;v.site_path=80;return v;}();return b;}
@@ -29,6 +32,104 @@ uintptr_t Fn(const Code& c){return &c==&B().discharge?discharge:1;}
 }
 #include "../src/terrain_adapter.h"
 #include "../src/native_materials.h"
+// Exercise the public API with the staging pool and session offsets. The game
+// calls below only change fixture storage.
+void stagingIntake(const DirtyMaterialApi* api){
+    using namespace dirtymaterials;
+    const auto base=game::Session();
+    const auto mapped=grainProfile(0x140000000,true);
+    assert(mapped.pool==0x4b00&&mapped.pending==0x24398&&
+        uintptr_t(mapped.sync)==0x140f3fcf0&&uintptr_t(mapped.owner)==0x141221130&&uintptr_t(mapped.remove)==0x1413f7e00);
+    static NativeGrain records[5]{};
+    static int waits=0,retired=0,commits=0;
+    static bool stuck=false,fail=false,claimed=false,skipCount=false;
+    auto span=[&](uintptr_t begin,uintptr_t bytes){
+        set(base+0x4fc8,begin);set(base+0x4fd0,begin+bytes);set(base+0x4fd8,begin+bytes);
+    };
+    auto sync=+[](uintptr_t session){
+        assert(session==game::Session());++waits;
+        bool pending=memory[0x24398]!=0;
+        if(pending&&!stuck){memory[0x24398]=0;records[0].y=.75f;}
+        return pending;
+    };
+    auto owner=+[](uintptr_t session,const NativeGrain* g){
+        assert(session==game::Session());
+        return claimed||g->extra[3]?0:-1;
+    };
+    auto remove=+[](uintptr_t pool,uint32_t slot,uint32_t mat){
+        assert(pool==game::Session()+0x4b00&&slot<5&&records[slot].material==mat&&records[slot].state==1);
+        if(fail)return;
+        records[slot].state=0;++retired;
+        uint32_t available=0;
+        const auto at=pool+0xc14+4*mat;
+        assert(game::ReadAt(at,available)&&available);
+        if(!skipCount)set(at,available-1);
+    };
+    stagingGrains={mapped.pool,mapped.pending,sync,owner,remove};
+    DirtyMaterialBox box{0,0,0,1,1,1};DirtyLooseMaterial out[5]{};
+    uint32_t count=0,ids[]={0u,1u};uint64_t batch=0;
+    auto snap=[&](){return api->snapshot("Test",&box,1,(1u<<3)|(1u<<4),out,5,&count,&batch);};
+    auto commit=+[](void* data){
+        ++commits;
+        // The caller may reuse the input buffer after preparation.
+        static_cast<uint32_t*>(data)[1]=0;
+        return 1;
+    };
+    auto take=[&](uint32_t n=2){return api->consume("Test",batch,ids,n,commit,ids);};
+    assert(snap()==DMAT_UNAVAILABLE);
+    dirtyvehicles::staging=true;
+    assert(snap()==DMAT_OK&&!count&&!waits);
+    span(uintptr_t(records),sizeof(records)-1);assert(snap()==DMAT_IO);
+    span(uintptr_t(records),65537*sizeof(NativeGrain));assert(snap()==DMAT_IO);
+    span(uintptr_t(records),sizeof(records));set(base+0x4fd8,uintptr_t(records));assert(snap()==DMAT_IO);
+    span(uintptr_t(records),sizeof(records));
+    for(auto& g:records){g.material=3;g.state=1;}
+    records[1].extra[3]=0x4000000;records[2].state=3;records[3].material=4;records[4].x=2;
+    memory[0x24398]=1;stuck=true;
+    assert(snap()==DMAT_IO&&!count&&!batch&&waits==1);
+    stuck=false;
+    assert(snap()==DMAT_OK&&count==2&&batch&&waits==2&&out[0].y==.75f);
+    assert(out[0].material==3&&out[0].kgPerM3==1600&&out[1].material==4&&out[1].kgPerM3==1750);
+    assert(snap()==DMAT_OK&&count==2&&waits==3); // Sync returns false when idle.
+    claimed=true;assert(take()==DMAT_STALE);claimed=false;
+    records[0].extra[2]=1;assert(take()==DMAT_STALE);records[0].extra[2]=0;
+    // A fresh site's injected volume is zero even after the outlet emits grains.
+    const auto asphalt=base+0x5714+3*4,gravel=base+0x5714+4*4;
+    set(asphalt,3u);set(gravel,1u);
+    tallies[3]=0;tallies[4]=-2*grainVolume;
+    int rejects=0;
+    assert(api->consume("Test",batch,ids,1,+[](void* p){++*static_cast<int*>(p);return 0;},&rejects)==DMAT_COMMIT);
+    assert(rejects==1&&!retired&&records[0].state==1&&tallies[3]==0);
+    set(gravel,0u);tallies[4]=100;
+    assert(take()==DMAT_IO&&!commits&&!retired);
+    set(gravel,1u);tallies[4]=NAN;
+    assert(take()==DMAT_IO&&!commits&&!retired);
+    tallies[4]=-2*grainVolume;
+    memory[0x24398]=1;assert(take()==DMAT_IO);memory[0x24398]=0;
+    dirtyterrain::context.poisoned=true;
+    assert(take()==DMAT_UNAVAILABLE&&snap()==DMAT_UNAVAILABLE);
+    dirtyterrain::context.poisoned=false;
+    dirtyvehicles::messageThread=0;assert(take()==DMAT_UNAVAILABLE&&snap()==DMAT_UNAVAILABLE);
+    dirtyvehicles::messageThread=GetCurrentThreadId();
+    assert(api->consume("Test",batch,ids,2,+[](void*){return 0;},nullptr)==DMAT_COMMIT&&!retired);
+    assert(take()==DMAT_OK&&commits==1&&retired==2&&!records[0].state&&!records[3].state);
+    assert(tallies[3]==-grainVolume&&tallies[4]==-3*grainVolume&&records[1].state&&records[2].state&&records[4].state);
+    uint32_t left=0;
+    assert(game::ReadAt(asphalt,left)&&left==2&&game::ReadAt(gravel,left)&&left==0);
+    assert(take()==DMAT_STALE&&snap()==DMAT_OK&&!count);
+    records[0].state=1;set(asphalt,3u);fail=true;
+    assert(snap()==DMAT_OK&&count==1&&take(1)==DMAT_IO&&commits==2&&retired==2);
+    assert(take(1)==DMAT_STALE&&tallies[3]==-grainVolume);
+    fail=false;skipCount=true;
+    assert(snap()==DMAT_OK&&count==1&&take(1)==DMAT_IO&&commits==3&&retired==3);
+    assert(take(1)==DMAT_STALE&&tallies[3]==-grainVolume);
+    records[0].state=1;skipCount=false;
+    assert(snap()==DMAT_OK&&count==1);
+    set(base+69,uint8_t(1));assert(take(1)==DMAT_UNAVAILABLE&&snap()==DMAT_UNAVAILABLE);
+    set(base+69,uint8_t(0));assert(take(1)==DMAT_STALE&&commits==3);
+    span(0,0);
+    puts("27397682 material transfers PASS: sync, owned and stale grains, live counts, zero and negative injected volumes, rejection, retirement, replay and solo gates");
+}
 int main(){
     const auto base=game::Session(),ground=base+256;
     set(ground+0x9c,8u);set(ground+0xa0,8u);set(ground+0xa4,1u);
@@ -93,6 +194,7 @@ int main(){
     assert(outlet->emit(&request,&receipt)==DMAT_COMMIT&&receipt.recoveryRequired);
     assert(outlet->emit(&request,&receipt)==DMAT_UNAVAILABLE);
     puts("27397682 outlet: site, bounds, partial acceptance, shared budget and ambiguous settlement PASS");
+    stagingIntake(api);
     set(base+69,uint8_t(1));assert(api->properties("asphalt",&p)==DMAT_UNAVAILABLE);set(base+69,uint8_t(0));
     dirtyvehicles::messageThread=0;assert(api->properties("asphalt",&p)==DMAT_UNAVAILABLE);
     puts("PASS public Material API: version, modified target densities, unique calibration, cache tick refresh, empty snapshot, name/size and solo-thread gates");

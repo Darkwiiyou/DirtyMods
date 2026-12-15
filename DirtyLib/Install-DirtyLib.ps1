@@ -97,7 +97,7 @@ try {
 }
 Write-Output "DirtyLib verified at $game\mods\DirtyLib\DirtyLib.dll"
 if ($support.build -eq '27397682') {
-    Write-Output "Staging3 27397682 test build. Keep mods/DirtyLib/revisions with saves that use live imports. See VERIFICATION.md for test limits."
+    Write-Output "Staging3 27397682 test build. Keep both revisions and saved-revisions under mods/DirtyLib with saves that use live imports. See VERIFICATION.md for test limits."
 } elseif ($support.build -eq '27314317') {
     $drops=Join-Path $game 'mods/DirtyLib/drops'
     [void][IO.Directory]::CreateDirectory($drops)

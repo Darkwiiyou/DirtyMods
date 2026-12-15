@@ -43,7 +43,8 @@ bool matchesImage(uintptr_t base) {
 }
 }
 #include "site_27397682.h"
-namespace nativefamilies { namespace { bool prepareTrailers(); } }
+#include "native_family_dispatch.h"
+namespace nativefamilies { namespace { Aliases aliases; bool prepareTrailers(); } }
 #include "family_relay.h"
 #include "registry.h"
 #include "../sdk/actions.h"
@@ -311,6 +312,7 @@ bool mergeOffer(Vector<Offer>* v,Listing& listing,bool free,bool automatic=false
     }
     return rebuildOffers(v,listing,free,automatic,ship,nullptr);
 }
+bool fileSHA256(const std::filesystem::path&,BYTE (&)[32]);
 #include "drops.inl"
 #include "profile_offers.h"
 #include "station_27397682.inl"
@@ -322,6 +324,8 @@ BOOL CALLBACK gameWindow(HWND wnd,LPARAM data) {
     if(wcscmp(cls,L"SDL_app") || !wcsstr(title,L"Dirt Town")) return TRUE;
     *reinterpret_cast<DWORD*>(data)=thread;return FALSE;
 }
+#include "terrain_adapter.h"
+#include "native_materials.h"
 #include "runtime.h"
 bool dirtycore::acceptsListings() {
     // A client may register while the worker hashes the files. Only the
@@ -332,8 +336,6 @@ extern "C" __declspec(dllexport) const DirtyActionApi* DirtyLib_GetActionAPI(uin
     static const DirtyActionApi api{sizeof(DirtyActionApi), 1, modactions::visit, modactions::queue};
     return version == 1 ? &api : nullptr;
 }
-#include "terrain_adapter.h"
-#include "native_materials.h"
 #include "native_diagnostics.h"
 void Log(const char* format,...) {
     if(!logFile) return;
@@ -367,7 +369,7 @@ extern "C" __declspec(dllexport) uintptr_t DirtyLib_ModelPoseOwner() {
 
 extern "C" __declspec(dllexport) int DirtyLib_RegisterModelPose(uint32_t abi, int nodes, int primitives,
     int marker, const char* name, DirtyModelPoseCallback callback) {
-    if (dirtycore::candidate) return 0;
+    if (dirtycore::candidate && (!dirtycore::awaitSite() || !dt10tracks::profileAvailable())) return 0;
     return dt10tracks::observe(abi,nodes,primitives,marker,name,callback);
 }
 #include "capabilities.inl"

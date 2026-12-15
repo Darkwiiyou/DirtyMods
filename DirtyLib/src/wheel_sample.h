@@ -6,32 +6,62 @@ namespace dirtywheels {
 struct Span {uintptr_t begin,end,capacity;};
 struct Pose {float axes[4][4];double pos[4];};
 static_assert(sizeof(Pose)==96);
-template<class Read> bool sample(uintptr_t machine,int index,int tick,Read read,DirtyWheelMotion& out){
+struct Layout {size_t contacts,bodies,bodyStride;};
+constexpr Layout legacy{0xef8,0x1058,128};
+
+// A wheel carries a physics ID. Only a unique match identifies a vehicle body.
+template<class Read> int bodyIndex(uintptr_t at,size_t stride,uint32_t owner,Read read,uintptr_t& entry){
+    Span bodies{};
+    if(owner==UINT32_MAX||!read(at,bodies)||!bodies.begin||bodies.end<bodies.begin||
+       bodies.capacity<bodies.end||(bodies.end-bodies.begin)%stride||(bodies.end-bodies.begin)/stride>128)return -1;
+    int index=-1;
+    for(auto p=bodies.begin;p<bodies.end;p+=stride){
+        uint32_t id=0;
+        if(!read(p,id))return -1;
+        if(id!=owner)continue;
+        if(index!=-1)return -1;
+        index=int((p-bodies.begin)/stride);
+        entry=p;
+    }
+    return index;
+}
+inline bool validPose(const Pose& pose){
+    for(int i=0;i<3;++i){
+        if(!std::isfinite(pose.pos[i]))return false;
+        for(int j=0;j<=i;++j){
+            double dot=0;
+            for(int k=0;k<3;++k)dot+=double(pose.axes[i][k])*pose.axes[j][k];
+            if(!std::isfinite(dot)||std::abs(dot-(i==j?1.:0.))>.03)return false;
+        }
+    }
+    return true;
+}
+template<class Read> bool sample(uintptr_t machine,int index,int tick,Read read,DirtyWheelMotion& out,Layout layout=legacy){
     if(index<0||index>=64)return false;
-    auto at=[&](size_t offset,size_t stride,int i,uintptr_t& result){Span s{};
-        if(!read(machine+offset,s)||!s.begin||s.end<s.begin||(s.end-s.begin)%stride||(s.end-s.begin)/stride>128||
-           size_t(i)>=(s.end-s.begin)/stride)return false;result=s.begin+stride*i;return true;};
+    size_t wheels=0;
+    auto at=[&](size_t offset,size_t stride,uintptr_t& result){
+        Span s{};
+        if(!read(machine+offset,s)||!s.begin||s.end<s.begin||s.capacity<s.end||(s.end-s.begin)%stride)return false;
+        const size_t count=(s.end-s.begin)/stride;
+        if(count>64||size_t(index)>=count||(wheels&&wheels!=count))return false;
+        wheels=count;
+        result=s.begin+stride*index;
+        return true;
+    };
     uintptr_t contact=0,poseAt=0,loadAt=0,springAt=0,damperAt=0,flagAt=0;
-    if(!at(0xef8,0x1a0,index,contact)||!at(0xf8,96,index,poseAt)||!at(0x128,4,index,loadAt)||
-       !at(0x278,4,index,springAt)||!at(0x290,4,index,damperAt)||!at(0x418,1,index,flagAt))return false;
+    if(!at(layout.contacts,0x1a0,contact)||!at(0xf8,sizeof(Pose),poseAt)||!at(0x128,4,loadAt)||
+       !at(0x278,4,springAt)||!at(0x290,4,damperAt)||!at(0x418,1,flagAt))return false;
     DirtyWheelMotion next{};next.size=sizeof(next);next.tick=tick;Pose wheel{},body{};uint8_t touching=0;
     if(!read(contact,next.bodyId)||!read(poseAt,wheel)||!read(loadAt,next.normalLoad)||!read(springAt,next.springNPerM)||
-       !read(damperAt,next.damperNsPerM)||!read(flagAt,touching))return false;
-    Span bodies{};if(!read(machine+0x1058,bodies)||!bodies.begin||bodies.end<bodies.begin||
-        (bodies.end-bodies.begin)%128||(bodies.end-bodies.begin)/128>128)return false;
-    next.body=-1;
-    for(auto p=bodies.begin;p<bodies.end;p+=128){uint32_t id=0;
-        if(!read(p,id))return false;
-        if(id==next.bodyId){next.body=int((p-bodies.begin)/128);if(!read(p+32,body))return false;break;}}
-    if(next.body<0)return false;
-    for(const auto* p:{&wheel,&body}){
-        for(int i=0;i<3;++i){if(!std::isfinite(p->pos[i]))return false;double len=0;
-            for(int j=0;j<3;++j){if(!std::isfinite(p->axes[i][j]))return false;len+=p->axes[i][j]*p->axes[i][j];}
-            if(std::abs(len-1)>.03)return false;}}
+       !read(damperAt,next.damperNsPerM)||!read(flagAt,touching)||touching>1)return false;
+    uintptr_t entry=0;
+    next.body=bodyIndex(machine+layout.bodies,layout.bodyStride,next.bodyId,read,entry);
+    if(next.body<0||!read(entry+0x20,body)||!validPose(wheel)||!validPose(body))return false;
     for(float v:{next.normalLoad,next.springNPerM,next.damperNsPerM})if(!std::isfinite(v)||v<0)return false;
     double s=0,c=0;
     for(int j=0;j<3;++j){s+=wheel.axes[1][j]*body.axes[2][j];c+=wheel.axes[1][j]*body.axes[1][j];
         next.hubHeight+=(wheel.pos[j]-body.pos[j])*body.axes[1][j];}
+    if(!std::isfinite(next.hubHeight)||s*s+c*c<1.e-12)return false;
     next.rollRadians=std::atan2(s,c);next.touching=touching!=0;
     next.hub={wheel.pos[0],wheel.pos[1],wheel.pos[2]};next.forward={body.axes[2][0],body.axes[2][1],body.axes[2][2]};
     out=next;return true;

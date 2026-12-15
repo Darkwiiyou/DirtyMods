@@ -3,7 +3,7 @@ std::filesystem::path executablePath() {
     const auto size = GetModuleFileNameW(nullptr, file, 32768);
     return size && size < 32768 ? std::filesystem::path(file) : std::filesystem::path{};
 }
-bool fileMatches(const std::filesystem::path& file, const BYTE (&expected)[32]) {
+bool fileSHA256(const std::filesystem::path& file, BYTE (&bytes)[32]) {
     std::ifstream stream(file,std::ios::binary);
     HCRYPTPROV provider{}; HCRYPTHASH hash{};
     if(!stream || !CryptAcquireContextW(&provider,nullptr,nullptr,PROV_RSA_AES,CRYPT_VERIFYCONTEXT)) return false;
@@ -13,11 +13,15 @@ bool fileMatches(const std::filesystem::path& file, const BYTE (&expected)[32]) 
         stream.read(block,sizeof(block));
         ok=CryptHashData(hash,reinterpret_cast<BYTE*>(block),static_cast<DWORD>(stream.gcount()),0)!=0;
     }
-    BYTE bytes[32]; DWORD length=sizeof(bytes);
+    DWORD length=sizeof(bytes);
     ok=ok && stream.eof() && !stream.bad() && CryptGetHashParam(hash,HP_HASHVAL,bytes,&length,0) && length==32;
     if(hash) CryptDestroyHash(hash);
     CryptReleaseContext(provider,0);
-    return ok && !memcmp(bytes,expected,32);
+    return ok;
+}
+bool fileMatches(const std::filesystem::path& file, const BYTE (&expected)[32]) {
+    BYTE bytes[32];
+    return fileSHA256(file,bytes) && !memcmp(bytes,expected,32);
 }
 bool executableMatches(const BYTE (&expected)[32]) {
     return fileMatches(executablePath(), expected);
@@ -76,8 +80,15 @@ void service() {
     auto board=stationBoard();
     auto table=board.rows ? reinterpret_cast<Vector<Offer>*(*)()>(image+stationLayout->catalogue)() : nullptr;
     const bool defer=GetModuleHandleW(L"DirtyTools.dll") && transientFree(table,false) && !freeProfile();
-    if(board.rows && validOffers(table) && !defer && stagingStation() && drops::enabled())
+    if(board.rows && validOffers(table) && !defer && stagingStation() && drops::enabled()){
         drops::scan(board);
+        // Refresh once per batch, outside the registry lock.
+        if(staging3 && drops::controlsPending){
+            dirtyvehicles::World world;
+            if(!game::Session() || dirtyvehicles::currentWorld(world))
+                drops::refreshCabControls(image,reinterpret_cast<void(*)()>(image+site3::refreshControls));
+        }
+    }
     // An accepted import can replace both the registry and the catalogue.
     const auto items = staging3 && board.rows ? profileItems() : Vector<VehicleItem>{};
     std::lock_guard guard(registryLock);
@@ -142,10 +153,20 @@ DWORD WINAPI start(void*) {
         if (!dirtycore::failure && station3::select(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))) &&
             site3::matches(image)) {
             dirtygear::installProfile=&machineryadapter::installProfileGear;
+            site3::poseEnabled=site3::poseMatch(image);
+            if(!site3::poseEnabled)Log("27397682 model poses disabled by layout check");
+            site3::diagnosticsEnabled=site3::diagnosticsMatch(image);
+            if(!site3::diagnosticsEnabled)Log("27397682 wheel diagnostics disabled by layout check");
+            site3::machineryEnabled=site3::diagnosticsEnabled && site3::machineryMatch(image);
+            if(!site3::machineryEnabled)Log("27397682 machinery disabled by layout check");
+            if(site3::transfersMatch(image))dirtymaterials::stagingGrains=dirtymaterials::grainProfile(image,true);
+            else Log("27397682 material transfers disabled by layout check");
             game::staging3::siteEnabled=true;
             dirtyvehicles::staging=true;
             runningGearReady=true;
-            drops::active=site3::importsMatch(image) && setting("DirtyLib","VehicleDrops",1)==1;
+            site3::savesEnabled=site3::importsMatch(image) && site3::savesMatch(image);
+            if(!site3::savesEnabled) Log("27397682 revision replay and import disabled by layout check");
+            drops::active=site3::savesEnabled && setting("DirtyLib","VehicleDrops",1)==1;
             if(drops::enabled()){
                 auto name=L"Local\\DirtyLib.VehicleDrops.v1."+std::to_wstring(GetCurrentProcessId());
                 static HANDLE ready=CreateEventW(nullptr,TRUE,TRUE,name.c_str());

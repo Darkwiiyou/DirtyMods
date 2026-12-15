@@ -5,10 +5,15 @@ dirtyruntime::Events observed;
 std::atomic<bool> initialized{false};
 dirtyruntime::SpringHook::Function original=nullptr;
 std::atomic<bool> installed{false};
+#ifdef DIRTYLIB_VEHICLE_FIXTURE
+bool fixtureFocus=true;
+bool focused() {return fixtureFocus;}
+#else
 bool focused() {
     DWORD pid=0;const auto window=GetForegroundWindow();
     return window && GetWindowThreadProcessId(window,&pid) && pid==GetCurrentProcessId();
 }
+#endif
 dirtyruntime::Observation observation(bool roster) {
     dirtyruntime::Observation out;
     dirtyvehicles::World world;
@@ -73,6 +78,8 @@ void initialize() {
     Log("DirtyLib simulation phase: %s",installed?"ready":dirtyruntime::SpringHook::failure);
 }
 void poll() {
+    // Message polling also runs while a paused site has no physics ticks.
+    dirtyvehicles::releaseUnfocused();
     if(installed && game::OnMainThread())events.observe(observation(false),false);
     static ULONGLONG next=0;
     auto now=GetTickCount64();

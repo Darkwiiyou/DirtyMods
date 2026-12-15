@@ -73,7 +73,8 @@ def test_install(root, package, game, previous):
     install(package, stage)
     verify()
     keep = {target/"DirtyLib.ini": b"[DirtyLib]\r\nVehicleDrops=1\r\n",
-            target/"revisions/old_r1/sentinel": b"keep", stage/"mods/Other/data.txt": b"unrelated"}
+            target/"revisions/old_r1/sentinel": b"keep", target/"saved-revisions/.test/sentinel": b"original",
+            stage/"mods/Other/data.txt": b"unrelated"}
     for path, data in keep.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
@@ -138,7 +139,7 @@ def test_imports(root, stage, game, example):
         (pending/"ready.ini").write_text(f"[Vehicle]\nOwner={owner}\nTitle=Hauler {n}\nPrice=12345\nRevision={n}\n")
         pending.rename(drops/name)
 
-    def session(replay):
+    def session(replay, recovery=False):
         log = home/"DirtyLib.log"
         log.write_text("")
         with launch_game(stage, env) as proc:
@@ -157,7 +158,7 @@ def test_imports(root, stage, game, example):
                         submit(2)
                         submit(3, "Rival")
                         sent = True
-                    if (revisions/"sample_r2").is_dir() and log.stat().st_size > 330 and (
+                    if (home/"saved-revisions/sample_r2/sha256.txt").is_file() and log.stat().st_size > 430 and (
                             replay or any(revisions.glob(".rejected-sample_r3-*"))):
                         time.sleep(2)
                         require(proc.poll() is None, "Game stopped after publication")
@@ -178,12 +179,17 @@ def test_imports(root, stage, game, example):
             label = f"Release / sample_r{n}"
             require(report.count(label + ": Published definition, board, offer and shipment") == 1, label)
             require(report.count(label + ": applied") == 1, label)
-            require((home/f"revisions/sample_r{n}/vehicle/mod.toml").is_file(), label)
+            original = home/f"saved-revisions/sample_r{n}"
+            require((original/"package/vehicle/mod.toml").is_file() and (original/"sha256.txt").is_file(), label)
+            mode = "recovered original files" if recovery else "verified working files" if replay else "stored original files"
+            require(f"Saved revision sample_r{n}: {mode}" in report, label)
+        for name in ("bad_r1", "sample_r3"):
+            require(not (home/"saved-revisions"/name).exists(), f"Rejected ID archived: {name}")
         require(not (home/"revisions/sample_r3").exists(), "Rival revision persisted")
         require(not (home/"revisions/bad_r1").exists(), "Broken revision persisted")
         for name in ("cancel_r1", "interrupted_r1"):
             require(name not in report and not (home/"revisions"/name).exists(), name)
-        require("Duplicate" not in report and "Owner=Release" in (home/"revisions/sample_r1/ready.ini").read_text(),
+        require("Duplicate" not in report and "Owner=Release" in (home/"saved-revisions/sample_r1/package/ready.ini").read_text(),
                 "Duplicate replaced original")
         if not replay:
             require("Incomplete or unsupported drop folder" in report and "already belongs" in report, report)
@@ -198,6 +204,16 @@ def test_imports(root, stage, game, example):
     session(False)
     drops.rename(root/"submitted")
     session(True)
+    originals = home/"saved-revisions"
+    before = {f: sha(f) for f in originals.rglob("*") if f.is_file()}
+    (home/"revisions/sample_r1").rename(root/"removed")
+    edited = home/"revisions/sample_r2/vehicle/mod.toml"
+    edited.write_text("invalid")
+    session(True, recovery=True)
+    require(not (home/"revisions/sample_r1").exists() and edited.read_text() == "invalid",
+            "Recovery overwrote the working files")
+    require(before == {f: sha(f) for f in originals.rglob("*") if f.is_file()}, "Recovery changed the archive")
+    print("PASS missing A and changed B replayed from verified copies without an inbox")
     print("PASS refused malformed and rival requests, ignored cancelled and interrupted copies, kept first owner on duplicate")
     print("PASS packaged DLL, startup and live drops, restart without inbox")
 
@@ -207,7 +223,7 @@ def main():
     parser.add_argument("zip", type=Path)
     parser.add_argument("game", type=Path)
     parser.add_argument("--previous", type=Path, help="Older trusted DirtyLib ZIP for upgrade checks")
-    parser.add_argument("--hauler", type=Path, help="Official articulated_hauler folder, starts two isolated game runs")
+    parser.add_argument("--hauler", type=Path, help="Official articulated_hauler folder, starts three isolated game runs")
     args = parser.parse_args()
     print("ZIP SHA-256", sha(args.zip))
     with tempfile.TemporaryDirectory(prefix="DirtyLib-27397682-") as temp:
