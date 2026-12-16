@@ -1,11 +1,5 @@
-// Vehicle: engine power, top speed and brakes for every machine, plus unflip.
-//
-// Each machine class keeps its drive settings in a controller struct hanging off the machine
-// (pointer somewhere in machine+0xC80..0x1000; the offset differs per class). Two shapes:
-//   geared (truck, hooklift, tractor, dirt bike): +0x60 engine_torque, max_rpm, min_rpm, and
-//            elsewhere steer_max_deg, steer_rate, brake_torque, max_speed in a row
-//   rimpull (dozer, excavator, loaders, hauler, feeder): rpm, rpm, rpm, rimpull, power, top_speed
-// They are found by shape at run time, so every class (and new ones) is covered.
+// Use the game's drive layouts where the build profile has verified them.
+// Other machines use the older settings scan.
 #include "teleport.h"
 #include "../feature.h"
 #include "../paths.h"
@@ -14,21 +8,56 @@
 #include "../settings.h"
 #include "../ui.h"
 #include "imgui.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <utility>
 #include <vector>
 
 namespace {
     enum Kind { Power, Speed, Brake, KindCount };
 
     struct Field { uintptr_t addr; float orig; float written; Kind kind; };
-    struct Drive { uintptr_t machine = 0; std::vector<Field> fields; float power = 0, speed = 0; bool geared = false; char cls[32] = ""; };
+    struct Drive {
+        uintptr_t machine = 0;
+        std::vector<Field> fields;
+        bool geared = false;
+        char cls[32] = "";
+        uintptr_t table = 0, slot = 0, spec = 0;
 
-    // a machine that left the slot (sold, stowed, replaced): its fields go back to stock only while they still
-    // hold what we wrote (so they are still the settings and not memory the game has reused); then they are dropped
-    void GiveBack(Drive& d) { for (auto& f : d.fields) { float v; if (game::ReadAt(f.addr, v) && v == f.written) game::WriteAt(f.addr, f.orig); } }
+        bool SharesSpec(uintptr_t m) const {
+            uintptr_t type, ptr;
+            return spec && m && game::ReadAt(m, type) && type == table &&
+                   game::ReadAt(m + slot, ptr) && ptr == spec;
+        }
+        bool Format2() const { return spec && !geared; }
+    };
+
+    float Scaled(const Drive& d, const Field& f, float factor) {
+        if (d.Format2() && f.kind == Brake) return std::min(5.0f, f.orig / factor);
+        return f.orig * factor;
+    }
+
+    void ApplyDrive(Drive& d, const float* mult, float boost, bool restore) {
+        if (d.spec && !d.SharesSpec(d.machine)) return;
+        for (auto& f : d.fields) {
+            float cur;
+            if (!game::ReadAt(f.addr, cur) || !std::isfinite(cur)) continue;
+            if (cur != f.written) f.orig = cur;
+            float factor = mult[f.kind] * (f.kind == Brake ? 1.0f : boost);
+            float want = restore ? f.orig : Scaled(d, f, factor);
+            if (std::isfinite(want) && (cur == want || game::WriteAt(f.addr, want))) f.written = want;
+        }
+    }
+
+    // Restore only a setting that still holds our own write.
+    void GiveBack(const Field& f) {
+        float v;
+        if (f.written != f.orig && game::ReadAt(f.addr, v) && v == f.written) game::WriteAt(f.addr, f.orig);
+    }
+    void GiveBack(const Drive& d) { for (const auto& f : d.fields) GiveBack(f); }
 
     bool Plaus(uintptr_t p) { return p > 0x10000 && p < 0x7FFFFFFFFFFF && p % 8 == 0; }
     bool Whole(float v) { return v == std::floor(v); }
@@ -44,19 +73,69 @@ namespace {
         return got;
     }
 
-    // taken: every address any machine already owns, so nothing is scaled twice
-    void Find(uintptr_t m, Drive& d, std::vector<uintptr_t>& taken) {
-        d = Drive{}; d.machine = m;
-        std::vector<uintptr_t> seen;
-        auto add = [&](uintptr_t a, Kind k) {
-            for (auto t : taken) if (t == a) return;
-            taken.push_back(a);
-            float v; if (!game::ReadAt(a, v)) return;
-            d.fields.push_back({ a, v, v, k });
-            if (k == Power && v > d.power) d.power = v;
-            if (k == Speed) d.speed = v;
+    struct DriveAddresses {
+        uintptr_t pull = 0, power = 0, speed = 0, brake = 0;
+    };
+
+    // Resolve addresses before inspecting values. A prior scan may have boosted them.
+    DriveAddresses Locate(uintptr_t m, Drive& d) {
+        const auto& drive = game::B().formatDrive;
+        const auto& hook = game::B().hooklift;
+        if (!drive.table && !hook.table) return {};
+        if (!game::ReadAt(m, d.table)) return {};
+        if (drive.table && d.table == game::Exe() + drive.table) d.slot = drive.definition;
+        else if (hook.table && d.table == game::Exe() + hook.table) {
+            d.slot = hook.definition;
+            d.geared = true;
+        } else return {};
+        if (!game::ReadAt(m + d.slot, d.spec) || !Plaus(d.spec)) return {};
+        if (d.geared) {
+            uintptr_t steering = d.spec + hook.steering;
+            return {0, d.spec + hook.torque, steering + hook.speed, steering + hook.brake};
+        }
+        uintptr_t engine = d.spec + drive.engine;
+        return {engine + drive.pull, engine + drive.power, engine + drive.speed, engine + drive.brakeRise};
+    }
+
+    bool ValidDrive(const Drive& d, const DriveAddresses& a) {
+        auto valid = [](uintptr_t addr, float lo, float hi) {
+            float v;
+            return game::ReadAt(addr, v) && v >= lo && v <= hi;
         };
+        if (d.geared)
+            return valid(a.power, 50, 30000) && valid(d.spec + game::B().hooklift.steering, 10, 90) &&
+                   valid(a.brake, 1000, 1e5f) && valid(a.speed, 3, 100);
+        // The same Format 2 table serves trailers and machines with different drives.
+        const auto& drive = game::B().formatDrive;
+        unsigned char hydro, wheels;
+        return game::ReadAt(d.spec + drive.hydro, hydro) && game::ReadAt(d.spec + drive.wheels, wheels) &&
+               hydro + wheels == 1 && valid(a.pull, 1000, 2e6f) && valid(a.power, 1, 1e8f) &&
+               valid(a.speed, 0.1f, hydro ? 20.0f : 60.0f) && valid(a.brake, 0, 5);
+    }
+
+    // Each address can belong to only one drive, even with multiple instances.
+    void Find(uintptr_t m, Drive& d, std::vector<uintptr_t>& taken,
+              const std::vector<uintptr_t>& reserved = {}) {
+        d = Drive{}; d.machine = m;
         const auto& build = game::B();
+        auto a = Locate(m, d);
+        if ((build.formatDrive.table || build.hooklift.table) && !d.table) return;
+        auto add = [&](uintptr_t addr, Kind k) {
+            if (!d.slot && std::find(reserved.begin(), reserved.end(), addr) != reserved.end()) return;
+            if (std::find(taken.begin(), taken.end(), addr) != taken.end()) return;
+            float v; if (!game::ReadAt(addr, v)) return;
+            taken.push_back(addr);
+            d.fields.push_back({addr, v, v, k});
+        };
+        if (d.slot) {
+            if (!a.power || !ValidDrive(d, a)) return;
+            if (a.pull) add(a.pull, Power);
+            add(a.power, Power);
+            add(a.speed, Speed);
+            add(a.brake, Brake);
+            return;
+        }
+        std::vector<uintptr_t> seen;
         for (uintptr_t o = build.tuning_scan_begin; o < build.tuning_scan_end; o += 8) {
             uintptr_t p;
             if (!game::ReadAt(m + o, p) || !Plaus(p)) continue;
@@ -93,6 +172,40 @@ namespace {
             }
         }
     }
+
+    void ScanDrives(std::map<size_t, Drive>& drives) {
+        // A loader's scan can see another vehicle's drive. Reserve known fields
+        // first, even when the loader appears earlier in the roster.
+        const size_t n = game::MachineCount();
+        std::vector<uintptr_t> reserved, taken;
+        for (size_t i = 0; i < n; ++i) {
+            uintptr_t m = game::Machine(i);
+            if (!m) continue;
+            Drive d;
+            auto a = Locate(m, d);
+            if (a.power) reserved.insert(reserved.end(), {a.power, a.speed, a.brake, a.pull});
+        }
+        for (auto& [i, d] : drives) {
+            // A newly delivered truck can reclaim a setting from an earlier scan.
+            if (!d.spec) std::erase_if(d.fields, [&](const Field& f) {
+                if (std::find(reserved.begin(), reserved.end(), f.addr) == reserved.end()) return false;
+                GiveBack(f);
+                return true;
+            });
+            for (auto& f : d.fields) taken.push_back(f.addr);
+        }
+        std::erase_if(drives, [](const auto& entry) { return entry.second.fields.empty(); });
+        for (size_t i = 0; i < n; ++i) {
+            uintptr_t m = game::Machine(i);
+            if (!m || drives.contains(i)) continue;
+            char name[64];
+            if (!game::MachineName(i, name, sizeof name) || !strncmp(name, "walker", 6)) continue;
+            Drive d; Find(m, d, taken, reserved);
+            if (d.fields.empty()) continue;
+            if (!game::MachineClass(i, d.cls, sizeof d.cls)) d.cls[0] = 0;
+            drives.emplace(i, std::move(d));
+        }
+    }
 }
 
 struct Vehicle : Feature {
@@ -125,29 +238,18 @@ struct Vehicle : Feature {
     int Order() override { return 10; }
 
     void Rescan() {
-        lastScan = GetTickCount64();
         scannedFor = game::Session();
         DropGone();
         lastScan = GetTickCount64();
-        std::vector<uintptr_t> taken;
-        for (auto& [i, d] : drives) for (auto& f : d.fields) taken.push_back(f.addr);
-        for (size_t i = 0, n = game::MachineCount(); i < n; ++i) {
-            uintptr_t m = game::Machine(i);
-            char name[64];
-            if (!m || !game::MachineName(i, name, sizeof name) || !strncmp(name, "walker", 6)) continue;
-            auto it = drives.find(i);
-            if (it != drives.end() && it->second.machine == m) continue;
-            Drive d; Find(m, d, taken);
-            if (!game::MachineClass(i, d.cls, sizeof d.cls)) d.cls[0] = 0;
-            if (d.fields.empty()) drives.erase(i); else drives[i] = d;
-        }
+        ScanDrives(drives);
     }
 
     // drop machines that are gone or whose slot now holds another one (before anything is written to them)
     void DropGone() {
         bool any = false;
         for (auto it = drives.begin(); it != drives.end();) {
-            if (game::Machine(it->first) == it->second.machine) { ++it; continue; }
+            const Drive& d = it->second;
+            if (game::Machine(it->first) == d.machine && (!d.spec || d.SharesSpec(d.machine))) { ++it; continue; }
             GiveBack(it->second); it = drives.erase(it); any = true;
         }
         if (any) lastScan = 0;                           // look again soon: a field another machine shares is free now
@@ -160,7 +262,10 @@ struct Vehicle : Feature {
         for (auto& [i, d] : drives) {
             char name[64] = "?"; game::MachineName(i, name, sizeof name);
             fprintf(fp, "%zu %s%s:", i, name, d.geared ? " (geared)" : "");
-            for (auto& f : d.fields) fprintf(fp, " %s=%g@+%llx", kn[f.kind], f.orig, (unsigned long long)(f.addr - d.machine));
+            for (auto& f : d.fields) {
+                const char* label = d.Format2() && f.kind == Brake ? "brake_rise_s" : kn[f.kind];
+                fprintf(fp, " %s=%g@+%llx", label, f.orig, (unsigned long long)(f.addr - (d.spec ? d.spec : d.machine)));
+            }
             fputc('\n', fp);
         }
         fclose(fp);
@@ -170,18 +275,11 @@ struct Vehicle : Feature {
         char seatCls[32] = "";
         int seat = game::Seat();
         if (boosting && (seat < 0 || !game::MachineClass(size_t(seat), seatCls, sizeof seatCls))) seatCls[0] = 0;
+        uintptr_t active = boosting && seat >= 0 ? game::Machine(size_t(seat)) : 0;
         for (auto& [i, d] : drives) {
-            // boost is for what you drive (and the machines of its kind, which may share its settings)
-            bool boosted = boosting && (int(i) == seat || (seatCls[0] && !strcmp(d.cls, seatCls)));
-            for (auto& f : d.fields) {
-                float cur;
-                if (!game::ReadAt(f.addr, cur)) continue;
-                if (cur != f.written) f.orig = cur;          // the game changed it (new config): that is the new stock value
-                float m = mult[f.kind] * (boosted && f.kind != Brake ? boost : 1.0f);
-                float want = restore ? f.orig : f.orig * m;
-                if (cur != want) game::WriteAt(f.addr, want);
-                f.written = want;
-            }
+            // Several trucks can share a single definition. Scale it once, whichever seat is active.
+            bool match = d.spec ? d.SharesSpec(active) : (int(i) == seat || (seatCls[0] && !strcmp(d.cls, seatCls)));
+            ApplyDrive(d, mult, boosting && match ? boost : 1.0f, restore);
         }
     }
 
@@ -220,23 +318,40 @@ struct Vehicle : Feature {
         char seatName[64] = "";
         if (seat >= 0) { char raw[64]; if (game::MachineName(seat, raw, sizeof raw)) tp::Pretty(raw, seatName, sizeof seatName); }
         auto it = seat >= 0 ? drives.find(size_t(seat)) : drives.end();
+        if (seat >= 0 && it == drives.end()) {
+            uintptr_t m = game::Machine(size_t(seat));
+            it = std::find_if(drives.begin(), drives.end(), [m](const auto& pair) { return pair.second.SharesSpec(m); });
+        }
         if (seat < 0) ui::Hint("Applies to every machine. Get in one to see its numbers.");
         else if (it == drives.end()) ui::Hint("%s: no engine settings found for this one.", seatName);
         else {
             const Drive& d = it->second;
             float pw = 0, sp = 0;
-            for (auto& f : d.fields) { if (f.kind == Power && f.orig > pw) pw = f.orig; if (f.kind == Speed) sp = f.orig; }
+            for (const auto& f : d.fields) {
+                if (f.kind == Speed) sp = f.orig;
+                if (f.kind != Power) continue;
+                if (d.Format2()) {
+                    const auto& layout = game::B().formatDrive;
+                    if (f.addr == d.spec + layout.engine + layout.power) pw = f.orig;
+                } else if (f.orig > pw) pw = f.orig;
+            }
             ui::Strong("Driving: %s", seatName);
+            float extra = boosting ? boost : 1.0f;
             char line[96];
-            snprintf(line, sizeof line, "%.0f -> %.0f", pw, pw * mult[Power]); ui::Stat(d.geared ? "engine" : "rimpull", line);
+            snprintf(line, sizeof line, "%.0f -> %.0f", pw, pw * mult[Power] * extra); ui::Stat(d.Format2() ? "power (W)" : d.geared ? "engine" : "rimpull", line);
             if (sp > 0) {
-                snprintf(line, sizeof line, "%.0f -> %.0f %s", ui::Speed(sp), ui::Speed(sp * mult[Speed]), ui::SpeedUnit());
+                snprintf(line, sizeof line, "%.0f -> %.0f %s", ui::Speed(sp), ui::Speed(sp * mult[Speed] * extra), ui::SpeedUnit());
                 ui::Stat("top speed", line);
             }
         }
         ui::Mult("Engine power", &mult[Power], 0.5f, 20.0f);
         ui::Mult("Top speed", &mult[Speed], 0.5f, 10.0f);
         ui::Mult("Brakes", &mult[Brake], 0.5f, 10.0f);
+        if (it != drives.end() && it->second.Format2()) {
+            for (const auto& f : it->second.fields) if (f.kind == Brake) {
+                ui::Hint("Time to full brake: %.3g -> %.3g s. Peak force stays the same.", f.orig, Scaled(it->second, f, mult[Brake]));
+            }
+        }
         char bl[64]; snprintf(bl, sizeof bl, "Boost, hold %s###boost", keys::Name(keys::Boost));
         ui::Slider(bl, &boost, 1, 10, boost > 1 ? "%.1f\xC3\x97" : "off");
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Hold %s while driving for this much extra power and top speed.", keys::Name(keys::Boost));
@@ -248,7 +363,7 @@ struct Vehicle : Feature {
         if (p == 0) { mult[Power] = mult[Speed] = mult[Brake] = 1; }
         if (p == 1) { mult[Power] = 2; mult[Speed] = 2; mult[Brake] = 2; }
         if (p == 2) { mult[Power] = 5; mult[Speed] = 4; mult[Brake] = 4; }
-        ui::Hint("Power helps climbing, pushing and digging. Top speed raises the speed limit; on geared trucks the engine still needs the power to get there. %zu machines found.", drives.size());
+        ui::Hint("Power helps climbing, pushing and digging. Top speed raises the limit. Gearing and power can still limit speed. %zu drive settings found.", drives.size());
 
         ui::Sub("Recovery");
         ImGui::BeginDisabled(seat < 0);

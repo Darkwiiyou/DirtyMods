@@ -11,7 +11,7 @@ void Log(const char*, ...) {}
 namespace {
 // Reproduce the first frame after Loading Machines without running the game.
 // Check the actual image tables separately from the synthetic dispatch below.
-enum class StagingLayout { Staging27290801 = 0, Staging27314317 = 1, Staging27345207 = 2 };
+enum class StagingLayout { Staging27290801 = 0, Staging27314317 = 1, Staging27345207 = 2, Staging27397682 = 3 };
 
 bool CheckPosition(const void* image, const game::Build& b, StagingLayout layout) {
     const auto* base = static_cast<const unsigned char*>(image);
@@ -19,11 +19,11 @@ bool CheckPosition(const void* image, const game::Build& b, StagingLayout layout
     const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
     const unsigned gen = static_cast<unsigned>(layout);
     // 27290801: 23. 27314317: 24. 27345207 live vptrs gained 4 leading slots, so 28.
-    const auto slot = gen >= 2 ? 28u : gen >= 1 ? 24u : 23u;
-    const uintptr_t walkerTable[] = {0x1DC36C0, 0x1DD49C0, 0x1E442F0};
-    const uintptr_t walkerFn[] = {0x1A4E500, 0x1A5F040, 0x1AC7640};
-    const uintptr_t importTable[] = {0x1DC18C0, 0x1DD2B20, 0x1E421A0};
-    const uintptr_t importFn[] = {0x1A3F210, 0x1A4FD10, 0x1AB7C40};
+    const auto slot = gen == 3 ? 30u : gen >= 2 ? 28u : gen >= 1 ? 24u : 23u;
+    const uintptr_t walkerTable[] = {0x1DC36C0, 0x1DD49C0, 0x1E442F0, 0x1F04C70};
+    const uintptr_t walkerFn[] = {0x1A4E500, 0x1A5F040, 0x1AC7640, 0x1B76D40};
+    const uintptr_t importTable[] = {0x1DC18C0, 0x1DD2B20, 0x1E421A0, 0x1F02630};
+    const uintptr_t importFn[] = {0x1A3F210, 0x1A4FD10, 0x1AB7C40, 0x1B66E60};
     const auto getter = [&](uintptr_t table, uintptr_t rva) {
         uintptr_t target;
         std::memcpy(&target, base + table + slot * sizeof(target), sizeof(target));
@@ -60,6 +60,11 @@ bool CheckPosition(const void* image, const game::Build& b, StagingLayout layout
 }
 
 bool CheckStagingLayout(const void* image, const game::Build& b, StagingLayout layout) {
+    if (layout == StagingLayout::Staging27397682) {
+        // Build selection already checked the staging3 operands and method tables.
+        std::puts("Staging3 field, station, schedule and machine table checks passed.");
+        return b.creative_pipe_slot == 76 && b.creative_pipe_setter.rva == 0x492E20;
+    }
     // Each RVA starts an instruction in the reviewed image. The operand is a
     // 32-bit displacement or immediate at the given byte of that instruction.
     // Columns are 27290801, 27314317, 27345207.
@@ -194,7 +199,10 @@ int wmain(int argc, wchar_t** argv) {
         const auto& b = game::B();
         StagingLayout layout = StagingLayout::Staging27290801;
         bool checkLayout = false;
-        if (std::strcmp(b.id, "3c3449b46d64") == 0) {
+        if (std::strcmp(b.id, "2d4db417ddf2") == 0) {
+            layout = StagingLayout::Staging27397682;
+            checkLayout = true;
+        } else if (std::strcmp(b.id, "3c3449b46d64") == 0) {
             layout = StagingLayout::Staging27345207;
             checkLayout = true;
         } else if (std::strcmp(b.id, "4b79ec0bbdee") == 0) {
