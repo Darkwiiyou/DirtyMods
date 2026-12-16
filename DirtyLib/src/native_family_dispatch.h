@@ -48,6 +48,17 @@ public:
         auto [it,added]=profiles.try_emplace(id,owner);
         return added || it->second==owner;
     }
+    // Only a successful drop owns this ID. A failed shipment releases the claim.
+    template<class Publish>
+    bool publishProfile(const std::string& id,const std::string& owner,Publish publish) {
+        std::lock_guard guard(lock);
+        if(rows.count(id) || !profiles.try_emplace(id,owner).second) return false;
+        try {
+            if(publish()) return true;
+        } catch(...) {profiles.erase(id); throw;}
+        profiles.erase(id);
+        return false;
+    }
     bool belongsTo(const NativeString& item, std::string_view family) {
         auto alias = find(item);
         return alias && alias->family == family;

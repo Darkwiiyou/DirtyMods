@@ -3,7 +3,7 @@
 //   look settings at session + 0x253A8 (look.toml): snowfall.wind +0x2F0, wind_deg +0x2F4; rain.wind_m_s +0x354,
 //   wind_deg +0x358; night.tint +0x6E8 (rgb), night.moonlight +0x6F4 (rgb)
 //   snow cover: the game's own routine (dirttown.exe+0xC6B440: session, material number, metres), the one behind
-//   its "snow 10 cm" button; the material is the one named "snow" in the site's list (session + 0x3090, 0x170 each).
+//   its "snow 10 cm" button; the material is the one named "snow" in the site's list (see the build profile for the row size).
 //   where the snow lies: in the ground's own cells, a grid of 0.25 m columns grouped into 32 x 32 blocks.
 //   Build::terrain supplies the offsets. Each column's cell is 32 bytes: +0x0C four
 //   material bytes (low 5 bits: the material's number), +0x10 four float thicknesses, bottom layer first. Laid snow
@@ -42,7 +42,6 @@ namespace {
     uintptr_t Thaw() { return game::B().snow_thaw; }
     uintptr_t SnowSteps() { return game::B().snow_thaw + 4; }
     uintptr_t Ground() { return game::B().ground; }
-    constexpr uintptr_t kMaterialSize = 0x170;
     constexpr float kMeltFast = 4000.0f, kMeltAir = 25.0f;            // the weather's cover goes within a frame or two
     constexpr uint32_t kColumnsPerTick = 1u << 17;                   // 6.5 million columns on a big site: 50 frames
 
@@ -264,6 +263,7 @@ struct Sky : Feature {
     void Shutdown() override { StopMelt(true); Apply(true); }
 
     int SnowMaterial() {
+        const auto kMaterialSize = game::B().material_stride;
         uintptr_t b = 0, e = 0;
         if (!game::Read(game::B().materials, b) || !game::Read(game::B().materials + 8, e) || !b || e < b || (e - b) % kMaterialSize || (e - b) / kMaterialSize > 256) return -1;
         for (uintptr_t i = 0; i < (e - b) / kMaterialSize; ++i) {

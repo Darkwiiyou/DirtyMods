@@ -30,15 +30,31 @@ function Find-Game {
 if (!$GameDirectory) { $GameDirectory = Find-Game }
 $root = (Resolve-Path -LiteralPath $GameDirectory).Path
 $exe = Join-Path $root 'dirttown.exe'
+$staging3 = 'E9B60553EFF875A45072DB1B701897813184771BE79452BDEAAA447C6CC4C5EF'
+$staging27427751 = '23B81F87B20F689AB21103520D9E616D9DCBD7B0379F2BC5478297323EA14D24'
 $supportedGameHashes = @(
+    $staging27427751
+    $staging3 # 27397682
     '7591B6BA38A780C349A2E4F73E5A85C415EC5369A78E1AA24FBD988FD9FDC481' # 27345207
     '8555122314AB4B2A00A3540532561A20BFD71C6757A611952CDB72A008F2FCBD' # 27314317
     '669F09A3627B38E7CA06119B6F39A6220142EA0DD7D417CF2765D531291C73E1' # 27290801
     'BDE071012DC9FD1DFF41EBF5CC85C10862AA9F9600DB3478D3D045487915F16F' # 27267753
     '180D7EC06FF178C2AE2ADBF7DEE3D6D5CFC2D6E60701E0561C5132AE6148423E' # 27236198
 )
-if ((Get-FileHash -LiteralPath $exe).Hash -notin $supportedGameHashes) {
-    throw 'This DirtyTools release supports Steam builds 27345207 (staging2), 27314317, 27290801, 27267753 and 27236198. The game executable differs.'
+$gameHash = (Get-FileHash -LiteralPath $exe).Hash
+if ($gameHash -notin $supportedGameHashes) {
+    throw 'This DirtyTools release supports Steam builds 27427751 and 27397682 (staging3), 27345207 (staging2), 27314317, 27290801, 27267753 and 27236198. The game executable differs.'
+}
+$packs = @{
+    $staging27427751 = '6D9C05540D34D9BBA3D0C088329ADD2EF46FF1CF2B46156CF885AABAC5C58A8C'
+    $staging3 = '33A5D5340F536EB57015924880B116720E0B58479EEE9BE055BA4EAD196287B3'
+}
+if ($packs.ContainsKey($gameHash)) {
+    $pack = Join-Path $root 'data.pack'
+    if (!(Test-Path -LiteralPath $pack -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $pack).Hash -ne $packs[$gameHash]) {
+        throw 'Steam staging3 requires the matching data.pack.'
+    }
 }
 if (Get-Process -Name dirttown -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq $exe }) {
     throw 'Close Dirt Town and run the installer again.'
@@ -110,12 +126,26 @@ $priorModHash += '7B8992D904C69129172A4421981DB4F7A109E2A1755AF7BB067B3A42D8073A
 $priorModHash += '3B0973A9E0FFB655AF12CC74206379F6145338CA39831A737E454F4860199987'
 # First 27345207 DirtyTools release, before the live position-slot 28 fix for vehicle Fly.
 $priorModHash += '01B0108DFC9C5EB2DC8ACE244D473F3FC381657F3371A50A01E8884E20FFD8D5'
+# Standalone 27314317 package with the same loader and catalogue profiles.
+$priorModHash += 'CD5B116471577190956CC70904323D8EA4184C37BA299A8AB5B2DE8685535187'
+$priorModHash += 'BC14A6AA0A571CB8C05AB542E454CA09ADEA4765A3350A6B1CF680E06C45893A'
+$priorModHash += 'CD6E217D32B8D266150F21363B2958BEE04967F47BF26CB95B90C67FB11D21E4'
+# DirtyTools-27397682.zip
+$priorModHash += 'AA08745986399EFA912F9FDC18141F3F164865B7661D24EF44D41234DAE6D3EF'
+# First 27427751 test package, before the session scan fix.
+$priorModHash += 'FB34031A872D3E2951D682E445996526FA64A2935008BA60C6B50136A9D2285C'
+# 27427751 test package before the vehicle scan fix.
+$priorModHash += '5B18E2AF5DBA62F3BFF16DCEEDC20CEDFC41AD84E88A07E18A4AA4B9F36D459D'
+$priorModHash += 'E246ABE2C3BB5406D4462BC05979D5461F342E5701C5DFAD2C496BA0D2D57325'
 $allowed = @{ $mod = $priorModHash }
 # Loader shipped in the prior 27236198 release.
 $allowed['version.dll'] = @('72EB111691B62A2E910A1581A9376A97FE52A4B1BD280F3134407871773C1793')
 $allowed["$catalogues\free.toml"] = @($oldFree)
 $allowed["$catalogues\expanded-free.toml"] = @($oldExpandedFree)
 $oldProfiles = @{
+    '48afdd3f599af9225c3a3db44ea7c21df4d224015b41ab00a877a8ee26e2c832' = 'expanded.toml'
+    '85bd77ed19ded63e4ecfc4b654a23f4a7d891cd7cc88669a50d02a96e6de6b04' = 'free.toml'
+    'f507aeb7e03b660e8d5f61258378311bbe8ccc330c15e48cdc5d5c6df0095a87' = 'expanded-free.toml'
     '0ed546e9a082551c70b35f28ef5c33876a125cdfaace0dcc8ca70fb6930b2d2e' = 'free.toml'
     'b5e68e67b6a7ee838586a8a68d8ea2a02fc4ee4ef30f175e52789109d696dc17' = 'expanded-free.toml'
     '3bcd53ac81eca4a4b545c7351519261cce18758161717febb06b0282d7b5e27a' = 'expanded.toml'

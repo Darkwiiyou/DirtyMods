@@ -36,6 +36,7 @@ int plan(const DirtySimSpec* s,DirtySimPlan* out){
     if(!out || out->size<sizeof(*out) || !s || s->size<sizeof(*s))return DSIM_INVALID;
     *out={sizeof(*out)};
     if(!runtimeadapter::initialized)return DSIM_UNAVAILABLE;
+    out->build=selectedBuild();
     if(!available())return DSIM_UNSUPPORTED;
     auto b=backend(s->backend);
     if(!b || !validKey(s->owner) || !validKey(s->item) || strlen(s->item)>b->limit ||
@@ -43,8 +44,8 @@ int plan(const DirtySimSpec* s,DirtySimPlan* out){
        !std::isfinite(s->price) || s->price<0 ||
        (s->carried && *s->carried && (b->id!=DSIM_HOOKLIFT || !validKey(s->carried))))return DSIM_INVALID;
     if(reserved(s->item))return DSIM_COLLISION;
-    out->build=stationLayout==&station45207?27345207:27314317;
-    out->maxItemLength=b->limit;
+    if(dirtyvehicles::currentProfile() && strlen(s->item)>32)return DSIM_INVALID;
+    out->maxItemLength=dirtyvehicles::currentProfile()?std::min(b->limit,32u):b->limit;
     strcpy_s(out->family,b->family);
     out->supported=DSIM_OBSERVED_MOTION|DSIM_SURFACE_SAMPLES;
     out->supported|=b->id==DSIM_PROFILE ? (DSIM_PROFILE_BODIES|DSIM_HUB_LOADS|DSIM_CAB_AXES)
@@ -127,7 +128,7 @@ static_assert(sizeof(HubPose)==96);
 uint32_t hubCount(uintptr_t m){
     // Same three arrays must describe the same number of wheels. The separate
     // per-wheel owner query resolves the ID in the current body vector.
-    const auto n=count(m,0xf18,0x1a0,64);
+    const auto n=count(m,dirtyvehicles::contactOffset(),0x1a0,64);
     return n && count(m,0xf8,sizeof(HubPose),64)==n && count(m,0x128,sizeof(float),64)==n ? n : 0;
 }
 bool hubSample(uintptr_t m,int index,DirtySimHub& result){
@@ -160,7 +161,7 @@ int inspect(DirtyVehicle id,DirtySimInstance* out)try{
     strcpy_s(v.item,row->info.vehicleClass);
     if(row->definition){
         v.backend=DSIM_PROFILE;
-        v.bodyCount=count(row->machine,0x1078,224,128);
+        v.bodyCount=count(row->machine,dirtyvehicles::bodyOffset(),224,128);
         v.wheelCount=hubCount(row->machine);
     }else{
         // The placement key survives a native order. Only report the registered
@@ -168,7 +169,7 @@ int inspect(DirtyVehicle id,DirtySimInstance* out)try{
         const auto alias=nativefamilies::aliases.lookup(v.item);
         const char* family=alias?alias->family.c_str():v.item;
         uintptr_t table=0;
-        if(game::ReadAt(row->machine,table)&&table && table!=image+0x1dd2b20)
+        if(game::ReadAt(row->machine,table)&&table && table!=dirtyvehicles::profileTable())
             for(const auto& b:backends)if(*b.family&&!strcmp(family,b.family))v.backend=b.id;
     }
     {

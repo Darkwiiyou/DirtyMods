@@ -66,6 +66,8 @@ namespace game {
         uintptr_t grade_sticks=0;         // eight point vectors, 32-byte group, 24-byte point
         unsigned position_slot = 22; // Machine::position returns four doubles.
         GroundLayout terrain{0x9C, 0xA0, 0xA4, 0xBC, 0xE8, 0x1F8, 0x230};
+        bool core_only = false; // Identify the image without enabling native access.
+        uintptr_t material_stride = 0x170;
     };
 
     const Build& B();                   // the game's build (the public one's table until it is known)

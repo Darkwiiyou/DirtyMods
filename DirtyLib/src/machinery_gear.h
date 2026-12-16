@@ -24,7 +24,7 @@ inline bool installed=false;
 inline bool conflict=false;
 // Imported format-2 definitions and instantiated bodies have separate strides.
 struct Layout { size_t definitionBody, body, spring, tune;
-    size_t definitionOffset=0x1048, bodiesOffset=0x1058, contactsOffset=0xef8; };
+    size_t definitionOffset=0x1048, bodiesOffset=0x1058, contactsOffset=0xef8, itemsOffset=0x18; };
 inline Layout layout{0x130,128,0x84,0x564};
 inline bool valid(const DirtyRunningGearSpec& s){
     if(s.size!=sizeof(s)||!s.bodyCount||s.bodyCount>128||!dirtymachinery::name(s.vehicleClass)||
@@ -46,7 +46,7 @@ inline bool same(const DirtyRunningGearSpec& a,const DirtyRunningGearSpec& b){
 }
 inline bool identify(char* def,DirtyRunningGearSpec& out){
     auto reg=registry();if(!reg||!def)return false;
-    const auto& rows=*reinterpret_cast<const Span<Item>*>(reg+0x18);
+    const auto& rows=*reinterpret_cast<const Span<Item>*>(reg+layout.itemsOffset);
     if(!rows.begin||rows.end<rows.begin||rows.end-rows.begin>4096)return false;
     std::lock_guard lock(mutex);
     for(auto i=rows.begin;i!=rows.end;++i)if(i->definition==def){
@@ -91,7 +91,9 @@ inline void finish(char* machine,Span<uint32_t>* ids){
     }
     nativeFinish(machine,ids);
 }
+inline bool (*installProfile)()=nullptr;
 inline bool install(){
+    if(installProfile)return installProfile();
     auto image=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
     auto nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(image+dos->e_lfanew);

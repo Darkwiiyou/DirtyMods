@@ -1,4 +1,4 @@
-// Generic vehicle draw records for Dirt Town 27267753. All dimensions are metres.
+// Shared vehicle draw records for 27267753 and 27397682. Only 27267753 uses the DT10 rig.
 namespace dt10tracks {
 enum Kind { Fixed, Shoe, Wheel };
 struct Part { Kind kind; int side; double phaseOrRadius, z, y; };
@@ -18,7 +18,8 @@ struct Draw {
     char material[0x120-0x7c];
 };
 struct Primitive { int node; char material[40]; };
-static_assert(sizeof(Draw)==0x120 && offsetof(Draw,mesh)==0x78 && sizeof(Primitive)==44);
+static_assert(sizeof(Draw)==0x120 && offsetof(Draw,category)==0x6c && offsetof(Draw,mesh)==0x78 &&
+              offsetof(Draw,primitive)==0x7a && sizeof(Primitive)==44);
 
 PathPoint pointAt(double phase) {
     double length = std::end(path)[-1].distance;
@@ -170,9 +171,16 @@ inline ModelObserver observers[16]{};
 inline std::atomic<int> observerCount{};
 inline std::mutex observerMutex;
 
+bool profileAvailable() {
+    return dirtyvehicles::staging && dirtyvehicles::currentProfile() &&
+           game::staging3::siteEnabled && site3::poseEnabled;
+}
+bool install();
+
 int observe(uint32_t abi, int nodes, int primitives, int marker, const char* name, DirtyModelPoseCallback callback) {
     if (abi!=1 || nodes<1 || nodes>512 || primitives<1 || marker<0 || marker>=nodes ||
         !name || !*name || std::strlen(name)>32 || !callback) return 0;
+    if (dirtycore::candidate && primitives>65536) return 0;
     std::lock_guard guard(observerMutex);
     int size=observerCount.load();
     for (int i=0;i<size;++i) {
@@ -181,11 +189,36 @@ int observe(uint32_t abi, int nodes, int primitives, int marker, const char* nam
             return o.callback==callback;
     }
     if (size==std::size(observers)) return 0;
+    if (dirtycore::candidate) {
+        if (dirtyvehicles::poseProvider<0) return 0;
+        if (!dirtyvehicles::poseProvider) {
+            // The cab and draw slots share a page. Serialize protection changes.
+            std::lock_guard page(machineryadapter::mutex);
+            const bool ok=install();
+            dirtyvehicles::poseProvider=ok?1:-1;
+            Log("Staging3 model poses: %s",ok?"ready":"draw slot unavailable");
+            if (!ok) return 0;
+        }
+        // Registration lasts for the process. Keep the callback's code loaded.
+        HMODULE module{};
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
+            reinterpret_cast<LPCWSTR>(callback),&module)) return 0;
+    }
     ModelObserver o{nodes,primitives,marker,{},callback};
     std::strcpy(o.name,name);
     observers[size]=o;
     observerCount.store(size+1);
     return 1;
+}
+
+void applyProfilePose(Pose& draw,const DirtyModelPose& pose) {
+    // The renderer writes three axes and a position. Leave spare lanes alone.
+    for (int i=0;i<3;++i) {
+        if (!std::isfinite(pose.position[i])) return;
+        for (int j=0;j<3;++j) if (!std::isfinite(pose.axes[i][j])) return;
+    }
+    for (int i=0;i<3;++i) std::copy_n(pose.axes[i],3,draw.axes[i]);
+    std::copy_n(pose.position,3,draw.position);
 }
 
 void poseModels(const char* machine, Vector<Draw>& draws, size_t first) {
@@ -195,13 +228,16 @@ void poseModels(const char* machine, Vector<Draw>& draws, size_t first) {
     if (!resource) return;
     const auto nodes=*reinterpret_cast<const Vector<char>*>(resource);
     const auto prims=*reinterpret_cast<const Vector<Primitive>*>(resource+0x18);
-    const int mesh=*reinterpret_cast<const int*>(machine+0x102c);
-    if (!nodes.begin || !prims.begin || mesh<0 || mesh>65535) return;
+    const bool profile=dirtyvehicles::currentProfile();
+    const int mesh=*reinterpret_cast<const int*>(machine+(profile?site3::meshId:0x102c));
+    if (!nodes.begin || !prims.begin || mesh<0 || mesh>65535 ||
+        !validRange(nodes,512*80) || !validRange(prims,65536)) return;
     for (int i=0;i<count;++i) {
         const auto& o=observers[i];
         if (nodes.end-nodes.begin!=80*o.nodes || prims.end-prims.begin!=o.primitives ||
             !matches(*reinterpret_cast<const GameString*>(nodes.begin+80*o.marker),o.name)) continue;
         DirtyModelNode visible[512]{};
+        bool any=false;
         static_assert(sizeof(Pose)==sizeof(DirtyModelPose));
         auto nodeFor=[&](const Draw& r) {
             return r.category==3 && r.mesh==mesh && r.primitive<o.primitives ? prims.begin[r.primitive].node : -1;
@@ -209,13 +245,15 @@ void poseModels(const char* machine, Vector<Draw>& draws, size_t first) {
         for (auto r=draws.begin+first;r!=draws.end;++r) {
             int node=nodeFor(*r);
             if (node<0 || node>=o.nodes) continue;
+            any=true;
             visible[node].drawn=1;
             std::memcpy(&visible[node].pose,&r->pose,sizeof(Pose));
         }
+        if (!any) continue;
         auto stations=*reinterpret_cast<const Vector<Pose>*>(machine+0xf8);
         DirtyModelPose wheelPoses[64];
         int wheels=0;
-        if (stations.begin && stations.end>=stations.begin && stations.end-stations.begin<=64) {
+        if (stations.begin && validRange(stations,64)) {
             wheels=int(stations.end-stations.begin);
             std::memcpy(wheelPoses,stations.begin,wheels*sizeof(DirtyModelPose));
         }
@@ -229,23 +267,31 @@ void poseModels(const char* machine, Vector<Draw>& draws, size_t first) {
         }
         for (auto r=draws.begin+first;r!=draws.end;++r) {
             int node=nodeFor(*r);
-            if (node>=0 && node<o.nodes && visible[node].changed)
-                std::memcpy(&r->pose,&visible[node].pose,sizeof(Pose));
+            if (node<0 || node>=o.nodes || !visible[node].drawn || !visible[node].changed) continue;
+            const auto& pose=visible[node].pose;
+            if (profile) applyProfilePose(r->pose,pose);
+            else std::memcpy(&r->pose,&pose,sizeof(Pose));
         }
     }
 }
 
 uintptr_t collect(const char* machine,Vector<Draw>* draws,bool alternate) {
+    const bool profile=dirtyvehicles::currentProfile();
+    if ((profile && alternate) || !validRange(*draws,SIZE_MAX))
+        return original(machine,draws,alternate);
+    // The game can reallocate this vector while it appends the machine.
     size_t first=draws->begin ? size_t(draws->end-draws->begin) : 0;
     auto result=original(machine,draws,alternate);
-    if (!alternate) animate(machine,*draws,first);
+    if (!validRange(*draws,SIZE_MAX)) return result;
+    if (!profile && !alternate) animate(machine,*draws,first);
     poseModels(machine,*draws,first);
     return result;
 }
 
 bool install() {
-    auto slot=reinterpret_cast<void**>(image+0x1d7d368);
-    original=reinterpret_cast<NativeDraw>(image+0x1ad7e0);
+    const bool profile=dirtyvehicles::currentProfile();
+    auto slot=reinterpret_cast<void**>(image+(profile?site3::drawSlot:0x1d7d368));
+    original=reinterpret_cast<NativeDraw>(image+(profile?site3::draw:0x1ad7e0));
     if (*slot!=reinterpret_cast<void*>(original)) return false;
     DWORD protection{}, unused{};
     if (!VirtualProtect(slot,sizeof(*slot),PAGE_READWRITE,&protection)) return false;

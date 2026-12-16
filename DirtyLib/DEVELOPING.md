@@ -3,7 +3,7 @@
 The [Native Simulation SDK](sdk/SIMULATION.md) combines machine registration and per-instance soil observations on 27314317. See the [compiled example](sdk/simulation_example.cpp), [profile inspector](sdk/SIMULATION_PROFILES.md) and [cab controller](sdk/SIMULATION_CONTROLLERS.md).
 
 The optional [physics diagnostics API](sdk/DIAGNOSTICS.md) exposes read-only wheel
-motion and bounded timing statistics on 27267753. It preserves all existing ABI
+motion and bounded timing statistics on 27397682 and 27267753. It preserves all existing ABI
 tables. The [DA-612C investigation](../DirtyAsphalt/PHYSICS.md) covers its capture
 workflow, native grade limits and experimental discharge/optimization work.
 
@@ -46,17 +46,21 @@ The shared runtime exposes [per-instance vehicles](sdk/VEHICLES.md) and [bounded
 
 Clients that advance machinery can use the optional [simulation/lifecycle service](sdk/RUNTIME.md). It delivers native simulation ticks, site lifetime, roster, seat and focus notifications through a versioned C table. Prefer this service over a client-owned Windows message hook.
 
-The optional [machinery service](sdk/MACHINERY.md) owns native wheel assembly, per-instance drive packets, payload mass/inertia, cab values and body contact. Keep machine dimensions, gearing policy and inventory distribution in the client specification.
+The optional [machinery service](sdk/MACHINERY.md) on 27397682 and 27267753 owns native wheel assembly, per-instance drive packets, payload mass/inertia, cab values and body contact. Keep machine dimensions, gearing policy and inventory distribution in the client specification.
 
 The optional [material service](sdk/MATERIALS.md) supplies validated runtime densities and guarded loose-grain snapshot/consume operations. Clients keep receiver geometry and recipes, and durably prepare their own inventory with an interruption marker before consumption. This is not an atomic game-save transaction.
 
 The worker verifies the executable hash and native signatures. It locates the game's SDL window and processes registrations on its thread. Changes use the existing board, catalogue and shipment structures. The board must contain the vehicle before the offer can apply. An incompatible shipment stays queued for explicit clients. DirtyTools free startup profiles take precedence on application. Inspect DirtyLib.log beside the DLL for the reason a listing is waiting.
 
+On 27397682, register an existing vehicle with `offer`. A client may queue the request while DirtyLib checks the game files. Check `DIRTY_SERVICE_STATION` and `offerState` before reporting success. A stock offer keeps its price until the owner calls `price`. The game keeps its own fee and ownership rules. DirtyLib skips automatic profile prices. The native large loader can start with its own bucket. The hooklift can start with its registered cargo.
+
+A profile offer needs one enabled board row and one definition. DirtyLib remembers the mod ID for that item during the process. After a profile reload it withdraws its own offer if the item disappears or another mod claims it. It leaves the original IDs, saved records and matching shipment in place. The original mod can restore the offer. The game handles missing content when opening a save. For drops on 27397682, [check the saved revision](sdk/DROPS.md#versioned-saves-on-27397682) before loading a site.
+
 On 27267753, 27290801 and 27314317, the station adapter scans the game's imported vehicle registry and board at service intervals after profile initialization. A discovery needs a loaded definition and a unique mod vehicle board row. Existing catalogue entries and incompatible shipments are skipped. A later client registration can take ownership of a DirtyLib-added row and supply its own description and price. The [player guide](README.md) documents INI prices for automatic listings.
 
 Clients can request a price or set an existing control value during a session. The optional [action host interface](sdk/actions.h) exposes registered entries and queues their callbacks. Install or replace DLLs, model and physics files, vehicle definitions and startup overrides before launch. Close the shop before changing the catalogue to see the updated prices when it reopens.
 
-The adapter retains older catalogue allocations after appending a new vehicle because another publisher or UI may hold references. Existing-price edits are in place. A long session registering many distinct IDs can consume additional memory. Applied registrations are not continually reconciled if another mod later replaces the catalogue. These constraints matter for a dynamic mod browser.
+The adapter retains older catalogue allocations after appending a new vehicle because another publisher or UI may hold references. Existing-price edits are in place. A long session registering many distinct IDs can consume additional memory. On 27397682 the adapter checks for missing offers, changed prices and replaced shipment tables on each scan.
 
 ## After a game update
 
@@ -66,21 +70,29 @@ Run the analyzer handoff and compare against a saved supported build. Check boar
 
 ## Per-instance model poses
 
-Clients that need the exact machine can resolve `DirtyLib_ModelPoseOwner` alongside
-the model-pose callback. This returns the current draw's native machine identity
-on the calling thread and zero outside a callback. Refresh any mapping when the
-site or its vehicle instances change. The compatibility contract is `model-pose-owner-v1`.
+Builds 27397682 and 27267753 support `model-pose-v1` and `model-pose-owner-v1`.
+Resolve `DirtyLib_RegisterModelPose` and `DirtyLib_ModelPoseOwner` with
+[dirtymodelpose.h](sdk/dirtymodelpose.h). On 27397682, query
+`DIRTY_SERVICE_MODEL_POSE` after startup. The first valid registration attaches
+the format 2 draw provider. An occupied slot returns zero and reports a conflict.
+Only 27267753 runs the built-in DT10 belt animation.
 
-The optional `DirtyLib_RegisterModelPose` export accepts the ABI in
-`sdk/dirtymodelpose.h`. Register a callback once with the original mesh's node
-count, primitive count and a distinctive named marker at a known node index.
-Matching draws supply world-space poses for authored nodes that have visible
-primitives and the native wheel stations for that machine. The callback updates
-the poses it needs and sets their `changed` flags. Coordinates and wheel travel
-use metres. Each pass receives its own copy and leaves the mesh definition
-available to every other vehicle instance. Registration spans the process
-lifetime and accepts the same callback repeatedly. The generic draw dispatcher
-also runs the DT10 belt animation.
+Register ABI 1 from a worker with the mesh's node and primitive counts, a marker
+index, its exact name and a callback. Use up to 512 nodes and a name of 1 to 32
+bytes. The provider holds up to 16 registrations for the life of the process.
+Repeating a registration succeeds. A different callback for the same counts,
+index and name fails.
+
+During a draw, the callback gets copies of visible node transforms and up to 64
+wheel stations in world space. Positions use metres. Edit only drawn nodes and
+set `changed` on each edited node. Each change applies to all visible primitives
+of that node for this pass. The game keeps its mesh, body poses and collisions.
+Do not retain the buffers or call game-thread physics APIs from a draw callback.
+
+`DirtyLib_ModelPoseOwner()` returns an opaque token for the machine during the
+callback on that thread. It returns zero outside a callback. Compare tokens to
+tell identical machines apart. Never dereference a token, save it or pass it as
+a `DirtyVehicle` handle. Clear mappings on site changes, rewind or replacement.
 
 ## Native large loaders on 27314317
 
@@ -92,9 +104,13 @@ Require `native-loader-bucket-v1` for a starting bucket. On a fresh station deli
 
 Resolve `DirtyLib_RegisterHaulerV1` using [dirtyfamilies.h](sdk/dirtyfamilies.h). Pass a catalogue ID of up to 12 characters. Register the same ID in the format-2 profile and offer it through the station API. The hauler reads `machines/<item>.toml` into its own spec during delivery and reload. The contract is `native-hauler-spec-v1`.
 
-## Station trailer category on 27267753 and 27314317
+## Station trailer category
 
 Resolve the optional `DirtyLib_RegisterTrailerOfferV1` export using the signature in `sdk/dirtylib.h`. Register a seated profile item with its normal ID, description and price. The `station-category-v1` contract places it in the trailer group and retains its same-ID shipment.
+
+On 27397682, register the trailer with its format 2 item ID. The station groups the trailer after the offer and shipment succeed. When the game has a matching native trailer spec, DirtyLib lets the native trailer factory handle that ID. Other items keep their format 2 physics. Check the offer state before ordering.
+
+Call native provider registration from a client worker after DLL load. A request can wait for DirtyLib to check the game files. On the game thread, query each [service](sdk/CAPABILITIES.md) before using a vehicle handle. Use the simulation event table for post-springs callbacks. The observed table can skip ticks.
 
 On 27314317, require `native-trailer-spec-v1` for a towable trailer. Add a spec with the same name to the site's trailer list. At delivery and site load, DirtyLib lets the game skip the seated preview when it finds a matching native trailer. A profile item without a matching trailer keeps its own physics.
 

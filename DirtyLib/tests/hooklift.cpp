@@ -4,6 +4,9 @@
 #include <cstddef>
 #include "../src/native_family_dispatch.h"
 
+namespace dirtycore { bool matchesImage(uintptr_t){return false;} }
+#include "../src/site_staging3.h"
+namespace dirtycore { bool awaitSite(){return true;} }
 bool latestExecutable() { return false; }
 bool staging14317Executable() { return false; }
 bool identifier(const char* id) { return id && *id; }

@@ -170,7 +170,7 @@ MaterialIds siteMaterials(bool rainMode) {
     if (!ledgerOffset || !game::Read(ledgerOffset, ledger) || !ledger[0] || ledger[1] < ledger[0] ||
         (ledger[1] - ledger[0]) % sizeof(double)) return ids;
     uintptr_t span[2]{};
-    constexpr size_t stride=0x170;
+    const size_t stride=game::B().material_stride;
     if (!game::Read(game::B().materials,span) || !span[0] || span[1]<span[0] ||
         (span[1]-span[0])%stride || (span[1]-span[0])/stride>256) return ids;
     const size_t count = std::min({(span[1]-span[0])/stride, (ledger[1]-ledger[0])/sizeof(double),

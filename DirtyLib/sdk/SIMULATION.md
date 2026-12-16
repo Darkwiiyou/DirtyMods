@@ -1,8 +1,10 @@
 # DirtyLib Native Simulation SDK v1
 
-Steam staging2 27314317, revision 4b79ec0bbdee, Win64. Use the [C table](dirtysimulation.h) from C or C++ and the existing ABI-1 station contract. The [compiled client example](simulation_example.cpp) publishes two independent item IDs. The SDK leaves all original machine IDs in place and the game runs physics once per machine.
+Steam staging3 27397682 and staging2 27314317, Win64. Use the [C table](dirtysimulation.h) from C or C++ and the existing ABI-1 station contract. The [compiled client example](simulation_example.cpp) publishes two independent item IDs. The SDK leaves all original machine IDs in place and the game runs physics once per machine.
 
 ## Choose the route before building a profile
+
+On 27397682 the planner limits profile and hooklift IDs to 32 characters. The shorter family limits in this table still apply. Call `plan` for the limit on the selected build.
 
 | Backend | Item ID limit | What the game creates |
 |---|---:|---|
@@ -32,7 +34,7 @@ All clients are process-lifetime on this build. Calls copy registration strings.
 Use [observed lifecycle events](RUNTIME.md) on the game thread in a loaded local solo site. Supply a fresh [vehicle handle](VEHICLES.md) and initialize each sized record with its own `sizeof`. The example reads a body point and an optional wheel. Keep all observations from one handle and one simulation tick. A new instance, site, rewind, seat transition or large observation gap requires a new baseline.
 
 - `inspect` reports the placement key, live handle, tick, position, optional velocity and the inferred route. The key comes from the placement record. Format-2 requires the registered definition. A native route uses the registered family alias or stock class plus a non-profile instance. It does not certify a particular private file, collision solver or attachment. `registered` means a matching declaration was accepted by this SDK in this process. Unknown or mismatched routes must not acquire control. Live counts describe verified format-2 storage. Zero can indicate unavailable storage.
-- `hub` returns a world center, body index and last published normal load in newtons for a supported format-2 wheel. The reader verifies matching owner, hub and load arrays, body identity, finite orthonormal axes and plausible values. Normal loads may be published separately from pose updates. A load is neither a tire touching flag nor a direct chassis force. The older wheel/contact API remains gated on this build. No per-shape impulse is exposed.
+- `hub` returns a world center, body index and last published normal load in newtons for a supported format-2 wheel. The reader verifies matching owner, hub and load arrays, body identity, finite orthonormal axes and plausible values. Normal loads may be published separately from pose updates. A load is neither a tire touching flag nor a direct chassis force. Use the vehicle API for touching state on 27397682. That call stays off on 27314317. No per-shape impulse is exposed.
 - `surface` accepts 1–64 points in one call. Supply a body index and local coordinates in metres, or DSIM_WORLD and absolute world coordinates for fixed references on either route. A native class does not expose format-2 body poses. The result gives the selected point in world space, the containing cell, raw terrain sample, tick and signed point height above that cell in metres. Negative means below the sampled elevation. It cannot establish an actual collision. Do not interpret differences between two moving points as soil displacement. Compare a fixed site and column over time. Use the inspector's probe batches for larger sets. Discard the entire batch on any error. The API never edits terrain.
 - [ObservedController](SIMULATION_CONTROLLERS.md) manages opt-in per-seat state and compatible controls for format-2 machines. It releases owned overrides on lifecycle changes. These callbacks may skip ticks. The SDK does not advertise the older native post-springs service on 27314317.
 

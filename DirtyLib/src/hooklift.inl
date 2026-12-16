@@ -38,10 +38,11 @@ SharedSpec* findSpec(SharedSpec* out, void* site, SharedSpec* cache, const char*
     NativeString file{};
     file.data = const_cast<char*>(spec->path.c_str());
     file.size = file.capacity = spec->path.size();
-    const bool latest = latestExecutable();
-    auto allocateSpec = reinterpret_cast<void* (*)(size_t)>(gameBase + (latest ? 0x1c0dc40 : 0x1ba5b40));
+    const bool current = game::staging3::siteEnabled;
+    const bool latest = !current && latestExecutable();
+    auto allocateSpec = reinterpret_cast<void* (*)(size_t)>(gameBase + (current ? site3::allocator : latest ? 0x1c0dc40 : 0x1ba5b40));
     auto owner = static_cast<unsigned char*>(allocateSpec(0x9d0));
-    *reinterpret_cast<uintptr_t*>(owner) = gameBase + (latest ? 0x1e51100 : 0x1de1690);
+    *reinterpret_cast<uintptr_t*>(owner) = gameBase + (current ? site3::hookliftOwner : latest ? 0x1e51100 : 0x1de1690);
     *reinterpret_cast<uint64_t*>(owner + 8) = 0x100000001ULL;
     auto object = owner + 0x10;
     read(object, &file);
@@ -51,16 +52,17 @@ SharedSpec* findSpec(SharedSpec* out, void* site, SharedSpec* cache, const char*
 }
 
 bool installFinder() {
-    const bool latest = latestExecutable();
+    const bool current = game::staging3::siteEnabled;
+    const bool latest = !current && latestExecutable();
     const bool prior = staging14317Executable();
-    if (!latest && !prior) return false;
+    if (!current && !latest && !prior) return false;
     gameBase = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    auto entry = reinterpret_cast<unsigned char*>(gameBase + (latest ? 0x1a68fc0 : 0x1a015f0));
+    auto entry = reinterpret_cast<unsigned char*>(gameBase + (current ? site3::hookliftSpec : latest ? 0x1a68fc0 : 0x1a015f0));
     constexpr unsigned char prologue[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
         0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x68,0x0a,0x00,0x00};
-    const auto reader = *reinterpret_cast<const uintptr_t*>(gameBase + (latest ? 0x1e1ebb0 : 0x1daf650));
+    const auto reader = *reinterpret_cast<const uintptr_t*>(gameBase + (current ? site3::hookliftReaderSlot : latest ? 0x1e1ebb0 : 0x1daf650));
     if (memcmp(entry, prologue, sizeof prologue) ||
-        reader != gameBase + (latest ? 0x30dcd0 : 0x2e64d0)) return false;
+        reader != gameBase + (current ? site3::hookliftReader : latest ? 0x30dcd0 : 0x2e64d0)) return false;
 
     auto relay = dirtyrelay::allocate(gameBase);
     if (!relay) return false;
@@ -121,6 +123,7 @@ extern "C" __declspec(dllexport) int DirtyLib_RegisterHookliftV1(const char* id,
         if (!length || length >= 32768) return 0;
         fullPath = (std::filesystem::path(exe).parent_path() / "data" / relative).generic_u8string();
     } catch (const std::exception&) { return 0; }
+    if(!dirtycore::awaitSite())return 0;
     static const bool ready = installFinder();
     if (!ready) return 0;
     std::lock_guard guard(specsLock);

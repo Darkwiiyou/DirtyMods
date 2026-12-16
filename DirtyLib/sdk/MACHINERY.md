@@ -1,4 +1,4 @@
-# Shared machinery on staging 27267753
+# Shared machinery on 27397682 and 27267753
 
 `DirtyLib_GetMachineryAPI(1)` supplies the optional `machinery-physics-v1` table in `dirtymachinery.h`. Check its version and size. The existing base, vehicle, terrain and runtime tables are unchanged. The executable fingerprint must match before either native hook can install. Unknown or already-owned hook locations fail closed; no chaining over another loader is attempted.
 
@@ -13,6 +13,18 @@ From a local solo site's game-thread callback, call `submit(owner, handle, &comm
 Refresh commands on each runtime `TICK`. They expire after two simulation ticks. `clear` immediately releases drive overrides for that handle; it does not discard carried material or reset the body's last physical mass. Removal, replacement, rewind and site changes invalidate the handle binding. Wrong-thread, network-site and stale-handle calls are unavailable. Return values are 1 for success, 0 for unavailable, -1 for invalid input and -2 for ownership or schema conflict. Neither submit nor clear serializes the command into a save.
 
 `bodyContact` reads the named-material contact result for a checked format-2 body. A successful call with `touching=0` is distinct from an unavailable query. `cabToggle` reads the resolved control value above 0.5, using the game's bindings and latch state. These operations use public vehicle handles and require the solo game thread.
+
+## Staging3 build 27397682
+
+Check `DIRTY_SERVICE_MACHINERY` on the game thread. A matching build can report `DIRTY_CAP_REGISTER` until a rig or a vehicle axis attaches the shared step provider. Running gear has its own check. Keep all item IDs within 32 bytes.
+
+Declare the exact format 2 body and wheel counts. Only wheeled rigs can take payload commands. Use a carrier with a fixed load centre and leave native container loads under game control. On the first payload step, DirtyLib checks that each live carrier still has its unloaded mass. It takes the inertia from that body, including the orientation of the principal axes. Each load starts from this baseline. The suspension keeps the original share of gross weight on each wheel. Send zero kg with `applyPayload=1` to unload before calling `clear`. A successful submit queues the command. A failed check at the physics step cancels it and logs the rejection.
+
+A rig reserves its named axes against other owners in the vehicle API. A selected rig axis takes priority over a single-axis override from the same owner. The game keeps all other inputs. Seat exit clears pending commands for the old machine. Focus loss clears all commands and blocks new submissions until focus returns. Neither event removes weight already on a carrier.
+
+`cabToggle` reads the current value by its resolved index. `bodyContact` reads the same material result as the format 2 script call `Body:touching()`. A cutting edge pressed into dirt can return 1. A chassis resting on its wheels returns 0. Use the vehicle wheel query for tyre contact.
+
+## Earlier client checks on 27267753
 
 The DA-612C declares its eight-wheel layout in `DirtyAsphalt/runtime/running_gear.hpp` and carrier/control specification in `combo_payload.hpp`. Gearing, steering feedback, assist decisions and load distribution remain mod policy. The shipped controller no longer installs wheel or physics-step hooks. Conditional reference adapters in its native test harness remain available for independent fixture comparisons.
 

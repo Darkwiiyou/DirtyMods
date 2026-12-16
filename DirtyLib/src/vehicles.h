@@ -1,5 +1,7 @@
 // Included inside the build-specific station adapter. Public handles never expose engine pointers.
 namespace machineryadapter {bool ensureCab();}
+namespace runtimeadapter {bool focused();}
+template<class T> bool validRange(const Vector<T>& rows,size_t limit);
 namespace dirtyvehicles {
 #ifdef DIRTYLIB_VEHICLE_FIXTURE
 const char* fixtureRegistry;
@@ -10,7 +12,7 @@ struct Instance {
     uintptr_t machine=0, definition=0;
     DirtyVehicleInfo info{};
     DirtyVehicleVec position{}, velocity{};
-    int positionTick=-1;
+    int positionTick=-1,commandTick=-1;
     bool hasVelocity=false;
     std::map<std::string,AxisValue,std::less<>> overrides;
 };
@@ -18,6 +20,7 @@ struct World {
     uintptr_t session=0, walker=0;
     int tick=-1;
     std::string path;
+    int seat=-1;
 };
 World world;
 std::vector<Instance> slots;
@@ -29,7 +32,14 @@ std::atomic<bool> staging{false};
 std::atomic<int> axisProvider{0},poseProvider{0};
 bool requested=false;
 
+bool currentProfile(){return stationLayout==&stationStaging3;}
+size_t definitionOffset(){return currentProfile()?site3::definition:staging?0x1068:0x1048;}
+size_t bodyOffset(){return currentProfile()?site3::bodies:0x1078;}
+size_t contactOffset(){return currentProfile()?site3::contacts:0xf18;}
+uintptr_t profileTable(){return image+(currentProfile()?site3::vehicleTable:0x1dd2b20);}
 bool revisionMatches() {
+    if(currentProfile())return game::staging3::siteEnabled && game::Known() &&
+        game::B().id && !strcmp(game::B().id,game::staging3::profile.id);
     return game::Known() && game::B().id &&
         !strcmp(game::B().id,staging?"4b79ec0bbdee":"48a77946f76f");
 }
@@ -51,6 +61,7 @@ bool currentWorld(World& next) {
        !game::CopyIn(path[0],bytes,path[1]) || memchr(bytes,0,path[1])) return false;
     next.session=game::Session();
     next.walker=game::Walker();
+    if(currentProfile())next.seat=game::Seat();
     next.path.assign(bytes,path[1]);
     return next.walker!=0;
 }
@@ -58,6 +69,10 @@ bool currentWorld(World& next) {
 void updateWorld(World next,size_t count) {
     if(next.session!=world.session || next.walker!=world.walker || next.path!=world.path || next.tick<world.tick)
         slots.clear();
+    if(currentProfile() && world.seat!=next.seat && world.seat>=0 && size_t(world.seat)<slots.size()){
+        slots[world.seat].overrides.clear();
+        slots[world.seat].commandTick=-1;
+    }
     slots.resize(std::min(count,size_t(maxSlots)));
     world=std::move(next);
 }
@@ -73,32 +88,58 @@ bool syncWorld() {
 
 // Match the exact definition pointer to a registered format-2 vehicle before
 // accessing format-2-only fields; stock machines still offer seat, ID and velocity.
-uintptr_t registeredDefinition(uintptr_t machine,const char* type) {
+uintptr_t registeredDefinition(uintptr_t machine,char (&type)[81]) {
     uintptr_t definition=0;
     if(staging){
         uintptr_t table=0;
-        if(!game::ReadAt(machine,table) || table!=image+0x1dd2b20)return 0;
+        if(!game::ReadAt(machine,table) || table!=profileTable())return 0;
     }
-    if(!game::ReadAt(machine+(staging?0x1068:0x1048),definition) || !definition) return 0;
+    if(!game::ReadAt(machine+definitionOffset(),definition) || !definition) return 0;
     __try {
 #ifdef DIRTYLIB_VEHICLE_FIXTURE
         auto registry=fixtureRegistry;
 #else
         auto registry=reinterpret_cast<const char*(*)()>(image+stationLayout->items)();
 #endif
-        auto items=*reinterpret_cast<const Vector<VehicleItem>*>(registry+0x18);
-        auto n=items.end-items.begin;
-        if(!items.begin || n<1 || n>4096) return 0;
-        for(ptrdiff_t i=0;i<n;++i)
-            if(items.begin[i].definition==definition && matches(items.begin[i].id,type)) return definition;
+        if(!registry)return 0;
+        auto items=*reinterpret_cast<const Vector<VehicleItem>*>(registry+(currentProfile()?stationStaging3.itemsOffset:0x18));
+        if(!validRange(items,4096))return 0;
+        if(!currentProfile()){
+            for(auto item=items.begin;item!=items.end;++item)
+                if(item->definition==definition && matches(item->id,type))return definition;
+            return 0;
+        }
+        const VehicleItem* found=nullptr;
+        for(auto item=items.begin;item!=items.end;++item){
+            if(item->definition!=definition)continue;
+            if(found)return 0;
+            found=item;
+        }
+        if(!found)return 0;
+        // Site placements can omit the class. A name is not an item ID.
+        // Resolve only a unique registered definition and never mask a conflict.
+        const auto& id=found->id;
+        char key[33]{};
+        if(!id.data || !id.length || id.length>=sizeof(key) ||
+           !game::CopyIn(uintptr_t(id.data),key,id.length) || strlen(key)!=id.length ||
+           !identifier(key) || (type[0] && strcmp(type,key)))return 0;
+        for(auto item=items.begin;item!=items.end;++item)
+            if(item!=found && matches(item->id,key))return 0;
+        strcpy_s(type,key);
+        return definition;
     } __except(EXCEPTION_EXECUTE_HANDLER) {}
     return 0;
 }
 
-void observe(Instance& row,int slot,uintptr_t machine,const char* type,const char* name) {
+void observe(Instance& row,int slot,uintptr_t machine,char (&type)[81],const char* name) {
+    // Recheck staging3 registration even if the machine pointer did not change.
+    const auto definition=currentProfile()?registeredDefinition(machine,type):0;
     if(row.machine==machine && !strcmp(row.info.vehicleClass,type) && !strcmp(row.info.name,name)){
         uintptr_t current=0;
-        if(!staging || !row.definition || (game::ReadAt(machine+0x1068,current)&&current==row.definition))return;
+        if(currentProfile()){
+            if(row.definition==definition)return;
+        }else if(!staging || !row.definition ||
+                 (game::ReadAt(machine+definitionOffset(),current) && current==row.definition))return;
     }
     row={};
     if(!machine) return;
@@ -107,7 +148,7 @@ void observe(Instance& row,int slot,uintptr_t machine,const char* type,const cha
     row.info.slot=slot;
     strcpy_s(row.info.vehicleClass,type);
     strcpy_s(row.info.name,name);
-    row.definition=registeredDefinition(machine,type);
+    row.definition=currentProfile()?definition:registeredDefinition(machine,type);
 }
 void sample(Instance& row,DirtyVehicleVec now,int tick) {
     if(row.positionTick==tick) return;
@@ -124,7 +165,7 @@ Instance* refresh(int slot) {
     auto& row=slots[slot];
     uintptr_t machine=game::Machine(slot);
     char type[81]{},name[128]{};
-    if(!machine || !game::MachineClass(slot,type,sizeof type) || !game::MachineName(slot,name,sizeof name) ||
+    if(!machine || machine==world.walker || !game::MachineClass(slot,type,sizeof type) || !game::MachineName(slot,name,sizeof name) ||
        !strcmp(type,"walker")) {row={};return nullptr;}
     observe(row,slot,machine,type,name);
     if(row.positionTick!=world.tick) {
@@ -158,21 +199,28 @@ DirtyVehicle seat() {
     auto row=refresh(game::Seat());
     return row ? row->info.handle : 0;
 }
+// Only registered profiles and known native tools expose a carrier field.
+uintptr_t attachedTo(const Instance& child) {
+    uintptr_t table=0,parent=0;
+    if(!child.definition){
+        if(!currentProfile() || !game::ReadAt(child.machine,table))return 0;
+        if(table!=image+site3::trailerTable && table!=image+site3::bucketTable &&
+           table!=image+site3::toolTable)return 0;
+    }
+    return game::ReadAt(child.machine+(currentProfile()?site3::parent:0xfc8),parent)?parent:0;
+}
 DirtyVehicle attachment(DirtyVehicle id,int32_t direction) {
-    if(staging)return 0;
+    if(staging && !currentProfile())return 0;
     auto row=resolve(id);
-    if(!row || !row->definition || (direction!=0 && direction!=1)) return 0;
-    uintptr_t parent=0;
-    if(!direction && (!game::ReadAt(row->machine+0xfc8,parent) || !parent)) return 0;
+    if(!row || (!currentProfile() && !row->definition) || (direction!=0 && direction!=1)) return 0;
+    const auto parent=direction?0:attachedTo(*row);
+    if(!direction && !parent)return 0;
     for(unsigned i=0;i<slots.size();++i) {
         if(!direction && game::Machine(i)!=parent) continue;
         auto candidate=refresh(i);
         if(!candidate || candidate==row) continue;
         if(!direction) return candidate->info.handle;
-        // The carrier's +0xfd0 is not necessarily a Machine*. The attached
-        // format-2 tool has an unambiguous back-reference to its parent.
-        if(candidate->definition && game::ReadAt(candidate->machine+0xfc8,parent) && parent==row->machine)
-            return candidate->info.handle;
+        if(attachedTo(*candidate)==row->machine)return candidate->info.handle;
     }
     return 0;
 }
@@ -187,10 +235,10 @@ bool span(uintptr_t machine,uintptr_t offset,size_t stride,int index,uintptr_t& 
 }
 bool readPose(uintptr_t machine,int index,DirtyVehiclePose& out) {
     uintptr_t entry=0;
-    // 27314317 stores synchronized axes and world position on each body.
+    // Staging builds store synchronized axes and world position on each body.
     // See tests/factory_27290801.hpp, including raised and dumped poses.
     if(staging){
-        if(!span(machine,0x1078,224,index,entry))return false;
+        if(!span(machine,bodyOffset(),224,index,entry))return false;
         float axes[3][4]{};
         DirtyVehicleVec p{};
         if(!game::ReadAt(entry+0x20,axes)||!game::ReadAt(entry+0x60,p)||
@@ -241,21 +289,37 @@ bool readWheel(uintptr_t machine,int index,DirtyWheelContact& out) {
     uint8_t touching=0;float load=0;
     if(!span(machine,0x418,1,index,contact) || !span(machine,0x128,sizeof(float),index,normal) ||
        !game::ReadAt(contact,touching) || !game::ReadAt(normal,load) || !std::isfinite(load)) return false;
+    if(currentProfile() && (touching>1 || load<0))return false;
     out={touching!=0,load};
     return true;
 }
 int wheel(DirtyVehicle id,int32_t index,DirtyWheelContact* out) {
-    if(staging)return 0;
+    if(staging && !currentProfile())return 0;
     auto row=resolve(id);
     return row && row->definition && out && readWheel(row->machine,index,*out);
 }
-// Only expose the cab channels exercised in the native yard. Do not
-// reinterpret an arbitrary named toggle as a continuous lever.
-int cabChannel(uintptr_t definition,const char* name) {
+// The resolved value index is for reads. A drive channel must be a lever.
+int cabChannel(uintptr_t definition,const char* name,int* resolved=nullptr) {
     uintptr_t rows[3]{};
-    if(!definition||!game::ReadAt(definition+0x6c0,rows)||!rows[0]||rows[1]<rows[0]||rows[2]<rows[1])return -1;
+    if(!definition||!game::ReadAt(definition+(currentProfile()?site3::controls:0x6c0),rows)||!rows[0]||rows[1]<rows[0]||rows[2]<rows[1])return -1;
     const auto size=rows[1]-rows[0];
-    if(size%0xb0||size<3*0xb0||size>32*0xb0)return -1;
+    if(!name||!size||size%0xb0||size>32*0xb0)return -1;
+    if(currentProfile()){
+        int channel=-1;
+        for(size_t i=0;i<size/0xb0;++i){
+            auto at=rows[0]+i*0xb0;
+            GameString id{}; char text[33]{}; unsigned char toggle=0;
+            if(!game::ReadAt(at,id)||!id.data||!id.length||id.length>=sizeof(text)||
+               !game::CopyIn(uintptr_t(id.data),text,id.length)||!game::ReadAt(at+0x41,toggle))return -1;
+            if(id.length==strlen(name)&&!memcmp(text,name,id.length)){
+                if(channel>=0||(!resolved&&toggle))return -1;
+                if(resolved&&!game::ReadAt(at+0xa8,*resolved))return -1;
+                channel=int(i);
+            }
+        }
+        return channel;
+    }
+    if(size<3*0xb0)return -1;
     auto named=[&](int i,const char* text){
         GameString id{};char data[16]{};
         return game::ReadAt(rows[0]+i*0xb0,id)&&id.data&&id.length<sizeof(data)&&id.length==strlen(text)&&
@@ -292,7 +356,8 @@ int setAxis(const char* owner,DirtyVehicle id,const char* name,float value) {
     auto row=resolve(id);
     if(!row || !row->definition)return 0;
     if(staging){
-        if(cabChannel(row->definition,name)<0 || !machineryadapter::ensureCab())return 0;
+        if((currentProfile() && !runtimeadapter::focused()) ||
+           cabChannel(row->definition,name)<0 || !machineryadapter::ensureCab())return 0;
     }else{
         if(!declared(row->definition,name))return 0;
         const bool ok=ensureAxisProvider();axisProvider=ok?1:-1;
@@ -322,6 +387,11 @@ bool value(const char* site,ptrdiff_t slot,const char* machine,const char* name,
     auto it=row.overrides.find(name);
     if(it==row.overrides.end())return false;
     *out=it->second.value;return true;
+}
+void releaseUnfocused() {
+    if(!currentProfile() || !axesActive || runtimeadapter::focused())return;
+    for(auto& row:slots){row.overrides.clear();row.commandTick=-1;}
+    axesActive=false;
 }
 void maintain() {
     if(!requested || !syncWorld())return;

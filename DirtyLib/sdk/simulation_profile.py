@@ -253,8 +253,14 @@ def inspect_machine(spec):
                     _ref(row[field], known, f"{where}.{field}")
     model = spec.get("model", {})
     _require(isinstance(model, dict), "expected a model table")
+    tailgates = named("tailgate")
     for i, frame in enumerate(_tables(model.get("frames", []), "model.frames")):
-        owner(frame, f"model.frames[{i}]")
+        where = f"model.frames[{i}]"
+        if "tailgate" in frame:
+            _require("body" not in frame, f"{where}: choose a body or a tailgate")
+            _ref(frame["tailgate"], tailgates, f"{where}.tailgate")
+        else:
+            owner(frame, where)
 
     attachments = []
     for kind in ("hitch", "recovery"):

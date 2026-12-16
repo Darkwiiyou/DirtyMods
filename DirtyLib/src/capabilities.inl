@@ -11,13 +11,36 @@ int query(uint32_t service,DirtyCapability* out){
     };
     if(!runtimeadapter::initialized)return result(DIRTY_CAP_STARTING,"Build selection in progress");
     const bool legacy=nativeReady,staging=dirtyvehicles::staging;
-    out->build=stationLayout==&station45207?27345207:stationLayout==&station14317?27314317:stationLayout==&station90801?27290801:stationLayout==&station67753?27267753:0;
+    out->build=selectedBuild();
     if(service==DIRTY_SERVICE_SETTINGS||service==DIRTY_SERVICE_TIMING)
         return result(DIRTY_CAP_READY,"Process-local service");
+    if (dirtycore::candidate && dirtycore::failure)
+        return result(DIRTY_CAP_UNSUPPORTED, dirtycore::failure);
     if(!out->build)return result(DIRTY_CAP_UNSUPPORTED,"Executable or adapter unavailable");
+    if (!stationLayout && service != DIRTY_SERVICE_ACTIONS)
+        return result(DIRTY_CAP_UNSUPPORTED, "Station layout or allocator unavailable");
+    if (dirtycore::candidate && !staging && service != DIRTY_SERVICE_STATION && service != DIRTY_SERVICE_ACTIONS)
+        return result(DIRTY_CAP_UNSUPPORTED, "Solo site layout check failed");
     if(service==DIRTY_SERVICE_SIMULATION_SDK)
         return staging ? result(DIRTY_CAP_READY,"Additive machine registration and solo observations. Check plan and per-instance results")
                        : result(DIRTY_CAP_UNSUPPORTED,"Requires a staging machine adapter");
+    if(service==DIRTY_SERVICE_VERSIONED_SAVE) {
+        if(stationLayout!=&stationStaging3 || !staging || !site3::savesEnabled)
+            return result(DIRTY_CAP_UNSUPPORTED,"Requires the staging3 save and import layouts");
+        if(!drops::enabled())return result(DIRTY_CAP_DISABLED,"VehicleDrops disables revision replay");
+        if(!dirtyvehicles::messageThread || drops::saved::state==drops::saved::State::waiting)
+            return result(DIRTY_CAP_STARTING,"Waiting for saved revisions");
+        if(drops::saved::state==drops::saved::State::conflict)
+            return result(DIRTY_CAP_CONFLICT,"Check DirtyLib.log and restore original revisions before loading a site");
+        std::lock_guard guard(registryLock);
+        for(const auto& [id,record]:drops::records) {
+            if(!record.savedRevision) continue;
+            auto it=listings.find(id);
+            if(record.receipt.state!=DIRTY_DROP_PUBLISHED || it==listings.end() || it->second.pending)
+                return result(DIRTY_CAP_CONFLICT,"Check DropStatusV1 for an unavailable saved revision");
+        }
+        return result(DIRTY_CAP_READY,"Verified revision replay available. Check each required item with DropStatusV1");
+    }
     if(service==DIRTY_SERVICE_SAVE_MIGRATION)
         return result(DIRTY_CAP_UNSUPPORTED,"No migration for machines already purchased");
     if(service==DIRTY_SERVICE_IMPORT||service==DIRTY_SERVICE_ADDITIVE_REVISION){
@@ -36,6 +59,8 @@ int query(uint32_t service,DirtyCapability* out){
         return result(DIRTY_CAP_REGISTER,"Check registration for the requested family and item");
     }
     if(service==DIRTY_SERVICE_RUNNING_GEAR){
+        if (!legacy && !runningGearReady)
+            return result(DIRTY_CAP_UNSUPPORTED, "No running gear adapter for this build");
         std::lock_guard guard(dirtygear::mutex);
         if(dirtygear::conflict)return result(DIRTY_CAP_CONFLICT,"Running gear adapter rejected");
         return dirtygear::installed?result(DIRTY_CAP_READY,"Running gear provider installed"):
@@ -49,10 +74,11 @@ int query(uint32_t service,DirtyCapability* out){
         runtimeadapter::status(&status);
         if(status.state!=DIRTY_RUNTIME_READY)return result(status.state,status.reason);
     }
-    if(!legacy&&(service==DIRTY_SERVICE_ATTACHMENTS||service==DIRTY_SERVICE_WHEELS||
-        service==DIRTY_SERVICE_WHEEL_DIAGNOSTICS||service==DIRTY_SERVICE_CLASS_AXES||
-        service==DIRTY_SERVICE_MODEL_POSE||service==DIRTY_SERVICE_MACHINERY||
-        service==DIRTY_SERVICE_MATERIAL_TRANSFER))
+    if(!legacy&&(((service==DIRTY_SERVICE_ATTACHMENTS||service==DIRTY_SERVICE_WHEELS)&&!dirtyvehicles::currentProfile())||
+        (service==DIRTY_SERVICE_WHEEL_DIAGNOSTICS&&!dirtydiagnostics::available())||service==DIRTY_SERVICE_CLASS_AXES||
+        (service==DIRTY_SERVICE_MODEL_POSE&&!dt10tracks::profileAvailable())||
+        (service==DIRTY_SERVICE_MACHINERY&&!machineryadapter::available())||
+        (service==DIRTY_SERVICE_MATERIAL_TRANSFER&&!dirtymaterials::transfersAvailable())))
         return result(DIRTY_CAP_UNSUPPORTED,"No verified adapter for this operation on this build");
     if(service==DIRTY_SERVICE_MODEL_POSE||service==DIRTY_SERVICE_CLASS_AXES||
        (service==DIRTY_SERVICE_INSTANCE_AXES&&legacy)){
@@ -80,6 +106,10 @@ int query(uint32_t service,DirtyCapability* out){
             dirtymaterials::Catalog catalog;
             if(!dirtymaterials::readCatalog(catalog))return result(DIRTY_CAP_CONFLICT,"Material density calibration unavailable");
         }
+        if(service==DIRTY_SERVICE_MATERIAL_TRANSFER){
+            size_t count=0;
+            if(!dirtymaterials::Native{}.range(count))return result(DIRTY_CAP_CONFLICT,"Invalid loose grain storage");
+        }
         if(service==DIRTY_SERVICE_OUTLET&&!dirtyoutlet::available(0))
             return result(DIRTY_CAP_CONFLICT,"Native outlet or ledger unavailable, or unresolved emission");
     }
@@ -102,20 +132,12 @@ extern "C" __declspec(dllexport) int DirtyLib_GetWheelOwnerV1(DirtyVehicle handl
     if(!dirtyvehicles::staging||!body||wheel<0||wheel>=64)return 0;
     auto row=dirtyvehicles::resolve(handle);
     if(!row||!row->definition)return 0;
-    uintptr_t contact=0,bodies[3]{};
+    uintptr_t contact=0,entry=0;
     uint32_t owner=0;
-    if(!dirtyvehicles::span(row->machine,0xf18,0x1a0,wheel,contact)||!game::ReadAt(contact,owner)||
-       owner==UINT32_MAX||!game::ReadAt(row->machine+0x1078,bodies)||!bodies[0]||
-       bodies[1]<bodies[0]||bodies[2]<bodies[1]||(bodies[1]-bodies[0])%224||
-       bodies[1]-bodies[0]>128*224)return 0;
-    int32_t selected=-1;
-    for(auto p=bodies[0];p<bodies[1];p+=224){
-        uint32_t id=0;
-        if(!game::ReadAt(p,id))return 0;
-        if(id!=owner)continue;
-        if(selected!=-1)return 0;
-        selected=int32_t((p-bodies[0])/224);
-    }
+    if(!dirtyvehicles::span(row->machine,dirtyvehicles::contactOffset(),0x1a0,wheel,contact)||
+       !game::ReadAt(contact,owner))return 0;
+    const int selected=dirtywheels::bodyIndex(row->machine+dirtyvehicles::bodyOffset(),224,owner,
+        [](uintptr_t at,auto& value){return game::ReadAt(at,value);},entry);
     if(selected<0)return 0;
     *body=selected;return 1;
 }

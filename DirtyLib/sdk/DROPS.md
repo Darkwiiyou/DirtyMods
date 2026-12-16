@@ -1,6 +1,25 @@
 # Add a vehicle while Dirt Town is running
 
-This experimental service targets the exact 27314317 game pair in the release manifest. Install DirtyLib once with the game closed. The included version.dll loader and DirtyLib are sufficient. The game imports the format-2 definition, model and optional Luau script. No client DLL, DirtyTools, Python, editor, analyzer or background service is required to play.
+This experimental service targets the game and pack pairs in the 27397682 and 27314317 manifests. On 27397682 use a lowercase ID starting with a letter and at most 32 characters including the revision suffix. Install DirtyLib once with the game closed. The included version.dll loader and DirtyLib are sufficient. The game imports the format-2 definition, model and optional Luau script. No client DLL, DirtyTools, Python, editor, analyzer or background service is required to play.
+
+On 27397682 DirtyLib asks Dirt Town to refresh cab controls after it adds vehicles, including when it restores accepted revisions at startup. The game applies defaults and any keys you saved for that item ID. Save or discard pending key changes to let the refresh run. Check the new vehicle in Controls before entering it.
+
+## Versioned saves on 27397682
+
+`versioned-save-v1` keeps each accepted drop under its original item ID. Dirt Town writes the site, including the item IDs for station deliveries, machine names, tools and trailer links. DirtyLib does not edit site files, change an existing purchase to a new revision or replace a missing item with a stock one.
+
+Back up both folders under `mods/DirtyLib` with the site.
+
+* `revisions/<id>` holds the working files.
+* `saved-revisions/<id>` holds a second copy under `package` and a list of file names and SHA-256 hashes in `sha256.txt`. Allow space for one extra copy per accepted revision. Keep both folders private and use trusted packages.
+
+DirtyLib records the first version it can publish. For an older install it starts with the working files on the first successful replay. Check those files before upgrading. It cannot detect changes that predate that first record.
+
+On restart DirtyLib checks the saved IDs before the inbox. If the working files differ or go missing, DirtyLib loads the verified copy directly. It leaves the changed files in place and logs the recovery. Removing a working folder alone will still let the game load that revision.
+
+Check `DIRTY_SERVICE_VERSIONED_SAVE` after the station starts. Wait for `READY`, then check each required ID with `DirtyLib_DropStatusV1`. Require `DIRTY_DROP_PUBLISHED`, the right owner and the right revision. The service checks the installed library. It cannot list the IDs a particular site needs or block the game's Load button.
+
+If the list is unreadable, neither copy matches or another mod claims the ID, check `DirtyLib.log`. Close the game, restore the original folders from backup and restart before opening the site. Keep the original save. Use a new revision ID to change a vehicle. Retain both revisions to go back to an older site.
 
 ## Install XL Front Loader R2
 
@@ -8,14 +27,14 @@ Close Dirt Town and run the XL release's Install.cmd. On 27314317 the game resol
 
 On fleet revision 2, a recognized XL or LVSR startup profile takes precedence over the same drop ID. The station keeps the original board entries and shipments for saved placements. When the current startup profile is present, automatic offers for `xl_loader`, `xl_loader_r1` and `lvsr_test_r1` are omitted in favor of `xl_loader_r2` and `lvsr_road_r2`. A startup-owned item does not receive a live publication receipt. Independent drops keep their own listings.
 
-The examples below test import and placement on disposable sites. Avoid entering a live-only machine. Publication alone cannot confirm working cab controls.
+The examples below test import and placement on disposable sites. On 27314317 avoid entering a live-only machine. Publication alone cannot confirm working cab controls.
 
 ## Try the two examples
 
 1. Start Dirt Town on a disposable solo site or at the menu. Keep the Forward Station closed and turn off temporary Free mode.
 2. Extract the example ZIP outside the game. Move the complete **yard_r3** folder into **mods/DirtyLib/drops**. Wait for “Published definition, board, offer and shipment” in **mods/DirtyLib/DirtyLib.log**. Reopen the station and look for Yard 3 at 83,000.
 3. Close the station. Leave the first machine in place. Move **yard_r4** into the same inbox and look for Yard 4 at 84,000. Both examples use the project XL Front Loader with separate model paths and slightly different chassis masses. They share its driving and bucket controls.
-4. Keep **mods/DirtyLib/revisions** with any sites that use these vehicles. This private directory holds the accepted packages across launches. Removing the submitted inbox folder leaves the accepted copy intact. Back up this directory together with the site. Restore missing content before reopening a dependent site.
+4. Keep **mods/DirtyLib/revisions** with any sites that use these vehicles. This private directory holds the accepted packages across launches. Removing the submitted inbox folder leaves the accepted copy intact. On 27397682 also keep and back up **mods/DirtyLib/saved-revisions**. Restore missing content before reopening a dependent site.
 
 Use only trusted vehicle packages. The game executes their vehicle scripts. The inbox is shared by this game installation. Multiplayer synchronization, changing an occupied or parked machine, and client DLL reloading are unsupported. Set `VehicleDrops=0` under `[DirtyLib]` in DirtyLib.ini before launch to disable import and replay. Keep it enabled when loading a dependent site.
 
