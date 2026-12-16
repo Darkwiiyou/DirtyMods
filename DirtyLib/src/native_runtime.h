@@ -49,9 +49,14 @@ bool attachStaging3(){
     // Both paths in the simulation loop call the same springs pass just before
     // the next phase. Check the two pairs before attaching at the common entry.
     constexpr unsigned char head[]={0x41,0x57,0x41,0x56,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83,0xc4,0x80};
+#ifdef DIRTYLIB_27397682
     return site3::bytes(image,0xfc8524,"\xe8\x07\xd8\xd7\xff\x48\x89\xd9\xe8\x5f\x40\xd8\xff") &&
            site3::bytes(image,0xfcab49,"\xe8\xe2\xb1\xd7\xff\x48\x89\xd9\xe8\x3a\x1a\xd8\xff") &&
-           dirtyrelay::install(image,0xd45d30,head,8,springs,original);
+#else
+    return site3::bytes(image,0xfdc264, "\xe8\x87\x96\xd7\xff\x48\x89\xd9\xe8\xdf\xfe\xd7\xff") &&
+           site3::bytes(image,0xfde899, "\xe8\x52\x70\xd7\xff\x48\x89\xd9\xe8\xaa\xd8\xd7\xff") &&
+#endif
+           dirtyrelay::install(image,site3::springsPass,head,8,springs,original);
 }
 void initialize() {
     const bool solo=nativeReady||dirtyvehicles::staging;
@@ -61,7 +66,7 @@ void initialize() {
         installed=attachStaging3();
         events.availability(installed?DIRTY_RUNTIME_READY:DIRTY_RUNTIME_CONFLICT,
             installed?"Native post-springs phase ready":"Staging3 simulation routine changed or in use");
-        Log("27397682 simulation events: %s",installed?"ready":"routine changed or in use");
+        Log("Staging3 simulation events: %s",installed?"ready":"routine changed or in use");
         initialized=true;
         return;
     }

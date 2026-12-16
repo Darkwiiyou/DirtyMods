@@ -3,7 +3,7 @@
 #undef REGISTER_FEATURE
 #define REGISTER_FEATURE(T)
 #include "../src/features/vehicle.cpp"
-#include "../src/staging_27397682.h"
+#include "../src/staging_27427751.h"
 #include <cassert>
 
 namespace game {
@@ -12,7 +12,7 @@ namespace game {
     uintptr_t Machine(size_t i) { return slots[i]; }
     bool MachineName(size_t, char* out, size_t n) { strcpy_s(out, n, "fixture"); return true; }
     bool MachineClass(size_t i, char* out, size_t n) { return MachineName(i, out, n); }
-    Build profile = kStaging27397682;
+    Build profile = kStaging27427751;
     const Build& B() { return profile; }
     uintptr_t Exe() { return 0x140000000ull; }
     bool CopyIn(uintptr_t a, void* dst, size_t n) { memcpy(dst, (void*)a, n); return true; }
@@ -21,25 +21,77 @@ namespace game {
 
 struct Fixture {
     uintptr_t machine[0x1B00 / 8]{};
-    alignas(8) float spec[0xC80 / 4]{};
+    alignas(8) float spec[0xD00 / 4]{};
     uintptr_t addr() { return uintptr_t(machine); }
     float& at(size_t off) { return spec[off / 4]; }
     void hauler() {
-        machine[0] = game::Exe() + 0x1F02630;
-        machine[0x1930 / 8] = uintptr_t(spec);
-        ((unsigned char*)spec)[0xB60] = 1;
+        machine[0] = game::Exe() + 0x1F273D0;
+        machine[0x1970 / 8] = uintptr_t(spec);
+        ((unsigned char*)spec)[0xC80] = 1;
         at(0x100) = 2100; at(0x104) = 700;
         at(0x108) = 150000; at(0x10C) = 170000; at(0x110) = 14; at(0x11C) = 0.1f;
     }
     void paving() {
-        machine[0] = game::Exe() + 0x1F06060;
+        machine[0] = game::Exe() + 0x1F2AE40;
         machine[0xFF0 / 8] = uintptr_t(spec);
         at(0x5C) = 2000; at(0x60) = 2100; at(0x64) = 600;
         at(0x404) = 35; at(0x408) = 1; at(0x40C) = 9000; at(0x410) = 22;
     }
 };
 
+// Preview and yard data can put a float where the fallback scan expects an address.
+static bool checkProbe() {
+    SYSTEM_INFO info{};
+    GetSystemInfo(&info);
+    auto page = static_cast<unsigned char*>(VirtualAlloc(nullptr, info.dwPageSize * 2,
+        MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+    if (!page) return false;
+    DWORD previous;
+    auto boundary = page + info.dwPageSize;
+    bool ok = VirtualProtect(boundary, info.dwPageSize, PAGE_NOACCESS, &previous) != FALSE;
+    unsigned char buf[512];
+    __try {
+        boundary[-1] = 73;
+        ok = ok && ReadSome(uintptr_t(boundary), buf, sizeof buf) == 0 &&
+             ReadSome(uintptr_t(boundary - 256), buf, sizeof buf) == 256 && buf[255] == 73;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        ok = false;
+    }
+    VirtualFree(page, 0, MEM_RELEASE);
+    return ok;
+}
+
+// The last slots in the scan can fall past the end of a short attachment.
+static bool scanShortRecord(uintptr_t machine, Drive& drive, std::vector<uintptr_t>& taken) {
+    __try {
+        Find(machine, drive, taken, taken);
+        return drive.fields.empty();
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+static bool checkShortRecord() {
+    SYSTEM_INFO info{};
+    GetSystemInfo(&info);
+    const size_t size = info.dwPageSize;
+    auto page = static_cast<unsigned char*>(VirtualAlloc(nullptr, size * 2, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+    if (!page) return false;
+    DWORD previous;
+    *reinterpret_cast<uintptr_t*>(page) = game::Exe() + 0x1F26A10;
+    Drive drive;
+    std::vector<uintptr_t> taken;
+    bool ok = VirtualProtect(page + size, size, PAGE_NOACCESS, &previous) &&
+              scanShortRecord(uintptr_t(page), drive, taken);
+    VirtualFree(page, 0, MEM_RELEASE);
+    return ok;
+}
+
 int main() {
+    if (!checkShortRecord()) { puts("FAIL scan ran past short attachment"); return 1; }
+    puts("PASS short attachment scan");
+    if (!checkProbe()) { puts("FAIL vehicle scan read an inaccessible page"); return 1; }
+    puts("PASS vehicle scan stops at unreadable pages");
     Fixture red, blue, truck;
     red.hauler(); blue.hauler(); truck.paving();
     Drive r, b, t;
@@ -52,7 +104,7 @@ int main() {
     float fast[] = {2, 2, 2};
     Fixture another;
     another.hauler();
-    another.machine[0x1930 / 8] = uintptr_t(red.spec);
+    another.machine[0x1970 / 8] = uintptr_t(red.spec);
     Drive shared;
     Find(another.addr(), shared, taken);
     assert(shared.fields.empty() && r.SharesSpec(another.addr()) && !r.SharesSpec(blue.addr()));
@@ -74,7 +126,7 @@ int main() {
     blue.at(0x110) = 12; // User reloaded a spec while the slider was active.
     ApplyDrive(b, fast, 1, false);
     assert(blue.at(0x110) == 24);
-    blue.machine[0x1930 / 8] = uintptr_t(red.spec);
+    blue.machine[0x1970 / 8] = uintptr_t(red.spec);
     ApplyDrive(b, fast, 3, false);
     assert(blue.at(0x110) == 24 && red.at(0x110) == 14);
     GiveBack(b);
@@ -85,7 +137,7 @@ int main() {
     other.hauler();
     // A trailer can hold a reference to a plausible drive. Never scan it as a truck.
     other.machine[0xFF0 / 8] = uintptr_t(truck.spec);
-    other.at(0xB60) = 0;
+    other.at(0xC80) = 0;
     taken.clear();
     Find(other.addr(), shared, taken);
     assert(shared.fields.empty());
@@ -99,8 +151,8 @@ int main() {
     ApplyDrive(shared, fast, 1, false);
     assert(other.at(0x11C) == 0);
     GiveBack(shared);
-    other.at(0xB60) = 0;
-    ((unsigned char*)other.spec)[0xAF8] = 1;
+    other.at(0xC80) = 0;
+    ((unsigned char*)other.spec)[0xC18] = 1;
     other.at(0x108) = 279000; other.at(0x10C) = 370000; other.at(0x110) = 15.2222f;
     taken.clear();
     Find(other.addr(), shared, taken);
@@ -108,13 +160,13 @@ int main() {
     ApplyDrive(shared, fast, 1, false);
     assert(other.at(0x108) == 558000 && other.at(0x10C) == 740000);
     GiveBack(shared);
-    ((unsigned char*)other.spec)[0xB60] = 1;
+    ((unsigned char*)other.spec)[0xC80] = 1;
     taken.clear();
     Find(other.addr(), shared, taken);
     assert(shared.fields.empty());
     // An unrelated loader can see the hooklift spec in its scan window.
     Fixture loader;
-    loader.machine[0] = game::Exe() + 0x1F04C70;
+    loader.machine[0] = game::Exe() + 0x1F29A10;
     loader.machine[0xF00 / 8] = uintptr_t(truck.spec);
     loader.machine[0xF08 / 8] = uintptr_t(loader.spec);
     loader.at(0x20) = 2000; loader.at(0x24) = 1800; loader.at(0x28) = 700;
@@ -141,6 +193,18 @@ int main() {
         GiveBack(drives.at(l)); GiveBack(drives.at(h));
         assert(truck.at(0x410) == 22 && loader.at(0x34) == 14 && truck.at(0x5C) == 2000);
     }
+    DriveRoster roster;
+    game::slots[0] = red.addr();
+    game::slots[1] = loader.addr();
+    assert(roster.Changed());
+    for (int tick = 0; tick < 100; ++tick) assert(!roster.Changed());
+    game::slots[1] = truck.addr();
+    assert(roster.Changed() && !roster.Changed());
+    red.machine[0x1970 / 8] = uintptr_t(blue.spec);
+    assert(roster.Changed() && !roster.Changed());
+    game::slots[0] = 0;
+    assert(roster.Changed() && !roster.Changed());
+    puts("PASS 100 unchanged yard checks, replacement, definition change and removal");
     game::profile = {};
     taken.clear();
     Find(red.addr(), shared, taken);

@@ -4,7 +4,8 @@
 #include <cstddef>
 #include "../src/native_family_dispatch.h"
 
-namespace game::staging3 { constexpr bool siteEnabled=false; }
+namespace dirtycore { bool matchesImage(uintptr_t){return false;} }
+#include "../src/site_staging3.h"
 namespace dirtycore { bool awaitSite(){return true;} }
 bool latestExecutable() { return false; }
 bool staging14317Executable() { return false; }

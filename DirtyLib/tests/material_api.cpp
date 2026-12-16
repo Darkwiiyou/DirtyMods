@@ -5,10 +5,10 @@
 #include <cstdio>
 #include "game.h"
 namespace dirtycore {bool matchesImage(uintptr_t){return false;}}
-#include "../src/site_27397682.h"
+#include "../src/site_staging3.h"
 #include "../src/terrain_batch.h"
 namespace dirtyvehicles {
-bool currentProfile(){return !strcmp(game::B().id,"2d4db417ddf2");}
+bool currentProfile(){return !strcmp(game::B().id,game::staging3::profile.id);}
 std::atomic<bool> staging{false};
 std::atomic<DWORD> messageThread{GetCurrentThreadId()};
 bool siteReady(){return true;}
@@ -38,18 +38,24 @@ void stagingIntake(const DirtyMaterialApi* api){
     using namespace dirtymaterials;
     const auto base=game::Session();
     const auto mapped=grainProfile(0x140000000,true);
+#ifdef DIRTYLIB_27397682
     assert(mapped.pool==0x4b00&&mapped.pending==0x24398&&
         uintptr_t(mapped.sync)==0x140f3fcf0&&uintptr_t(mapped.owner)==0x141221130&&uintptr_t(mapped.remove)==0x1413f7e00);
+#else
+    assert(mapped.pool==0x4b18&&mapped.pending==0x247a8&&
+        uintptr_t(mapped.sync)==0x140f50830&&uintptr_t(mapped.owner)==0x14123b4b0&&uintptr_t(mapped.remove)==0x141419700);
+#endif
+
     static NativeGrain records[5]{};
     static int waits=0,retired=0,commits=0;
     static bool stuck=false,fail=false,claimed=false,skipCount=false;
     auto span=[&](uintptr_t begin,uintptr_t bytes){
-        set(base+0x4fc8,begin);set(base+0x4fd0,begin+bytes);set(base+0x4fd8,begin+bytes);
+        set(base+site3::grainPool+0x4c8,begin);set(base+site3::grainPool+0x4d0,begin+bytes);set(base+site3::grainPool+0x4d8,begin+bytes);
     };
     auto sync=+[](uintptr_t session){
         assert(session==game::Session());++waits;
-        bool pending=memory[0x24398]!=0;
-        if(pending&&!stuck){memory[0x24398]=0;records[0].y=.75f;}
+        bool pending=memory[site3::grainPending]!=0;
+        if(pending&&!stuck){memory[site3::grainPending]=0;records[0].y=.75f;}
         return pending;
     };
     auto owner=+[](uintptr_t session,const NativeGrain* g){
@@ -57,7 +63,7 @@ void stagingIntake(const DirtyMaterialApi* api){
         return claimed||g->extra[3]?0:-1;
     };
     auto remove=+[](uintptr_t pool,uint32_t slot,uint32_t mat){
-        assert(pool==game::Session()+0x4b00&&slot<5&&records[slot].material==mat&&records[slot].state==1);
+        assert(pool==game::Session()+site3::grainPool&&slot<5&&records[slot].material==mat&&records[slot].state==1);
         if(fail)return;
         records[slot].state=0;++retired;
         uint32_t available=0;
@@ -81,11 +87,11 @@ void stagingIntake(const DirtyMaterialApi* api){
     assert(snap()==DMAT_OK&&!count&&!waits);
     span(uintptr_t(records),sizeof(records)-1);assert(snap()==DMAT_IO);
     span(uintptr_t(records),65537*sizeof(NativeGrain));assert(snap()==DMAT_IO);
-    span(uintptr_t(records),sizeof(records));set(base+0x4fd8,uintptr_t(records));assert(snap()==DMAT_IO);
+    span(uintptr_t(records),sizeof(records));set(base+site3::grainPool+0x4d8,uintptr_t(records));assert(snap()==DMAT_IO);
     span(uintptr_t(records),sizeof(records));
     for(auto& g:records){g.material=3;g.state=1;}
     records[1].extra[3]=0x4000000;records[2].state=3;records[3].material=4;records[4].x=2;
-    memory[0x24398]=1;stuck=true;
+    memory[site3::grainPending]=1;stuck=true;
     assert(snap()==DMAT_IO&&!count&&!batch&&waits==1);
     stuck=false;
     assert(snap()==DMAT_OK&&count==2&&batch&&waits==2&&out[0].y==.75f);
@@ -94,7 +100,7 @@ void stagingIntake(const DirtyMaterialApi* api){
     claimed=true;assert(take()==DMAT_STALE);claimed=false;
     records[0].extra[2]=1;assert(take()==DMAT_STALE);records[0].extra[2]=0;
     // A fresh site's injected volume is zero even after the outlet emits grains.
-    const auto asphalt=base+0x5714+3*4,gravel=base+0x5714+4*4;
+    const auto asphalt=base+site3::grainCounts+3*4,gravel=base+site3::grainCounts+4*4;
     set(asphalt,3u);set(gravel,1u);
     tallies[3]=0;tallies[4]=-2*grainVolume;
     int rejects=0;
@@ -105,7 +111,7 @@ void stagingIntake(const DirtyMaterialApi* api){
     set(gravel,1u);tallies[4]=NAN;
     assert(take()==DMAT_IO&&!commits&&!retired);
     tallies[4]=-2*grainVolume;
-    memory[0x24398]=1;assert(take()==DMAT_IO);memory[0x24398]=0;
+    memory[site3::grainPending]=1;assert(take()==DMAT_IO);memory[site3::grainPending]=0;
     dirtyterrain::context.poisoned=true;
     assert(take()==DMAT_UNAVAILABLE&&snap()==DMAT_UNAVAILABLE);
     dirtyterrain::context.poisoned=false;
@@ -128,7 +134,7 @@ void stagingIntake(const DirtyMaterialApi* api){
     set(base+69,uint8_t(1));assert(take(1)==DMAT_UNAVAILABLE&&snap()==DMAT_UNAVAILABLE);
     set(base+69,uint8_t(0));assert(take(1)==DMAT_STALE&&commits==3);
     span(0,0);
-    puts("27397682 material transfers PASS: sync, owned and stale grains, live counts, zero and negative injected volumes, rejection, retirement, replay and solo gates");
+    puts("Staging3 material transfers PASS: sync, owned and stale grains, live counts, zero and negative injected volumes, rejection, retirement, replay and solo gates");
 }
 int main(){
     const auto base=game::Session(),ground=base+256;
@@ -159,8 +165,13 @@ int main(){
     assert(api->snapshot("Test",&box,1,1u<<3,&grain,1,&count,&batch)==DMAT_UNAVAILABLE);
     assert(api->consume("Test",batch,nullptr,0,nullptr,nullptr)==DMAT_UNAVAILABLE);
     assert(api->properties("roadmix",&p)==DMAT_OK&&p.id==5);
-    game::fixture().id="2d4db417ddf2";
+    game::fixture().id=game::staging3::profile.id;
     game::fixture().terrain={0x9c,0xa0,0xa4,0xbc,0xf0,0x238,0x270};
+    constexpr auto stride=game::staging3::profile.material_stride;
+    alignas(16) unsigned char stagingRows[6*stride]{};
+    for(int i=0;i<6;++i)memcpy(stagingRows+i*stride,rows+i*0x170,0x170);
+    game::fixture().material_stride=stride;
+    set(base+16,uintptr_t(stagingRows));set(base+24,uintptr_t(stagingRows)+sizeof stagingRows);
     set(ground+0x9c,8u);set(ground+0xa0,8u);set(ground+0xa4,1u);set(base+72,5);
     assert(api->properties("roadmix",&p)==DMAT_OK&&p.id==4&&p.kgPerM3==1750);
     int material=-1;
@@ -183,7 +194,7 @@ int main(){
     DirtyOutletReceipt receipt{sizeof(receipt)};
     game::fixture().id="4b79ec0bbdee";
     assert(dirtyoutlet::available(3));
-    game::fixture().id="2d4db417ddf2";
+    game::fixture().id=game::staging3::profile.id;
     assert(dirtyoutlet::available(3));
     ++request.site;assert(outlet->emit(&request,&receipt)==DMAT_STALE&&reserved==0);--request.site;
     request.x=2;assert(outlet->emit(&request,&receipt)==DMAT_INVALID&&reserved==0);request.x=1;
@@ -193,7 +204,7 @@ int main(){
     request.settle=+[](void*,uint32_t,uint32_t,double){return 0;};
     assert(outlet->emit(&request,&receipt)==DMAT_COMMIT&&receipt.recoveryRequired);
     assert(outlet->emit(&request,&receipt)==DMAT_UNAVAILABLE);
-    puts("27397682 outlet: site, bounds, partial acceptance, shared budget and ambiguous settlement PASS");
+    puts("Staging3 outlet: site, bounds, partial acceptance, shared budget and ambiguous settlement PASS");
     stagingIntake(api);
     set(base+69,uint8_t(1));assert(api->properties("asphalt",&p)==DMAT_UNAVAILABLE);set(base+69,uint8_t(0));
     dirtyvehicles::messageThread=0;assert(api->properties("asphalt",&p)==DMAT_UNAVAILABLE);

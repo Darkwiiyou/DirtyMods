@@ -7,6 +7,7 @@
 namespace game::staging3 {
 // Only the worker that checked both files and the site layout may enable access.
 inline std::atomic<bool> siteEnabled{false};
+inline constexpr char steamName[] = "27397682";
 inline constexpr uint32_t steamBuild = 27397682;
 inline constexpr uint32_t timestamp = 1797296088;
 inline constexpr uint32_t imageSize = 0x22C2000;

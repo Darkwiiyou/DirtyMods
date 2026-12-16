@@ -81,7 +81,7 @@ void serviceStatus() {
     stationLayout=&station14317;
     dirtyvehicles::staging=true;
     assert(state()==DIRTY_CAP_UNSUPPORTED);
-    stationLayout=&station97682;
+    stationLayout=&stationStaging3;
     assert(state()==DIRTY_CAP_UNSUPPORTED);
     site3::savesEnabled=true;
     assert(state()==DIRTY_CAP_DISABLED);

@@ -1,5 +1,11 @@
 # DirtyLib v1 verification
 
+## Steam staging3 27427751 (a6b08be93651)
+
+Run `Build.cmd` for the native tests and `Build.cmd --check-core "<game folder>"` for the [game file checks](tests/core_27427751.cpp). Set `DIRTYLIB_STAGING_BUILD=27397682` only to rebuild the previous profile.
+
+The offline suite passed for the new station, vehicle, terrain, material and save layouts. It checks the game and pack hashes, rejects altered code and tests the 376-byte material rows. Gameplay still needs a local drive, a station delivery, a terrain edit and a save and reload. Results below cover older builds.
+
 ## Steam staging3 27397682 (2d4db417ddf2)
 
 Run `Build.cmd --check-core "<game folder>"` from DirtyLib to build the DLL and run the [core test](tests/core_27397682.cpp). It maps the game file as read-only data and checks both SHA-256 hashes. Omit the folder to run just the synthetic checks. Neither path starts Dirt Town.

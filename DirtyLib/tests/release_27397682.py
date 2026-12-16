@@ -44,16 +44,18 @@ def test_install(root, package, game, previous):
     require(set(expected) == {"version.dll", "mods/DirtyLib/DirtyLib.dll", "mods/DirtyLib/compatibility.json"},
             "Unexpected payload")
 
+    build = json.loads((package/"mods/DirtyLib/compatibility.json").read_bytes())["build"]
+
     def verify():
         for name, digest in expected.items():
             require(sha(stage/name) == digest, name)
 
     exe, pack = stage/"dirttown.exe", stage/"data.pack"
     exe.write_bytes(b"wrong")
-    install(package, stage, "requires the executable for build 27397682")
+    install(package, stage, f"requires the executable for build {build}")
     shutil.copyfile(game/exe.name, exe)
     pack.write_bytes(b"wrong")
-    install(package, stage, "requires the pack for build 27397682")
+    install(package, stage, f"requires the pack for build {build}")
     shutil.copyfile(game/pack.name, pack)
     require(not loader.exists() and not target.exists(), "Wrong game modified")
     loader.write_bytes(b"other loader")
@@ -113,6 +115,7 @@ def test_install(root, package, game, previous):
 
 
 def test_imports(root, stage, game, example):
+    build = json.loads((stage/"mods/DirtyLib/compatibility.json").read_bytes())["build"]
     shutil.copyfile(game/"steam_api64.dll", stage/"steam_api64.dll")
     shutil.copytree(game/"shaders", stage/"shaders")
     (stage/"steam_appid.txt").write_text("5275590\n")
@@ -174,7 +177,7 @@ def test_imports(root, stage, game, example):
                 print(report)
                 if not report:
                     print((stage/"mods/modloader.log").read_text(errors="replace")[-900:])
-        require("27397682 core verified. Solo site selected. Live import enabled. Station selected." in report, report)
+        require(f"{build} core verified. Solo site selected. Live import enabled. Station selected." in report, report)
         for n in (1, 2):
             label = f"Release / sample_r{n}"
             require(report.count(label + ": Published definition, board, offer and shipment") == 1, label)
@@ -226,7 +229,7 @@ def main():
     parser.add_argument("--hauler", type=Path, help="Official articulated_hauler folder, starts three isolated game runs")
     args = parser.parse_args()
     print("ZIP SHA-256", sha(args.zip))
-    with tempfile.TemporaryDirectory(prefix="DirtyLib-27397682-") as temp:
+    with tempfile.TemporaryDirectory(prefix="DirtyLib-staging3-") as temp:
         root = Path(temp)
         package = root/"Extracted release"
         with ZipFile(args.zip) as archive:

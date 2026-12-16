@@ -17,7 +17,7 @@
 #include <wincrypt.h>
 #include <mutex>
 #include "game.h"
-#include "staging_27397682.h"
+#include "staging3.h"
 
 // Set once at process attach, before clients can queue work. The worker checks
 // the revision, code and file hashes before it publishes a build number.
@@ -42,7 +42,7 @@ bool matchesImage(uintptr_t base) {
            nt->OptionalHeader.SizeOfImage == game::staging3::imageSize;
 }
 }
-#include "site_27397682.h"
+#include "site_staging3.h"
 #include "native_family_dispatch.h"
 namespace nativefamilies { namespace { Aliases aliases; bool prepareTrailers(); } }
 #include "family_relay.h"
@@ -102,10 +102,10 @@ constexpr StationLayout station67753{1796842308,34783232,0xdeef0,0x1287400,0x48b
 constexpr StationLayout station90801{1796913938,35074048,0xdf740,0x12c6920,0x4c2d50,0x1b872c0,0x3e6fb0,0x1f03c40,0x18,27290801};
 constexpr StationLayout station14317{1796986490,35143680,0xdf740,0x12d5220,0x4d1850,0x1b98c80,0x3f5aa0,0x1f14c40,0x18,27314317};
 constexpr StationLayout station45207{1797100152,35631104,0xe5b40,0x133b8e0,0x50bd60,0x1c00880,0x4270f0,0x1f8ac40,0x30,27345207};
-constexpr StationLayout station97682{
+constexpr StationLayout stationStaging3{
     game::staging3::timestamp, game::staging3::imageSize, game::staging3::profile.catalogue.rva,
-    game::staging3::profile.ship_list.rva, 0x543ab0, game::staging3::profile.tree_insert.rva,
-    0x45e0a0, 0x2051980, 0x30, game::staging3::steamBuild
+    game::staging3::profile.ship_list.rva, site3::boardEntry, game::staging3::profile.tree_insert.rva,
+    site3::itemsEntry, site3::itemsGuard, 0x30, game::staging3::steamBuild
 };
 const StationLayout* stationLayout=nullptr;
 uint32_t selectedBuild() {
@@ -113,7 +113,7 @@ uint32_t selectedBuild() {
     return dirtycore::candidate && !dirtycore::failure ? game::staging3::steamBuild : 0;
 }
 bool stagingStation() {
-    return stationLayout==&station45207 || stationLayout==&station14317 || stationLayout==&station97682;
+    return stationLayout==&station45207 || stationLayout==&station14317 || stationLayout==&stationStaging3;
 }
 bool buildMatch(const StationLayout& layout) {
     image=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
@@ -315,7 +315,7 @@ bool mergeOffer(Vector<Offer>* v,Listing& listing,bool free,bool automatic=false
 bool fileSHA256(const std::filesystem::path&,BYTE (&)[32]);
 #include "drops.inl"
 #include "profile_offers.h"
-#include "station_27397682.inl"
+#include "station_staging3.inl"
 BOOL CALLBACK gameWindow(HWND wnd,LPARAM data) {
     DWORD pid;DWORD thread=GetWindowThreadProcessId(wnd,&pid);
     if(pid!=GetCurrentProcessId() || GetWindow(wnd,GW_OWNER)) return TRUE;

@@ -1,5 +1,5 @@
 #include "build.h"
-#include "staging_27397682.h"
+#include "staging3.h"
 #include "log.h"
 #include <windows.h>
 #include <cstdio>
@@ -81,7 +81,7 @@ namespace {
         uintptr_t boardGuard, boardRows;
     };
     constexpr StagingRelease staging[] = {
-        {&game::staging3::profile, "27397682", game::staging3::timestamp, game::staging3::imageSize, 0, 0},
+        {&game::staging3::profile, game::staging3::steamName, game::staging3::timestamp, game::staging3::imageSize, 0, 0},
         {&kStaging27314317, "27314317", 1796986490, 0x2184000, 0x1F155C0, 0x1F155E0},
         {&kStaging27290801, "27290801", 1796913938, 0x2173000, 0x1F045C0, 0x1F045E0},
         {&kStaging27267753, "27267753", 1796842308, 0x212C000, 0x1EBD600, 0x1EBD620},

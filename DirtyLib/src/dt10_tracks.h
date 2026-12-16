@@ -196,7 +196,7 @@ int observe(uint32_t abi, int nodes, int primitives, int marker, const char* nam
             std::lock_guard page(machineryadapter::mutex);
             const bool ok=install();
             dirtyvehicles::poseProvider=ok?1:-1;
-            Log("27397682 model poses: %s",ok?"ready":"draw slot unavailable");
+            Log("Staging3 model poses: %s",ok?"ready":"draw slot unavailable");
             if (!ok) return 0;
         }
         // Registration lasts for the process. Keep the callback's code loaded.

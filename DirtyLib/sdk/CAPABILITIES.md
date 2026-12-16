@@ -27,13 +27,13 @@ Iterate services 1 through `lastService` to build a diagnostics view. A zero ret
 | DISABLED | The player has left an optional service off. |
 | UNSUPPORTED | Do not call this operation on the selected build. |
 
-## Steam staging3 27397682
+## Steam staging3 27427751 and 27397682
 
-DirtyLib reports build 27397682 after it verifies the executable and data pack. A failed file check leaves the build at zero. Settings and timing work locally. Actions and the station wait for the game message thread. The station also needs matching code and an available allocator. Use `offerState` to check each request.
+DirtyLib reports the selected build after it verifies the executable and data pack. A failed file check leaves the build at zero. Settings and timing work locally. Actions and the station wait for the game message thread. The station also needs matching code and an available allocator. Use `offerState` to check each request.
 
 DirtyLib checks the site layout before enabling gameplay. If the check fails, the station can still work. Query each provider and check its return value.
 
-| Service | What works on 27397682 |
+| Service | Staging3 services |
 | --- | --- |
 | Native machines | Dozer, hauler, compactor, large loader with bucket, hooklift with initial cargo, and trailers with a matching spec. Each offer needs its own profile item. |
 | Running gear | Register eight wheel stations for a matching vehicle, mod, root and body list. Stock vehicles keep their own settings. |

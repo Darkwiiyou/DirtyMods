@@ -5,6 +5,38 @@
 // Offsets for the format 2 machine and its definition are independent of
 // the session fields. Check the instructions before enabling site services.
 namespace site3 {
+constexpr uintptr_t boardEntry = 0x543ab0;
+constexpr uintptr_t itemsEntry = 0x45e0a0;
+constexpr uintptr_t itemsGuard = 0x2051980;
+constexpr uintptr_t gearFinishReturn = 0x1f7cb2;
+constexpr uintptr_t gearAssembleReturn = 0x1f9493;
+constexpr uintptr_t gearFinish = 0x3a18f0;
+constexpr uintptr_t gearAssemble = 0x33d800;
+constexpr uintptr_t springsPass = 0xd45d30;
+constexpr uintptr_t loaderPoolOffset = 0x11770;
+constexpr uintptr_t bucketFactory = 0xfa4de0;
+constexpr uintptr_t pinBucket = 0x3838b0;
+constexpr uintptr_t findLoaderReturn = 0x10dc5c8;
+constexpr uintptr_t bucketSpecReturn = 0xf901bf;
+constexpr uintptr_t orderReturn = 0x10dfa77;
+constexpr uintptr_t restoreHead = 0x111d155;
+constexpr uintptr_t restoreTool = 0x111d406;
+constexpr uintptr_t releaseSpec = 0x1c30b30;
+constexpr uintptr_t machineFactory = 0x10dbc60;
+constexpr uintptr_t assignStringEntry = 0x1c7d830;
+constexpr uintptr_t trailerSpecs = 0xf7ccd0;
+constexpr size_t trailerStride = 0x290, trailerName = 0x50;
+constexpr uintptr_t profileFactory = 0xfa2730;
+constexpr uintptr_t loaderSpec = 0x1b112c0;
+constexpr uintptr_t findLoaderEntry = 0xd0dab0;
+constexpr uintptr_t bucketSpec = 0xf7da10;
+constexpr uintptr_t allocator = 0x1cc2b00;
+constexpr uintptr_t hookliftOwner = 0x1f11c70;
+constexpr uintptr_t hookliftSpec = 0x1b13060;
+constexpr uintptr_t hookliftReaderSlot = 0x1edf030;
+constexpr uintptr_t hookliftReader = 0x33b1d0;
+constexpr size_t gearTune = 0x958;
+constexpr unsigned char profileStack = 0x38;
 constexpr uintptr_t vehicleTable=0x1f02630, step=0x1ef810;
 constexpr uintptr_t bucketTable=0x1f01c70, toolTable=0x1f02ed0, trailerTable=0x1f052c0;
 constexpr size_t parent=0xff0;

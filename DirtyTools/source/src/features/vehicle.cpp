@@ -66,8 +66,11 @@ namespace {
     size_t ReadSome(uintptr_t a, void* out, size_t n) {
         size_t got = 0;
         while (got < n) {
-            size_t k = n - got < 0x100 ? n - got : 0x100;
-            if (!game::CopyIn(a + got, static_cast<char*>(out) + got, k)) break;
+            // Keep a readable tail when the next page belongs to another allocation.
+            const size_t k = std::min<size_t>(n - got, 4096 - ((a + got) & 4095));
+            // A candidate may be an aligned number in a machine record, not a pointer.
+            if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(a + got),
+                                   static_cast<char*>(out) + got, k, nullptr)) break;
             got += k;
         }
         return got;
@@ -135,10 +138,15 @@ namespace {
             add(a.brake, Brake);
             return;
         }
+        // Attachments can end before the vehicle settings window does.
+        uintptr_t candidates[0x400 / sizeof(uintptr_t)];
+        const size_t bytes = build.tuning_scan_end - build.tuning_scan_begin;
+        if (!bytes || bytes > sizeof candidates) return;
+        const size_t count = ReadSome(m + build.tuning_scan_begin, candidates, bytes) / sizeof(uintptr_t);
         std::vector<uintptr_t> seen;
-        for (uintptr_t o = build.tuning_scan_begin; o < build.tuning_scan_end; o += 8) {
-            uintptr_t p;
-            if (!game::ReadAt(m + o, p) || !Plaus(p)) continue;
+        for (size_t index = 0; index < count; ++index) {
+            const uintptr_t p = candidates[index];
+            if (!Plaus(p)) continue;
             bool dup = false; for (auto s : seen) if (s == p) dup = true;
             if (dup) continue;
             seen.push_back(p);
@@ -172,6 +180,33 @@ namespace {
             }
         }
     }
+
+    // Remember attachments too. A missing drive should not trigger another
+    // full settings search every three seconds while the same yard sits idle.
+    struct DriveRoster {
+        struct Slot {
+            uintptr_t machine, table, spec;
+            bool operator==(const Slot&) const = default;
+        };
+        std::vector<Slot> slots;
+
+        bool Changed() {
+            const size_t count = game::MachineCount();
+            bool changed = slots.size() != count;
+            slots.resize(count);
+            for (size_t i = 0; i < count; ++i) {
+                const auto m = game::Machine(i);
+                Drive d;
+                if (m) Locate(m, d);
+                const Slot current{m, d.table, d.spec};
+                if (slots[i] != current) {
+                    slots[i] = current;
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+    };
 
     void ScanDrives(std::map<size_t, Drive>& drives) {
         // A loader's scan can see another vehicle's drive. Reserve known fields
@@ -213,6 +248,8 @@ struct Vehicle : Feature {
     float boost = 3.0f;                   // extra power and top speed while Left Alt is held
     bool boosting = false;
     std::map<size_t, Drive> drives;       // by machine number
+    DriveRoster roster;
+    int lastSeat = -1;
     ULONGLONG lastScan = 0;
     uintptr_t scannedFor = 0;
     char note[96] = "";
@@ -236,13 +273,6 @@ struct Vehicle : Feature {
     const char* Page() override { return "Engine"; }
     const char* Tab() override { return "Vehicle"; }
     int Order() override { return 10; }
-
-    void Rescan() {
-        scannedFor = game::Session();
-        DropGone();
-        lastScan = GetTickCount64();
-        ScanDrives(drives);
-    }
 
     // drop machines that are gone or whose slot now holds another one (before anything is written to them)
     void DropGone() {
@@ -284,15 +314,27 @@ struct Vehicle : Feature {
     }
 
     void Tick() override {
-        if (!game::Session()) { drives.clear(); scannedFor = 0; return; }
-        if (scannedFor != game::Session()) drives.clear();
+        const auto session = game::Session();
+        if (!session) { drives.clear(); scannedFor = 0; lastSeat = -1; return; }
+        const bool newSite = scannedFor != session;
+        if (newSite) drives.clear();
         DropGone();
-        if (scannedFor != game::Session() || GetTickCount64() - lastScan > 3000) {
-            size_t before = drives.size();
-            Rescan();
-            if (drives.size() != before) Report();
+        const int seat = game::Seat();
+        // Retry a machine whose drive was still loading when it first appeared.
+        const bool entered = seat >= 0 && seat != lastSeat && !drives.contains(size_t(seat));
+        lastSeat = seat;
+        const auto now = GetTickCount64();
+        if (newSite || entered || !lastScan || now - lastScan > 3000) {
+            const bool changed = roster.Changed();
+            if (changed || newSite || entered || !lastScan) {
+                size_t before = drives.size();
+                ScanDrives(drives);
+                if (drives.size() != before) Report();
+            }
+            scannedFor = session;
+            lastScan = now;
         }
-        boosting = boost > 1.0f && game::Seat() >= 0 && keys::Down(keys::Boost);
+        boosting = boost > 1.0f && seat >= 0 && keys::Down(keys::Boost);
         Apply(false);
         if (keys::Pressed(keys::Unflip)) Unflip();
     }

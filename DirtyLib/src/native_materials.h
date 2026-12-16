@@ -13,16 +13,16 @@ struct Catalog {
         const auto& grid=dirtyterrain::context.grid;table=grid.table;tallies=grid.tallies;count=grid.materials;
         std::vector<std::pair<uintptr_t,double>> references;
         for(unsigned i=0;i<count&&i<32;++i){uintptr_t text[2]{};char name[81]{};
-            if(!game::ReadAt(table+i*0x170,text)||!text[0]||!text[1]||text[1]>=sizeof(name)||
+            if(!game::ReadAt(table+i*game::B().material_stride,text)||!text[0]||!text[1]||text[1]>=sizeof(name)||
                !game::CopyIn(text[0],name,text[1])||memchr(name,0,text[1]))return false;
             names[i]=name;
             if(names[i]=="asphalt"||names[i]=="gravel"||names[i]=="roadmix")continue;
-            for(const auto& reference:earth::materials)if(names[i]==reference.name)references.push_back({table+i*0x170,reference.density});
+            for(const auto& reference:earth::materials)if(names[i]==reference.name)references.push_back({table+i*game::B().material_stride,reference.density});
         }
-        densityOffset=densityField(references,[](uintptr_t at,float& v){return game::ReadAt(at,v);},matches);
+        densityOffset=densityField(references,[](uintptr_t at,float& v){return game::ReadAt(at,v);},matches,game::B().material_stride);
         if(densityOffset<0)return false;
         for(unsigned i=0;i<count&&i<16;++i){float value=0;
-            if(game::ReadAt(table+i*0x170+densityOffset,value)&&std::isfinite(value)&&value>=200&&value<=5000)density[i]=value;
+            if(game::ReadAt(table+i*game::B().material_stride+densityOffset,value)&&std::isfinite(value)&&value>=200&&value<=5000)density[i]=value;
         }
         return true;
     }

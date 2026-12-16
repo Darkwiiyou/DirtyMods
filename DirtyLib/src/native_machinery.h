@@ -4,24 +4,30 @@ namespace machineryadapter {
 // common routines also serve stock vehicles. Only handle the profile caller.
 __declspec(noinline) void assembleProfile(char* m,void* world,uint32_t root,dirtygear::Span<dirtygear::Center>* a,
                                         dirtygear::Span<dirtygear::Center>* b,void* tune){
-    if(uintptr_t(_ReturnAddress())==image+0x1f9493)dirtygear::rear(m,world,root,a,b,tune);
+    if(uintptr_t(_ReturnAddress())==image+site3::gearAssembleReturn)dirtygear::rear(m,world,root,a,b,tune);
     else dirtygear::nativeAssemble(m,world,root,a,b,tune);
 }
 __declspec(noinline) void finishProfile(char* m,dirtygear::Span<uint32_t>* bodies){
-    if(uintptr_t(_ReturnAddress())==image+0x1f7cb2)dirtygear::finish(m,bodies);
+    if(uintptr_t(_ReturnAddress())==image+site3::gearFinishReturn)dirtygear::finish(m,bodies);
     else dirtygear::nativeFinish(m,bodies);
 }
 bool installProfileGear(){
     if(!game::staging3::siteEnabled || !dirtyvehicles::currentProfile() ||
+#ifdef DIRTYLIB_27397682
        !site3::bytes(image,0x1f7cad,"\xe8\x3e\x9c\x1a\x00") ||
        !site3::bytes(image,0x1f945f,"\x48\x8d\x86\x58\x09\x00\x00") ||
        !site3::bytes(image,0x1f948e,"\xe8\x6d\x43\x14\x00"))return false;
+#else
+       !site3::bytes(image,0x1fa713, "\xe8\xb8\x0c\x1b\x00") ||
+       !site3::bytes(image,0x1fb159, "\x48\x8d\x86\x78\x0a\x00\x00") ||
+       !site3::bytes(image,0x1fb185, "\xe8\x36\xbe\x14\x00"))return false;
+#endif
     constexpr unsigned char finish[]={0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83,0xec,0x20,0x48,0x8b,0x6a,0x08};
     constexpr unsigned char assemble[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x98};
-    dirtygear::layout={0x1c0,224,0xb4,0x958,site3::definition,site3::bodies,site3::contacts,station97682.itemsOffset};
-    dirtygear::registry=reinterpret_cast<dirtygear::Registry>(image+station97682.items);
-    static const bool active=dirtyrelay::install(image,0x3a18f0,finish,10,finishProfile,dirtygear::nativeFinish) &&
-                             dirtyrelay::install(image,0x33d800,assemble,8,assembleProfile,dirtygear::nativeAssemble);
+    dirtygear::layout={0x1c0,224,0xb4,site3::gearTune,site3::definition,site3::bodies,site3::contacts,stationStaging3.itemsOffset};
+    dirtygear::registry=reinterpret_cast<dirtygear::Registry>(image+stationStaging3.items);
+    static const bool active=dirtyrelay::install(image,site3::gearFinish,finish,10,finishProfile,dirtygear::nativeFinish) &&
+                             dirtyrelay::install(image,site3::gearAssemble,assemble,8,assembleProfile,dirtygear::nativeAssemble);
     return active;
 }
 

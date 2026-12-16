@@ -129,7 +129,7 @@ void load(Record& r,const fs::path& root,const std::string& id,BoardSpan& board,
     if(!registry) return reject("No active vehicle registry");
     Append<VehicleItem> items{reinterpret_cast<Vector<VehicleItem>*>(registry+stationLayout->itemsOffset)};
     // Same board vector and guard as game::ReadShopMembership.
-    const bool current=stationLayout==&station97682;
+    const bool current=stationLayout==&stationStaging3;
     const uintptr_t boardGuard=current?site3::boardGuard:stationLayout==&station45207?0x1f8b540:0x1f155c0;
     const uintptr_t boardRows=current?site3::boardRows:stationLayout==&station45207?0x1f8b560:0x1f155e0;
     const uintptr_t parseItems=current?site3::parseFolders:stationLayout==&station45207?0x41d7a0:0x3f1370;
@@ -215,7 +215,7 @@ void admit(const fs::path& source,const fs::path& library,const std::string& id,
     bool copied=false;
     try {
         saved::Revision revision(library,id);
-        const bool current=stationLayout==&station97682;
+        const bool current=stationLayout==&stationStaging3;
         if(current && (source==revision.archive || fs::exists(revision.archive))) {
             r.savedRevision=true;
             const auto original=revision.select(target);
@@ -247,7 +247,7 @@ void scan(BoardSpan& board) {
     try {
         const auto home=settingsFile().parent_path();
         const auto library=home/"revisions";
-        const bool current=stationLayout==&station97682;
+        const bool current=stationLayout==&stationStaging3;
         const auto originals=home/"saved-revisions";
         for(const auto& root:std::array<fs::path,3>{originals,library,home/"drops"}) {
             const bool archive=root==originals;
@@ -296,7 +296,7 @@ void scan(BoardSpan& board) {
         if(current && saved::state!=saved::State::conflict)
             saved::state=saved::State::ready;
     } catch(const std::exception&) {
-        if(stationLayout==&station97682) saved::state=saved::State::conflict;
+        if(stationLayout==&stationStaging3) saved::state=saved::State::conflict;
         Log("Vehicle drop folder unavailable");
     }
 }
