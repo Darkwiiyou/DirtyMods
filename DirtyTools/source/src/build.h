@@ -13,6 +13,13 @@ namespace game {
         uintptr_t width, depth, blocks_per_row, origin, base_cells, levels, voxel_pool;
     };
 
+    struct FormatDriveLayout {
+        uintptr_t table, definition, hydro, wheels, engine, pull, power, speed, brakeRise;
+    };
+    struct HookliftLayout {
+        uintptr_t table, definition, torque, steering, brake, speed;
+    };
+
     struct Build {
         const char* id;                 // what `dirttown --version` prints after the version
         const char* branch;             // the Steam branch it ships on
@@ -64,8 +71,11 @@ namespace game {
         uintptr_t foot_controls[6]{0x0C,0x14,0x28,0x4C,0xFC,0x100};
         Code grade_surface{};            // live road/pad surface from a stick color
         uintptr_t grade_sticks=0;         // eight point vectors, 32-byte group, 24-byte point
+        unsigned creative_pipe_slot = 57;
         unsigned position_slot = 22; // Machine::position returns four doubles.
         GroundLayout terrain{0x9C, 0xA0, 0xA4, 0xBC, 0xE8, 0x1F8, 0x230};
+        FormatDriveLayout formatDrive{};
+        HookliftLayout hooklift{};
     };
 
     const Build& B();                   // the game's build (the public one's table until it is known)

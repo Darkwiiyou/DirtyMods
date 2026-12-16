@@ -30,15 +30,25 @@ function Find-Game {
 if (!$GameDirectory) { $GameDirectory = Find-Game }
 $root = (Resolve-Path -LiteralPath $GameDirectory).Path
 $exe = Join-Path $root 'dirttown.exe'
+$staging3 = 'E9B60553EFF875A45072DB1B701897813184771BE79452BDEAAA447C6CC4C5EF'
 $supportedGameHashes = @(
+    $staging3 # 27397682
     '7591B6BA38A780C349A2E4F73E5A85C415EC5369A78E1AA24FBD988FD9FDC481' # 27345207
     '8555122314AB4B2A00A3540532561A20BFD71C6757A611952CDB72A008F2FCBD' # 27314317
     '669F09A3627B38E7CA06119B6F39A6220142EA0DD7D417CF2765D531291C73E1' # 27290801
     'BDE071012DC9FD1DFF41EBF5CC85C10862AA9F9600DB3478D3D045487915F16F' # 27267753
     '180D7EC06FF178C2AE2ADBF7DEE3D6D5CFC2D6E60701E0561C5132AE6148423E' # 27236198
 )
-if ((Get-FileHash -LiteralPath $exe).Hash -notin $supportedGameHashes) {
-    throw 'This DirtyTools release supports Steam builds 27345207 (staging2), 27314317, 27290801, 27267753 and 27236198. The game executable differs.'
+$gameHash = (Get-FileHash -LiteralPath $exe).Hash
+if ($gameHash -notin $supportedGameHashes) {
+    throw 'This DirtyTools release supports Steam builds 27397682 (staging3), 27345207 (staging2), 27314317, 27290801, 27267753 and 27236198. The game executable differs.'
+}
+if ($gameHash -eq $staging3) {
+    $pack = Join-Path $root 'data.pack'
+    if (!(Test-Path -LiteralPath $pack -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $pack).Hash -ne '33A5D5340F536EB57015924880B116720E0B58479EEE9BE055BA4EAD196287B3') {
+        throw 'Steam staging3 27397682 requires the matching data.pack.'
+    }
 }
 if (Get-Process -Name dirttown -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq $exe }) {
     throw 'Close Dirt Town and run the installer again.'
@@ -110,6 +120,10 @@ $priorModHash += '7B8992D904C69129172A4421981DB4F7A109E2A1755AF7BB067B3A42D8073A
 $priorModHash += '3B0973A9E0FFB655AF12CC74206379F6145338CA39831A737E454F4860199987'
 # First 27345207 DirtyTools release, before the live position-slot 28 fix for vehicle Fly.
 $priorModHash += '01B0108DFC9C5EB2DC8ACE244D473F3FC381657F3371A50A01E8884E20FFD8D5'
+# Standalone 27314317 package with the same loader and catalogue profiles.
+$priorModHash += 'CD5B116471577190956CC70904323D8EA4184C37BA299A8AB5B2DE8685535187'
+$priorModHash += 'BC14A6AA0A571CB8C05AB542E454CA09ADEA4765A3350A6B1CF680E06C45893A'
+$priorModHash += 'CD6E217D32B8D266150F21363B2958BEE04967F47BF26CB95B90C67FB11D21E4'
 $allowed = @{ $mod = $priorModHash }
 # Loader shipped in the prior 27236198 release.
 $allowed['version.dll'] = @('72EB111691B62A2E910A1581A9376A97FE52A4B1BD280F3134407871773C1793')

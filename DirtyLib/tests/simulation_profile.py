@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -64,6 +65,17 @@ class ProfileTest(unittest.TestCase):
         self.definition.write_text(BODY, encoding="utf-8-sig")
         self.manifest = self.folder / "mod.toml"
         self.manifest.write_text(MOD, encoding="utf8")
+
+    def test_model_tailgate_frame(self):
+        spec = layout()
+        spec["container"] = [{"name": "bed", "body": "base"}]
+        spec["tailgate"] = [{"name": "door", "container": "bed"}]
+        spec["model"] = {"frames": [{"body": "base"}, {"tailgate": "door"}]}
+        self.assertEqual(profile.inspect_machine(spec)["root"], "base")
+        for frame in ({"tailgate": "missing"}, {"body": "base", "tailgate": "door"}, {}):
+            with self.subTest(frame=frame), self.assertRaisesRegex(ValueError, "model.frames"):
+                spec["model"]["frames"][1] = frame
+                profile.inspect_machine(spec)
 
     def test_multiple_items_and_bottom_points(self):
         self.manifest.write_text(
@@ -236,6 +248,9 @@ class ProfileTest(unittest.TestCase):
 class FleetTest(unittest.TestCase):
     def item(self, location):
         folder = LIB.parent / location
+        fleet = os.environ.get("DIRTY_TEST_FLEET")
+        if fleet and location.startswith(("MJDT10/", "XLLoader/")):
+            folder = Path(fleet) / location.split("/")[0]
         if not (folder / "mod.toml").exists():
             self.skipTest(f"optional local fixture {location} unavailable")
         return profile.inspect_profile(folder)["items"][0]

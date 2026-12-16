@@ -73,6 +73,8 @@ namespace {
     #include "staging_27290801.h"
     #include "staging_27314317.h"
     #include "staging_27345207.h"
+    #include "staging_27397682.h"
+    #include "layout_27397682.h"
 
     struct StagingRelease {
         const game::Build* build;
@@ -81,6 +83,7 @@ namespace {
         uintptr_t boardGuard, boardRows;
     };
     constexpr StagingRelease staging[] = {
+        {&kStaging27397682, "27397682", 1797296088, 0x22C2000, 0x2052280, 0x20522A0},
         {&kStaging27345207, "27345207", 1797100152, 0x21FB000, 0x1F8B5A0, 0x1F8B5C0},
         {&kStaging27314317, "27314317", 1796986490, 0x2184000, 0x1F155C0, 0x1F155E0},
         {&kStaging27290801, "27290801", 1796913938, 0x2173000, 0x1F045C0, 0x1F045E0},
@@ -149,7 +152,14 @@ namespace {
             const auto image = reinterpret_cast<const IMAGE_NT_HEADERS64*>(g_exe + dos->e_lfanew);
             const bool release = image->FileHeader.TimeDateStamp == profile.timestamp &&
                                  image->OptionalHeader.SizeOfImage == profile.imageSize;
-            if (release && Same(b.place_at) && Same(b.ground_height) && Same(b.cell_at) && Same(b.discharge)) {
+#ifdef DIRTYTOOLS_OFFLINE_CHECK
+            const auto pointerBase = image->OptionalHeader.ImageBase;
+#else
+            const auto pointerBase = g_exe;
+#endif
+            if (release && Same(b.place_at) && Same(b.ground_height) && Same(b.cell_at) && Same(b.discharge) &&
+                (&b != &kStaging27397682 || (Same(b.creative_reader) && Same(b.creative_pipe_setter) &&
+                 Same(b.catalogue) && Same(b.ship_list) && Matches27397682(b, g_exe, pointerBase)))) {
                 g_build = &b;
                 snprintf(g_name, sizeof g_name, "%s %s (%s)", b.branch, profile.steam, b.id);
                 Log("build: %s; full DirtyTools runtime selected", g_name);

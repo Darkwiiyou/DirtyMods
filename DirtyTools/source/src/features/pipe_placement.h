@@ -58,7 +58,7 @@ inline bool readPipe(size_t slot,uintptr_t placeMethod,Pipe& pipe) {
     uintptr_t vt=0,method=0;
     Pipe p{}; p.slot=slot; p.machine=machine;
     if (!placeMethod || !machine || !game::ReadAt(machine,vt) || !vt ||
-        !game::ReadAt(vt+57*sizeof(uintptr_t),method) || method!=placeMethod ||
+        !game::ReadAt(vt+b.creative_pipe_slot*sizeof(uintptr_t),method) || method!=placeMethod ||
         !game::ReadAt(machine+b.creative_pipe_dimensions,p.size) || !p.size.valid() ||
         !game::ReadAt(machine+b.creative_pipe_body,p.body) || p.body==-1 ||
         !game::ReadAt(machine+b.creative_pipe_pose,p.pose) || !rocks::validPose(p.pose)) return false;

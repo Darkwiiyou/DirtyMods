@@ -1,10 +1,10 @@
 # DirtyTools
 
-Standalone native mod for Dirt Town on Windows x64, Steam staging. The current package supports 27314317, 27290801, 27267753 and 27236198. Based on veilednet/DirtTownTrainer v1.2 (MIT). Dear ImGui and the native loader sources are included.
+Standalone native mod for Dirt Town on Windows x64, Steam staging. The 27397682 test package retains 27345207, 27314317, 27290801, 27267753 and 27236198. Based on veilednet/DirtTownTrainer v1.2 (MIT). Dear ImGui and the native loader sources are included.
 
 ## Build and test
 
-Press F6 to open DirtyTools. Earthworks is the first tab, to the left of Money. It contains the terrain brushes without the loose material volume calculator. The Shop page provides live shop controls and the catalogue selector for the next startup. See the [27314317 verification record](tests/staging-27314317.md) for the checks and gameplay coverage.
+Press F6 to open DirtyTools. Earthworks is the first tab, to the left of Money. It contains the terrain brushes without the loose material volume calculator. The Shop page provides live shop controls and the catalogue selector for the next startup. See the [27397682 verification record](tests/staging-27397682.md) for the checks and gameplay coverage.
 
 For a source build, generate the three shop profiles with `python tools/prepare_shop.py "<game>/data.pack" build/catalogues`. Install the catalogues directory beside the mod DLL. The release package includes these profiles. Catalogue generation checks both the game's shop and shipment files. Existing offers and paint settings are preserved.
 

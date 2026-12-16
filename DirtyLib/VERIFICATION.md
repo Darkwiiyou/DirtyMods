@@ -8,9 +8,51 @@ The December 15 UpdateAnalyzer scan matched 52 entries, 67 fields and 19 layout 
 
 The board copies 34 stock rows before appending profile items. It reads the item vector at `+0x30`, advances by 112 bytes and writes 32-byte rows. The profile factory copies the mod and item IDs from the registry at `0xFA27BE`. The catalogue uses 72-byte offers with the price at `+0x40`. Shipment lookup uses the tree at `+0x20`, and the reader allocates 88-byte nodes. The [station tests](tests/station_27397682.hpp) check the mapped instructions and reject changes to each checked location.
 
-Local fixtures cover early registration, all 26 service states, wrong files, stock prices, updates, duplicate IDs, allocation failure, conflicting shipments, trailer grouping, attachments, profile changes and table replacement. The station fixture also checks 15 fleet IDs and their shipments after separate catalogue and shipment resets. It uses local tables without loading client DLLs. Older station, machine offer, simulation and vehicle instance fixtures also passed.
+Local fixtures cover early registration, service states, wrong files, stock prices, updates, duplicate IDs, allocation failure, conflicting shipments, trailer grouping, attachments, profile changes and table replacement. The station fixture also checks 15 fleet IDs and their shipments after separate catalogue and shipment resets. It uses local tables without loading client DLLs. Older station, machine offer, simulation and vehicle instance fixtures also passed.
 
 The [vehicle tests](tests/vehicle_instances.cpp) check per-vehicle cab inputs, duplicate names, toggle rejection, handles, contact, wheel ownership, poses, native trailer links and tick delivery. The [material tests](tests/material_api.cpp) cover the roadmix alias, outlet limits, loose grain transfers and refusal on unsupported builds. These tests use local data.
+
+### Combined yard checks on December 15
+
+UpdateAnalyzer accepted 11 of 15 checks for DirtyLib ZIP SHA-256 `79dae1b2e111ce654804f4fe503e00ab93ab2f9b7bbb5ef5624d375904f488ba` and DLL SHA-256 `63d75e3a9dd6b9b81988cdc6f3b53e6d8bd41243e65473b81bf4ea532f304e07`. These results apply to the versioned save candidate. Its ZIP predates these notes. The earlier step 5 package has a different hash.
+
+- The five previous passes cover the clean build, client compatibility, station, drop inbox and versioned saves.
+- Run 18136 started without R1 on the board. The test moved the new vehicle and mesh into the inbox at tick 570. DirtyLib published them by tick 630. The player paid $1,000, ordered delivery for $200, drove over 20 m under load and raised the bed past 55 degrees.
+- Two R1 copies moved and tipped separately. The other truck stayed still during overlapping samples. The first truck held its position across three focus changes away and back. The game loaded 26 of 26 records. Both trucks took new handles and DirtyLib rejected a position read using the old handle.
+- The recorder compared loads, contacts and wheel owners at six stations per hauler and 16 on the DT10. All 6,524 comparisons agreed. DT10 body 3 touched the ground at 109 of 131 sampled ticks in the first drive.
+- The outlet emitted 1,824 asphalt grains (2.28 cubic metres, 3,648 kg). The test took 288 in flight and 480 during discharge. It sent these 768 grains to a pad (0.96 cubic metres, 1,536 kg). All 66 debits matched. The remaining 1,056 grains stayed outside the transfer. Mean pad packing rose from 40.0% to 89.8% as the roller crossed. The compacted surface persisted after reload.
+- In run 14448 the logbook already held the LB150. The station sold the DA45S for $450,000 and delivered the tractor and trailer for $450 and $510. The game logged their coupling and saved 29 machines. The player confirmed the purchase, hitch and vehicle tuning. The DA45S used the native hauler in this run.
+- Run 40300 loaded all 29 records at ticks 91541 and 98664. The game selected the DA45S and WP25 specs both times. F8 marks at ticks 93498 and 101882 show the DA45S towing the LB150 in slot 28 and the paving truck carrying no body on both visits. This run used the earlier DirtyTools DLL and a seat recorder without the terrain test.
+- The WP25 moved 31.91 m from its starting point during the 1,200 ticks before F8 mark 53404 in run 18136. The game reported ground contact at all four points on every tick. The normal loads sometimes fell to zero. These readings come from game history. They do not test the DirtyLib wheel API on native rollers.
+- Run 51316 used the revised DirtyTools DLL. DirtyLib returned all 27 service states with reasons on the worker and at the main menu. Roster, seat and terrain calls returned no site data in both cases. The runtime refused a second callback for the same owner and key. The game exited with code 0 and the yard save hash stayed the same.
+- The terrain, terrain API, runtime event, family dispatch and vehicle instance tests passed again. Fixtures cover a partial write failure, a clock rewind, network and guest flags and provider conflicts. The strict check still needs live evidence.
+
+### Final yard run on December 15
+
+Run 53208 used the same DirtyLib DLL and the revised DirtyTools DLL. The player confirmed the stock hauler bed, dozer blade, empty hook arm, Left Alt boost and K1M blade. The recorder matched all 300 sampled driver positions to the game. Holding Left Alt twice raised the stock hooklift's torque setting from 2,000 to 6,000 and speed setting from 22 to 66. Releasing the key restored both each time. The brake setting stayed at 9,000.
+
+The player bought the K1M Mining Dozer for $120,000, paid $580 for delivery and drove it before and after reload. The game restored all 30 records at tick 107773. The 22 entries other than walkers kept their names, slots and class IDs. All 22 got new handles. The two loader buckets and the DA45S and LB150 hitch matched in both directions. DirtyLib rejected the previous tractor handle and terrain token.
+
+The terrain test found dirt on top at cells (410, 410) and (411, 410). It rejected a stale revision and a cut on the wrong layer without changing either cell or the dirt tally. Filling 0.03125 cubic metres and cutting 0.0078125 added 0.0234375 cubic metres. Undo restored both revisions and the original tally. DirtyLib rejected a second undo. The test applied the edits again. The game restored depths of 30.25 and 29.625 m.
+
+The recorder flagged a 5 litre difference because it compared the site total just after editing at tick 101920 with the total after 5,853 ticks of play. The save at tick 107773 already contained the change. Its dirt tally matched the first reading on reload to all nine logged decimal places. The difference equals four grains. The logs do not identify the cause. Compare the site tally with the save from the same tick and the cell depths with the original edit.
+
+An offline replay used the packaged [terrain code](src/terrain_batch.h), the measured edits and the starting tally. All 12 forced failures during apply and undo restored both cells and the tally. The code also refused undo after another change to the tally. Only the offline test forced a write to fail midway.
+
+### Local packages for 27397682
+
+The local Releases folder holds the exact ZIPs from the last yard run. [The package report](../Releases/verified-packages-27397682.json) records both game files, both ZIPs and every installed payload hash. Both install orders passed against disposable copies.
+
+The source [profile checker](sdk/simulation_profile.py) now resolves a named tailgate in a model frame. The earlier checker in the tested ZIP expects a body there. The source fix passed all five official examples and eight fleet profiles. The SDK suite passed the DT10 and XL Loader checks. The optional LVSR road R2 input was absent. No installed files changed for this fix.
+
+### Remaining release checks
+
+UpdateAnalyzer accepted the native family and terrain evidence. Its strict check still blocks release on four items.
+
+1. **Service status.** The worker, menu and both solo visits returned reasons for all 27 service states. The tested roster and terrain calls agreed. DirtyLib rejected a rival callback and a conflicting family name. Check an unsupported site and an actual provider conflict in the game.
+2. **Simulation.** The runtime sent two enter and leave pairs and allowed a callback to remove itself. Record a backwards tick in the same loaded site. Both visits started separate lifetimes.
+3. **Live updates.** Publish B while an A order remains pending, then check that sales of A can stop safely. The station filled the A orders on the same tick. The game rejected bad R3 and kept both earlier offers.
+4. **Parked replacement.** This candidate lacks the operation. Implement it and check state transfer, rollback, stale handles and refusal for occupied, moving, loaded or coupled machines.
 
 ### Isolated game checks on December 15
 

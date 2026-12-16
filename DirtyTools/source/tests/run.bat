@@ -16,5 +16,7 @@ build\rock_test.exe || exit /b 1
 cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX tests\creative_test.cpp /Fobuild\creative_test.obj /Fe:build\creative_test.exe || exit /b 1
 build\creative_test.exe || exit /b 1
 cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Ithird_party\imgui tests\fly_test.cpp /Fobuild\fly_test.obj /Fe:build\fly_test.exe || exit /b 1
-build\fly_test.exe
+build\fly_test.exe || exit /b 1
+cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Ithird_party\imgui tests\vehicle_test.cpp /Fobuild\vehicle_test.obj /Fe:build\vehicle_test.exe || exit /b 1
+build\vehicle_test.exe
 exit /b %errorlevel%
