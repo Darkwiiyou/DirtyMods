@@ -249,6 +249,8 @@ class FleetTest(unittest.TestCase):
     def item(self, location):
         folder = LIB.parent / location
         fleet = os.environ.get("DIRTY_TEST_FLEET")
+        if location.startswith("LVSR/") and os.environ.get("DIRTY_TEST_LVSR"):
+            folder = Path(os.environ["DIRTY_TEST_LVSR"])
         if fleet and location.startswith(("MJDT10/", "XLLoader/")):
             folder = Path(fleet) / location.split("/")[0]
         if not (folder / "mod.toml").exists():

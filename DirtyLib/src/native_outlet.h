@@ -15,7 +15,7 @@ inline dirtydischarge::Pump pump;
 bool available(uint32_t id){
     const auto& b=game::B();
     uintptr_t span[2]{};
-    return b.id&&(!strcmp(b.id,"4b79ec0bbdee")||!strcmp(b.id,"2d4db417ddf2"))&&id<16&&b.emitted_ledger&&
+    return b.id&&(!strcmp(b.id,"4b79ec0bbdee")||!strcmp(b.id,game::staging3::profile.id))&&id<16&&b.emitted_ledger&&
         game::Read(b.emitted_ledger,span)&&span[0]&&span[1]>=span[0]&&
         (span[1]-span[0])%sizeof(double)==0&&(span[1]-span[0])/sizeof(double)>id&&
         game::Fn(b.discharge)&&game::Fn(b.ground_height)&&!pump.recoveryRequired();

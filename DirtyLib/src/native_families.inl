@@ -20,9 +20,9 @@ FindBucketSpec originalBucketSpec{};
 // 27314317 creates a loader at the station without running the site's
 // attachment pass. Keep the bucket in the same build and pin it once the
 // game has registered the collision groups for both machines.
-bool onStaging3(){ return familyBuild==&station97682; }
+bool onStaging3(){ return familyBuild==&stationStaging3; }
 void* loaderPool(void* site){
-    return onStaging3()?*reinterpret_cast<void**>(static_cast<char*>(site)+0x11770):site;
+    return onStaging3()?*reinterpret_cast<void**>(static_cast<char*>(site)+site3::loaderPoolOffset):site;
 }
 struct LoaderDelivery {
     void* site{};
@@ -37,13 +37,13 @@ struct LoaderDelivery {
         // is the external item name and would read the stock model here.
         if (!attachment.data || std::string_view(attachment.data, attachment.size) != "bucket") return;
         loader = machine;
-        bucket = reinterpret_cast<void* (*)(void*, void*)>(moduleBase + (onStaging3()?0xfa4de0:0xebf0a0))(site, loader);
+        bucket = reinterpret_cast<void* (*)(void*, void*)>(moduleBase + (onStaging3()?site3::bucketFactory:0xebf0a0))(site, loader);
     }
 
     void finish() {
         if (!placement) return;
         if (bucket && !*reinterpret_cast<void**>(loader + (onStaging3()?0x1040:0x1028))) {
-            auto pin = reinterpret_cast<void (*)(void*, void*, void*)>(moduleBase + (onStaging3()?0x3838b0:0x338f10));
+            auto pin = reinterpret_cast<void (*)(void*, void*, void*)>(moduleBase + (onStaging3()?site3::pinBucket:0x338f10));
             pin(loader, static_cast<char*>(site) + (onStaging3()?0x4a90:0x4a20), bucket);
         }
         Log("Large loader delivery: %s", bucket && *reinterpret_cast<void**>(loader + (onStaging3()?0x1040:0x1028)) == bucket
@@ -57,7 +57,7 @@ char* findLoader(void* site, void* machine) {
     auto loader = originalFindLoader(site, machine);
     // The factory has named and positioned the loader. It has yet to take
     // the list of new bodies for the collision group.
-    if (reinterpret_cast<uintptr_t>(_ReturnAddress()) == moduleBase + (onStaging3()?0x10dc5c8:0xff94c4) &&
+    if (reinterpret_cast<uintptr_t>(_ReturnAddress()) == moduleBase + (onStaging3()?site3::findLoaderReturn:0xff94c4) &&
         delivery && loaderPool(delivery->site) == site && machine == loader)
         delivery->create(loader);
     return loader;
@@ -85,8 +85,8 @@ SharedSpec* bucketOwner(void* site, Request* request) {
     if (parent.substr(parent.size() - suffix.size()) != suffix) return nullptr;
     parent.remove_suffix(suffix.size());
 
-    auto& roster = *reinterpret_cast<Vector<char*>*>(static_cast<char*>(site) + (familyBuild==&station97682?0x15240:0x15790));
-    auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + (familyBuild==&station97682?0x15258:0x157a8));
+    auto& roster = *reinterpret_cast<Vector<char*>*>(static_cast<char*>(site) + (familyBuild==&stationStaging3?game::staging3::profile.machines:0x15790));
+    auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + (familyBuild==&stationStaging3?game::staging3::profile.classes:0x157a8));
     if (!roster.begin || !placements.begin || roster.end <= roster.begin ||
         placements.end <= placements.begin) return nullptr;
     const auto count = std::min(roster.end - roster.begin, placements.end - placements.begin);
@@ -105,7 +105,7 @@ SharedSpec* bucketOwner(void* site, Request* request) {
 }
 
 SharedSpec* findBucketSpec(SharedSpec* out, void* site, const NativeString* item, SharedSpec* fallback) {
-    if (ownBucketSpec && reinterpret_cast<uintptr_t>(_ReturnAddress()) == moduleBase + (onStaging3()?0xf901bf:0xebe2d0)) {
+    if (ownBucketSpec && reinterpret_cast<uintptr_t>(_ReturnAddress()) == moduleBase + (onStaging3()?site3::bucketSpecReturn:0xebe2d0)) {
         // "large_bucket" would force the stock spec even with a custom fallback.
         NativeString internal{};
         strcpy_s(internal.small, "bucket");
@@ -122,7 +122,7 @@ void replaceSpawnItem(void* site, void* result, std::string_view expected, const
     const auto& slots = *static_cast<Vector<size_t>*>(result);
     if (!slots.begin || slots.begin >= slots.end) return;
     const auto head = *slots.begin;
-    const auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + (familyBuild==&station97682?0x15258:0x157a8));
+    const auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + (familyBuild==&stationStaging3?game::staging3::profile.classes:0x157a8));
     if (!placements.begin || placements.end <= placements.begin ||
         head >= size_t(placements.end - placements.begin)) return;
     auto key = placements.begin[head];
@@ -140,12 +140,12 @@ void* spawn(void* result, void* site, Request* request) {
         SharedSpec* bucket;
         ~Restore() { delivery = previous; ownBucketSpec = bucket; }
     } restore{delivery, ownBucketSpec};
-    const bool ordering=onStaging3()?caller==moduleBase+0x10dfa77:
+    const bool ordering=onStaging3()?caller==moduleBase+site3::orderReturn:
         familyBuild==&station14317 && caller==moduleBase+0xffc9f7;
     delivery = ordering ? &current : nullptr;
     ownBucketSpec = (onStaging3() || familyBuild == &station14317) && originalBucketSpec ? bucketOwner(site, request) : nullptr;
-    const bool restoring = familyBuild == &station97682 ?
-        (caller == moduleBase + 0x111d155 || caller == moduleBase + 0x111d406) :
+    const bool restoring = familyBuild == &stationStaging3 ?
+        (caller == moduleBase + site3::restoreHead || caller == moduleBase + site3::restoreTool) :
         familyBuild == &station14317 && (caller == moduleBase + 0x103948c || caller == moduleBase + 0x103973b);
     if (ownBucketSpec) {
         // Only the external ID passes the spawn check. Keep the child in
@@ -159,7 +159,7 @@ void* spawn(void* result, void* site, Request* request) {
     const Alias* spawned = nullptr;
     auto built = aliases.spawn(result, site, request, original, assignKey, restoring, &spawned);
     current.finish();
-    if ((familyBuild == &station14317 || familyBuild == &station97682) && spawned && site && built)
+    if ((familyBuild == &station14317 || familyBuild == &stationStaging3) && spawned && site && built)
         replaceSpawnItem(site, built, spawned->family, spawned->id.c_str());
     return built;
 }
@@ -185,7 +185,7 @@ SharedSpec* findLoaderSpec(SharedSpec* out, void* site, SharedSpec* cache, const
         SharedSpec spec{};
         ~PrivateCache() {
             if (spec.owner)
-                reinterpret_cast<void (*)(void*)>(moduleBase + (onStaging3()?0x1c30b30:0x1b18110))(spec.owner);
+                reinterpret_cast<void (*)(void*)>(moduleBase + (onStaging3()?site3::releaseSpec:0x1b18110))(spec.owner);
         }
     } privateCache;
     return originalLoaderSpec(out, site, &privateCache.spec, id, placement, read);
@@ -204,11 +204,11 @@ bool install() {
         return nt->FileHeader.TimeDateStamp == layout.timestamp && nt->OptionalHeader.SizeOfImage == layout.imageSize;
     };
     uintptr_t factory;
-    if (match(station97682) && game::staging3::siteEnabled) {
+    if (match(stationStaging3) && game::staging3::siteEnabled) {
         if(!site3::savesMatch(base)) return false;
-        factory = 0x10dbc60;
-        assignString = 0x1c7d830;
-        familyBuild = &station97682;
+        factory = site3::machineFactory;
+        assignString = site3::assignStringEntry;
+        familyBuild = &stationStaging3;
     } else if (match(station45207) && latestExecutable()) {
         factory = 0x1055a40;
         assignString = 0x1bc9fb0;
@@ -243,49 +243,67 @@ bool ready() {
     return installed;
 }
 
-// On 27314317 both delivery and site loading try the seated profile vehicle
-// first. A null result lets the game try its own trailer factory with the same ID.
+// Delivery and loading try the seated profile first. A null result lets
+// the game try its trailer factory with the same ID.
 using ProfileFactory = void* (*)(void*, const NativeString*, void*, void*);
 ProfileFactory originalProfile{};
 
 bool hasTrailerSpec(void* site, const NativeString& id) {
     using ReadTrailers = SharedSpec* (*)(void*);
-    const uintptr_t readTrailers = familyBuild == &station97682 ? 0xf7ccd0 : familyBuild == &station45207 ? 0xf076d0 : 0xeab150;
+    const uintptr_t readTrailers = familyBuild == &stationStaging3 ? site3::trailerSpecs : familyBuild == &station45207 ? 0xf076d0 : 0xeab150;
     auto table = reinterpret_cast<ReadTrailers>(moduleBase + readTrailers)(site);
     if (!table || !table->object) return false;
     const auto& rows = *reinterpret_cast<const Vector<unsigned char>*>(
         static_cast<const unsigned char*>(table->object) + 0x370);
-    constexpr size_t stride = 0x290;
+    const size_t stride = onStaging3() ? site3::trailerStride : 0x290;
+    const size_t nameOffset = onStaging3() ? site3::trailerName : 0x50;
     if (!rows.begin || rows.end < rows.begin || rows.end > rows.capacity ||
         (rows.end - rows.begin) % stride) return false;
     for (auto row = rows.begin; row != rows.end; row += stride) {
-        const auto& name = *reinterpret_cast<const NativeString*>(row + 0x50);
+        const auto& name = *reinterpret_cast<const NativeString*>(row + nameOffset);
         if (name.data && name.size == id.size && !memcmp(name.data, id.data, id.size)) return true;
     }
     return false;
 }
 
-void* spawnProfile(void* site, const NativeString* id, void* name, void* placement) {
-    if (site && id && id->data && id->size && id->size <= 80) {
-        bool trailer;
-        {
-            std::lock_guard guard(registryLock);
-            auto it = listings.find(std::string(id->data, id->size));
-            trailer = it != listings.end() && it->second.trailer;
-        }
-        if (trailer && hasTrailerSpec(site, *id)) return nullptr;
+bool useNativeTrailer(void* site, const NativeString* id) {
+    if (!site || !id || !id->data || !id->size || id->size > 80) return false;
+    {
+        std::lock_guard guard(registryLock);
+        auto it = listings.find(std::string(id->data, id->size));
+        if (it == listings.end() || !it->second.trailer) return false;
     }
+    return hasTrailerSpec(site, *id);
+}
+
+void* spawnProfile(void* site, const NativeString* id, void* name, void* placement) {
+    if (useNativeTrailer(site, id)) return nullptr;
     return originalProfile(site, id, name, placement);
 }
+
+#ifndef DIRTYLIB_27397682
+using ProfileFactoryWithContext = void* (*)(void*, const NativeString*, void*, void*, void*);
+ProfileFactoryWithContext originalProfileWithContext{};
+
+void* spawnProfileWithContext(void* site, const NativeString* id, void* name, void* placement, void* context) {
+    if (useNativeTrailer(site, id)) return nullptr;
+    return originalProfileWithContext(site, id, name, placement, context);
+}
+#endif
 
 bool prepareTrailers() {
     const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp == station97682.timestamp) {
-        if(!ready() || familyBuild!=&station97682)return false;
-        constexpr unsigned char profile3[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x38,0x02,0,0};
-        static const bool active=relay(0xfa2730,profile3,8,spawnProfile,originalProfile);
+    if (nt->FileHeader.TimeDateStamp == stationStaging3.timestamp) {
+        if(!ready() || familyBuild!=&stationStaging3)return false;
+        constexpr unsigned char profile3[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,site3::profileStack,0x02,0,0};
+#ifdef DIRTYLIB_27397682
+        static const bool active=relay(site3::profileFactory,profile3,8,spawnProfile,originalProfile);
+#else
+        static const bool active=site3::trailersMatch(base) &&
+            relay(site3::profileFactory,profile3,8,spawnProfileWithContext,originalProfileWithContext);
+#endif
         return active;
     }
     // Older builds only support station grouping.
@@ -311,13 +329,20 @@ bool loaderReady() {
         // The site's loader lookup now tail-calls a lookup on the loader pool.
         constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x4c,0x8b,0x01,0x4c,0x8b,0x49,0x08,0x4d,0x29,0xc1};
         static const bool active =
+#ifdef DIRTYLIB_27397682
             site3::bytes(moduleBase,0x10dc5c3,"\xe8\x88\x55\xc4\xff") &&
             site3::bytes(moduleBase,0xd21b50,"\x48\x8b\x89\x70\x17\x01\x00\xe9\x54\xbf\xfe\xff") &&
             site3::bytes(moduleBase,0xf901ba,"\xe8\x51\xd8\xfe\xff") &&
             site3::bytes(moduleBase,0x383908,"\x4c\x39\x81\x40\x10\x00\x00") &&
-            relay(0x1b112c0,signature,9,findLoaderSpec,originalLoaderSpec) &&
-            relay(0xd0dab0,poolLookup,10,findLoader,originalFindLoader) &&
-            relay(0xf7da10,bucket,9,findBucketSpec,originalBucketSpec);
+#else
+            site3::bytes(moduleBase,0x10f0fc3, "\xe8\xc8\x06\xc4\xff") &&
+            site3::bytes(moduleBase,0xd31690, "\x48\x8b\x89\xd8\x18\x01\x00\xe9\x54\xbd\xfe\xff") &&
+            site3::bytes(moduleBase,0xfa273a, "\xe8\x91\xe1\xfe\xff") &&
+            site3::bytes(moduleBase,0x38d1c8, "\x4c\x39\x81\x40\x10\x00\x00") &&
+#endif
+            relay(site3::loaderSpec,signature,9,findLoaderSpec,originalLoaderSpec) &&
+            relay(site3::findLoaderEntry,poolLookup,10,findLoader,originalFindLoader) &&
+            relay(site3::bucketSpec,bucket,9,findBucketSpec,originalBucketSpec);
         return active;
     }
     static const bool installed = relay(0x19ff870, signature, 9, findLoaderSpec, originalLoaderSpec) &&
@@ -347,7 +372,7 @@ extern "C" __declspec(dllexport) int DirtyLib_RegisterLargeLoaderV1(const char* 
 }
 extern "C" __declspec(dllexport) int DirtyLib_RegisterHaulerV1(const char* id) {
     using namespace nativefamilies;
-    if (!validMachine(id, "hauler") || !ready() || (familyBuild != &station14317 && familyBuild != &station97682) || !machineReady<Hauler>()) return 0;
+    if (!validMachine(id, "hauler") || !ready() || (familyBuild != &station14317 && familyBuild != &stationStaging3) || !machineReady<Hauler>()) return 0;
     try {
         const auto path = machinePath(id);
         return !path.empty() && aliases.add(id, "hauler", {}, path);

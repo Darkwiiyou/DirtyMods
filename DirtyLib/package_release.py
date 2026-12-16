@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -13,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 LOADER = "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa"
 MARKERS = {"27345207": "latestHash", "27314317": "staging14317Hash", "27290801": "stationOnlyHash", None: "expected"}
-STAGING3 = "27397682"
+STAGING3 = ("27397682", "27427751")
 EXPORTS = {"DirtyLib_" + name for name in (
     "GetAPI", "GetCapabilityAPI", "GetSimulationAPI", "GetVehicleAPI", "GetTerrainAPI", "GetMaterialAPI", "GetMachineryAPI",
     "GetRuntimeAPI", "GetObservedRuntimeAPI", "GetOutletAPI", "GetWheelOwnerV1", "RegisterMachineOfferV1",
@@ -26,8 +27,8 @@ EXPORTS = {"DirtyLib_" + name for name in (
 def validate_target(source, station, support):
     if support["abi"] != 1 or (station and support["build"] != station):
         raise ValueError("Wrong DirtyLib ABI or build")
-    if station == STAGING3:
-        header = (source/"shared/staging_27397682.h").read_text()
+    if station in STAGING3:
+        header = (source/f"shared/staging_{station}.h").read_text()
         if (f'steamBuild = {station};' not in header or f'b.id = "{support["revision"]}";' not in header
                 or f'b.branch = "{support["branch"]}";' not in header or support["edition"] != "station"):
             raise ValueError("Staging3 profile and compatibility manifest disagree")
@@ -65,9 +66,9 @@ def package(source, station, loader, game):
     if hashlib.sha256(loader.read_bytes()).hexdigest() != LOADER:
         raise ValueError("The shared version.dll differs from the reviewed loader")
     command = ["cmd", "/d", "/c", r".\Build.cmd"]
-    if station == STAGING3:
+    if station in STAGING3:
         command += ["--check-core", str(game.resolve(strict=True))]
-    subprocess.run(command, cwd=source, check=True)
+    subprocess.run(command, cwd=source, check=True, env=dict(os.environ, DIRTYLIB_STAGING_BUILD=build))
     report = source/"build/exports.txt"
     exports = {line.split()[-1] for line in report.read_text().splitlines() if line.strip()}
     if EXPORTS - exports:
@@ -107,11 +108,11 @@ if __name__ == "__main__":
     targets = parser.add_mutually_exclusive_group()
     parser.add_argument("--game", type=Path, help="Game folder for the staging3 offline checks")
     parser.add_argument("--loader", type=Path, help="Reviewed version.dll, defaults to DirtyTools or the selected game")
-    for number in ("27290801", "27314317", "27345207", STAGING3):
+    for number in ("27290801", "27314317", "27345207", *STAGING3):
         targets.add_argument("--station-"+number, dest="station", action="store_const", const=number)
     args = parser.parse_args()
-    if args.station == STAGING3 and not args.game:
-        parser.error("--station-27397682 requires --game <folder>")
+    if args.station in STAGING3 and not args.game:
+        parser.error(f"--station-{args.station} requires --game <folder>")
     loader = args.loader or ROOT/"DirtyTools/version.dll"
     if not args.loader and not loader.is_file() and args.game:
         loader = args.game/"version.dll"

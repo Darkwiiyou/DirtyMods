@@ -154,18 +154,18 @@ DWORD WINAPI start(void*) {
             site3::matches(image)) {
             dirtygear::installProfile=&machineryadapter::installProfileGear;
             site3::poseEnabled=site3::poseMatch(image);
-            if(!site3::poseEnabled)Log("27397682 model poses disabled by layout check");
+            if(!site3::poseEnabled)Log("Staging3 model poses disabled by layout check");
             site3::diagnosticsEnabled=site3::diagnosticsMatch(image);
-            if(!site3::diagnosticsEnabled)Log("27397682 wheel diagnostics disabled by layout check");
+            if(!site3::diagnosticsEnabled)Log("Staging3 wheel diagnostics disabled by layout check");
             site3::machineryEnabled=site3::diagnosticsEnabled && site3::machineryMatch(image);
-            if(!site3::machineryEnabled)Log("27397682 machinery disabled by layout check");
+            if(!site3::machineryEnabled)Log("Staging3 machinery disabled by layout check");
             if(site3::transfersMatch(image))dirtymaterials::stagingGrains=dirtymaterials::grainProfile(image,true);
-            else Log("27397682 material transfers disabled by layout check");
+            else Log("Staging3 material transfers disabled by layout check");
             game::staging3::siteEnabled=true;
             dirtyvehicles::staging=true;
             runningGearReady=true;
             site3::savesEnabled=site3::importsMatch(image) && site3::savesMatch(image);
-            if(!site3::savesEnabled) Log("27397682 revision replay and import disabled by layout check");
+            if(!site3::savesEnabled) Log("Staging3 revision replay and import disabled by layout check");
             drops::active=site3::savesEnabled && setting("DirtyLib","VehicleDrops",1)==1;
             if(drops::enabled()){
                 auto name=L"Local\\DirtyLib.VehicleDrops.v1."+std::to_wstring(GetCurrentProcessId());

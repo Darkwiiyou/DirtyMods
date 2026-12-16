@@ -332,12 +332,12 @@ int main(){
     puts("27314317 fixture PASS: build, provider and site gates, independent cab axes, pose, replacement and legacy-service rejection");
 
     ++walker;tick(105);
-    stationLayout=&station97682;
+    stationLayout=&stationStaging3;
     dirtycore::candidate=true;dirtycore::failure=nullptr;
-    game::fixture().id="2d4db417ddf2";
+    game::fixture().id=game::staging3::profile.id;
     assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_CONFLICT);
     game::staging3::siteEnabled=true;
-    assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_READY&&capability.build==27397682);
+    assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_READY&&capability.build==game::staging3::steamBuild);
     assert(state(DIRTY_SERVICE_WHEELS)==DIRTY_CAP_READY);
     assert(state(DIRTY_SERVICE_WHEEL_DIAGNOSTICS)==DIRTY_CAP_UNSUPPORTED);
     site3::diagnosticsEnabled=true;
@@ -359,22 +359,24 @@ int main(){
     {
         auto& build=game::fixture();
         const auto saved=build;
-        build.materials=0x3218;build.tally=0x1d068;build.ground=0x39d0;
-        char materials[3*0x170]{};double ledger[3]{};
+        build.materials=0x3218;build.tally=game::staging3::profile.tally;
+        constexpr size_t stride=game::staging3::profile.material_stride;
+        build.material_stride=stride;build.ground=0x39d0;
+        char materials[3*stride]{};double ledger[3]{};
         const char* labels[]={"sand","ice","rock"};float densities[]={1600,917,2700};
         for(int i=0;i<3;++i){
-            writeAt(materials,0x170*i,labels[i]);writeAt(materials,0x170*i+8,strlen(labels[i]));
-            writeAt(materials,0x170*i+0x44,densities[i]);
+            writeAt(materials,stride*i,labels[i]);writeAt(materials,stride*i+8,strlen(labels[i]));
+            writeAt(materials,stride*i+0x44,densities[i]);
         }
         auto p=siteMemory.data();
         vectorAt(p,build.materials,materials,sizeof materials);vectorAt(p,build.tally,ledger,3);
         writeAt(p,build.ground+0x9c,8u);writeAt(p,build.ground+0xa0,8u);writeAt(p,build.ground+0xa4,1u);
         game::materialGrid=true;
         assert(state(DIRTY_SERVICE_MATERIAL_TRANSFER)==DIRTY_CAP_READY);
-        writeAt(p,0x4fd0,uintptr_t(1));
+        writeAt(p,site3::grainPool+0x4d0,uintptr_t(1));
         assert(state(DIRTY_SERVICE_MATERIAL_TRANSFER)==DIRTY_CAP_CONFLICT);
         assert(state(DIRTY_SERVICE_MATERIAL_PROPERTIES)==DIRTY_CAP_READY);
-        writeAt(p,0x4fd0,uintptr_t(0));
+        writeAt(p,site3::grainPool+0x4d0,uintptr_t(0));
         game::materialGrid=false;build=saved;
         dirtyterrain::context.lastTick=-1;
     }
@@ -390,7 +392,7 @@ int main(){
 
     gameImage.resize(game::staging3::imageSize);image=uintptr_t(gameImage.data());
     vectorAt(registry.data(),0x30,&item,1);
-    vectorAt(definition.data(),0x910,channels,sizeof(channels));
+    vectorAt(definition.data(),site3::controls,channels,sizeof(channels));
     auto label=[&](int i,const char* name){
         auto& text=*reinterpret_cast<GameString*>(channels+0xb0*i);
         assert(copy(text,name,strlen(name)));
@@ -398,9 +400,9 @@ int main(){
     label(0,"throttle");label(1,"steer");label(4,"attach");
     channels[4*0xb0+0x41]=1;
     for(auto m:{first.data(),second.data()}){
-        writeAt(m,0,image+0x1f02630);
-        writeAt(m,0x1930,definition.data());
-        vectorAt(m,0x1940,stageBody.data(),stageBody.size());
+        writeAt(m,0,image+site3::vehicleTable);
+        writeAt(m,site3::definition,definition.data());
+        vectorAt(m,site3::bodies,stageBody.data(),stageBody.size());
         vectorAt(m,0xf20,stageWheels.data(),stageWheels.size());
     }
     placed=true;
@@ -453,7 +455,7 @@ int main(){
     writeAt(bodies.data(),224,98u);
     writeAt(bodies.data(),224+0x20,rotated);
     writeAt(stageWheels.data(),0x1a0,98u);
-    vectorAt(first.data(),0x1940,bodies.data(),bodies.size());
+    vectorAt(first.data(),site3::bodies,bodies.data(),bodies.size());
     vectorAt(first.data(),0xf8,moving,2);
     vectorAt(second.data(),0x278,springs,2);
     vectorAt(second.data(),0x290,dampers,2);
@@ -485,8 +487,8 @@ int main(){
     moving[0].axes[1][1]=0;moving[0].axes[1][0]=1;reject(0);moving[0]=legacyHubs[0];
     vectorAt(first.data(),0x290,dampers,1);reject(0);
     vectorAt(first.data(),0x290,dampers,2);
-    vectorAt(first.data(),0x1940,bodies.data(),bodies.size()-1);reject(0);
-    vectorAt(first.data(),0x1940,stageBody.data(),stageBody.size());
+    vectorAt(first.data(),site3::bodies,bodies.data(),bodies.size()-1);reject(0);
+    vectorAt(first.data(),site3::bodies,stageBody.data(),stageBody.size());
     vectorAt(first.data(),0xf8,hubs,2);
     writeAt(stageWheels.data(),0x1a0,0u);
     assert(diagnostics->wheelMotion(a,0,&wheelMotion)==1);
@@ -524,19 +526,19 @@ int main(){
     tick(107);runtimeadapter::springs(game::Session()+32);
     assert(delivered==2&&runtime->unsubscribe("Test",token));
     runtimeadapter::installed=false;
-    writeAt(first.data(),0x1930,uintptr_t(0));
+    writeAt(first.data(),site3::definition,uintptr_t(0));
     step(machines[0]);assert(dispatched==.9f&&api->atSlot(0)!=a);
     assert(sim->inspect(a,&instance)==DSIM_STALE);
     reject(0);
     assert(!diagnostics->wheelMotion(api->atSlot(0),0,&wheelMotion));
     assert(diagnostics->timing(DPROF_MACHINE_STEP,&timing)==1&&timing.calls>0&&timing.recentCount>0);
-    puts("PASS 27397682 diagnostics: twin hubs, rotated body, roll, suspension, invalid data, guards and stale handles");
+    puts("PASS staging3 diagnostics: twin hubs, rotated body, roll, suspension, invalid data, guards and stale handles");
     // Machinery shares the staging cab provider. Only the last native calls
     // for the mass setter, material name and step use fixture functions.
     ++walker;tick(120);placed=true;
     assert(copy(item.id,"twins",5));
     assert(copy(type,"twins",5));
-    for(auto m:{first.data(),second.data()})writeAt(m,0x1930,definition.data());
+    for(auto m:{first.data(),second.data()})writeAt(m,site3::definition,definition.data());
     assert(api->enumerate(rows,2)==2&&!strcmp(rows[0].vehicleClass,"twins"));
     a=rows[0].handle;b=rows[1].handle;
     DirtyMachinerySpec rig{sizeof(rig),"twins",2,2,2,2,{"throttle","lift"},
@@ -568,8 +570,8 @@ int main(){
         writeAt(entry,0x20,i?500.f:1000.f);
     }
     std::array<char,4*224> pairs{};
-    vectorAt(first.data(),0x1940,pairs.data(),448);
-    vectorAt(second.data(),0x1940,pairs.data()+448,448);
+    vectorAt(first.data(),site3::bodies,pairs.data(),448);
+    vectorAt(second.data(),site3::bodies,pairs.data()+448,448);
     float k[]={30000,10000,70000,30000},d[]={400,200,800,300};
     vectorAt(first.data(),0x278,k,2);vectorAt(first.data(),0x290,d,2);
     vectorAt(second.data(),0x278,k+2,2);vectorAt(second.data(),0x290,d+2,2);
@@ -605,7 +607,7 @@ int main(){
     assert(machinery->bodyContact(a,0,&pressed)==1&&!pressed);
     assert(machinery->bodyContact(a,1,&pressed)==1&&pressed&&machinery->bodyContact(a,2,&pressed)==-1);
     float values[]={0,.5f,1};
-    vectorAt(first.data(),0x1a10,values,3);writeAt(channels,4*0xb0+0xa8,2);
+    vectorAt(first.data(),site3::values,values,3);writeAt(channels,4*0xb0+0xa8,2);
     assert(machinery->cabToggle(a,"attach",&pressed)==1&&pressed);
     values[2]=.5f;assert(machinery->cabToggle(a,"attach",&pressed)==1&&!pressed);
     values[2]=NAN;assert(!machinery->cabToggle(a,"attach",&pressed));values[2]=1;
@@ -661,13 +663,13 @@ int main(){
     a=api->atSlot(0);assert(machinery->submit("Rig",a,&packet)==1);
     tick(1);step(machines[0]);assert(dispatched==.9f&&!machinery->submit("Rig",a,&packet));
     assert(diagnostics->timing(DPROF_PAYLOAD,&timing)&&timing.calls>=8);
-    puts("PASS 27397682 machinery: cab, contacts, ownership, preflight, rotated inertia, split suspension, twins and expiry");
+    puts("PASS staging3 machinery: cab, contacts, ownership, preflight, rotated inertia, split suspension, twins and expiry");
 
     // Native trailer and hauler have no format 2 definition. Only a trailer
     // can supply the parent field. A detached or foreign child must not match.
     ++walker;tick(108);
     writeAt(first.data(),0,image+0x1f04670);
-    writeAt(second.data(),0,image+0x1f052c0);
+    writeAt(second.data(),0,image+site3::trailerTable);
     writeAt(second.data(),0xff0,machines[0]);
     a=api->atSlot(0);b=api->atSlot(1);
     assert(a && b && api->attachment(a,1)==b && api->attachment(b,0)==a);
@@ -678,7 +680,7 @@ int main(){
     // Only verified tool types may read the carrier. Reject dangling and
     // self references, even when the stock tool has no placement class.
     placed=true;
-    for(auto table:{0x1f01c70,0x1f02ed0}){
+    for(auto table:{site3::bucketTable,site3::toolTable}){
         writeAt(second.data(),0,image+table);
         writeAt(second.data(),0xff0,machines[0]);
         a=api->atSlot(0);b=api->atSlot(1);
@@ -692,5 +694,5 @@ int main(){
     tick(1);assert(!api->position(a,&position)&&api->atSlot(0)!=a);
     walker=machines[0];assert(!api->atSlot(0));
     siteMemory[9]=1;assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_SOLO_SITE);
-    puts("PASS 27397682 cab isolation, handles, bodies, wheel ownership, contacts, limits and solo checks");
+    puts("PASS staging3 cab isolation, handles, bodies, wheel ownership, contacts, limits and solo checks");
 }

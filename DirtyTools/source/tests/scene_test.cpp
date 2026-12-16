@@ -24,7 +24,8 @@ int wmain(int argc, wchar_t** argv) {
     void* image = mapping ? MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0) : nullptr;
     if (!image) return 2;
     game::SetOfflineGameImage(reinterpret_cast<uintptr_t>(image));
-    if (!std::strcmp(game::B().id, "9b728dc85f75") || !std::strcmp(game::B().id, "2d4db417ddf2")) {
+    if (!std::strcmp(game::B().id, "9b728dc85f75") || !std::strcmp(game::B().id, "2d4db417ddf2") ||
+        !std::strcmp(game::B().id, "a6b08be93651")) {
         // Exercise the observed 21 -> 41 transition using the known layout.
         const auto& b=game::B();
         std::array<unsigned char,0x22000> session{};

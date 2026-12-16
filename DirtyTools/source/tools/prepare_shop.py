@@ -11,7 +11,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent/"inspector"))
 from packreader import entries, payload_chunks
 
 def prepare(pack, dest):
-    required={"shop.toml":"15e558463c18e39723264b3b6c4589a576541f5e446a7f97996e5d6f34a06c31",
+    required={"shop.toml":"29f735f712ba4b782a367066a42de67c9a5f04320b2de5f87ea3fdfd550c7408",
               "ship.toml":"35b291c16c9a5fbc26072455666098ea4abb8555ae020f2c2c5193b4e67b3471"}
     assets={}
     with pack.open("rb") as stream:

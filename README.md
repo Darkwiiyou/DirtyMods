@@ -4,8 +4,12 @@ Two independent mods for the Windows x64 Steam staging branch of Dirt Town. Down
 
 | Mod | What it adds | Default key | Steam staging builds |
 | --- | --- | --- | --- |
-| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **F6** | 27397682 (test), 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
-| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27397682 (test), 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
+| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **F6** | 27427751 (test), 27397682 (test), 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
+| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27427751 (test), 27397682 (test), 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
+
+## Steam staging3 27427751
+
+Use the [DirtyLib](Releases/DirtyLib-v1-27427751.zip) and [DirtyTools](Releases/DirtyTools-27427751.zip) test packages with a copy of your site. See the [manual checks](TESTING-27427751.md) before using them on a regular save.
 
 ## Steam staging3 27397682
 
@@ -13,7 +17,7 @@ Use the tested [DirtyLib](Releases/DirtyLib-v1-27397682.zip) and [DirtyTools](Re
 
 ### Checking the next update
 
-Run the native build checks and UpdateAnalyzer first. Before asking for a drive, run [verify_update.py](verify_update.py) on the new local packages with Python 3.11 or later. Supply the game folder and build number.
+Run the native build checks, [the session scan test](tests/check_session.cmd) and UpdateAnalyzer first. The session test checks that both mods skip invalid vehicle lists during menu previews. Before asking for a drive, run [verify_update.py](verify_update.py) on the new local packages with Python 3.11 or later. Supply the game folder and build number.
 
 ~~~powershell
 python -B .\verify_update.py "$game" "$build" --previous .\Releases\verified-packages-27397682.json

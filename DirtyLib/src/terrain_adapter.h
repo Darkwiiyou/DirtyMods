@@ -22,12 +22,12 @@ struct NativeGrid {
            !width||!depth||width>16384||depth>16384||!game::ReadAt(ground+fields.blocks_per_row,blockWidth)||
            blockWidth!=(width+31)/32||!game::ReadAt(ground+fields.levels,levels)||
            !game::Read(build.materials,rows)||!game::Read(build.tally,ledger)||
-           !rows[0]||rows[1]<=rows[0]||(rows[1]-rows[0])%0x170||
+           !rows[0]||rows[1]<=rows[0]||(rows[1]-rows[0])%build.material_stride||
            !ledger[0]||ledger[1]<=ledger[0]||(ledger[1]-ledger[0])%8)return false;
         const double dx=(x1-x)/width,dz=(z1-z)/depth;
         if(!std::isfinite(dx)||!std::isfinite(dz)||std::abs(dx-.25)>1e-6||std::abs(dz-.25)>1e-6)return false;
         cellArea=dx*dz;table=rows[0];tallies=ledger[0];
-        materials=uint32_t(std::min({uintptr_t(32),(rows[1]-table)/0x170,(ledger[1]-tallies)/8}));
+        materials=uint32_t(std::min({uintptr_t(32),(rows[1]-table)/build.material_stride,(ledger[1]-tallies)/8}));
         reader=reinterpret_cast<ReadColumn>(game::Fn(build.cell_at));
         writer=reinterpret_cast<WriteColumn>(game::Fn(build.put_cell));
         return materials&&reader&&writer;
@@ -132,7 +132,7 @@ int findMaterial(uint64_t site,const char* name,int32_t* out){
     const auto& g=context.grid;
     for(uint32_t i=0;i<g.materials;++i){
         uintptr_t entry[2]{};
-        if(!game::ReadAt(g.table+0x170ull*i,entry))return DTERR_IO;
+        if(!game::ReadAt(g.table+game::B().material_stride*i,entry))return DTERR_IO;
         if(entry[1]==n){
             char text[128]{};
             if(!game::CopyIn(entry[0],text,n))return DTERR_IO;

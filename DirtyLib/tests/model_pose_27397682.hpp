@@ -52,7 +52,7 @@ void callback(DirtyModelNode* model,int count,const DirtyModelPose* wheels,int w
     model[2].changed=1;
 }
 void exercise(){
-    assert(!nativeReady && !dirtyvehicles::staging && stationLayout==&station97682);
+    assert(!nativeReady && !dirtyvehicles::staging && stationLayout==&stationStaging3);
     auto state=[]{
         DirtyCapability c{sizeof(c)};
         assert(DirtyLib_GetCapabilityAPI(1)->query(DIRTY_SERVICE_MODEL_POSE,&c));
@@ -93,7 +93,7 @@ void exercise(){
         hubs[i].position[0]=10+i;
         at<Vector<Pose>>(p,0xf8)={hubs+i,hubs+i+1,hubs+i+1};
         at<const char*>(p,0x588)=resource;
-        at<int>(p,0x1898)=17;
+        at<int>(p,site3::meshId)=17;
         at<int>(p,0x102c)=-1;
     }
     Draw prior{};
@@ -117,7 +117,7 @@ void exercise(){
     label[0]='x';pass(0,false);label[0]='b';
     --parts.end;pass(0,false);++parts.end;
     --parts.capacity;pass(0,false);++parts.capacity;
-    at<int>(trucks[0],0x1898)=23;pass(0,false);
+    at<int>(trucks[0],site3::meshId)=23;pass(0,false);
     assert(calls==5 && draws==9 && hubs[0].position[0]==10 && hubs[1].position[0]==11);
     observerCount=0;original=nullptr;dirtyvehicles::poseProvider=0;
     site3::poseEnabled=false;game::staging3::siteEnabled=false;dirtyvehicles::staging=false;image=0;

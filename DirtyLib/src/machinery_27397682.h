@@ -1,4 +1,4 @@
-// Included inside machineryadapter. These fields apply only to 27397682.
+// Included inside machineryadapter. Use the selected staging3 layout.
 namespace profile {
 using dirtymachinery::MassProperties;
 struct Base {

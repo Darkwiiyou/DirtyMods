@@ -32,7 +32,7 @@ std::atomic<bool> staging{false};
 std::atomic<int> axisProvider{0},poseProvider{0};
 bool requested=false;
 
-bool currentProfile(){return stationLayout==&station97682;}
+bool currentProfile(){return stationLayout==&stationStaging3;}
 size_t definitionOffset(){return currentProfile()?site3::definition:staging?0x1068:0x1048;}
 size_t bodyOffset(){return currentProfile()?site3::bodies:0x1078;}
 size_t contactOffset(){return currentProfile()?site3::contacts:0xf18;}
@@ -102,7 +102,7 @@ uintptr_t registeredDefinition(uintptr_t machine,char (&type)[81]) {
         auto registry=reinterpret_cast<const char*(*)()>(image+stationLayout->items)();
 #endif
         if(!registry)return 0;
-        auto items=*reinterpret_cast<const Vector<VehicleItem>*>(registry+(currentProfile()?station97682.itemsOffset:0x18));
+        auto items=*reinterpret_cast<const Vector<VehicleItem>*>(registry+(currentProfile()?stationStaging3.itemsOffset:0x18));
         if(!validRange(items,4096))return 0;
         if(!currentProfile()){
             for(auto item=items.begin;item!=items.end;++item)

@@ -25,8 +25,8 @@ int query(uint32_t service,DirtyCapability* out){
         return staging ? result(DIRTY_CAP_READY,"Additive machine registration and solo observations. Check plan and per-instance results")
                        : result(DIRTY_CAP_UNSUPPORTED,"Requires a staging machine adapter");
     if(service==DIRTY_SERVICE_VERSIONED_SAVE) {
-        if(stationLayout!=&station97682 || !staging || !site3::savesEnabled)
-            return result(DIRTY_CAP_UNSUPPORTED,"Requires the 27397682 save and import layouts");
+        if(stationLayout!=&stationStaging3 || !staging || !site3::savesEnabled)
+            return result(DIRTY_CAP_UNSUPPORTED,"Requires the staging3 save and import layouts");
         if(!drops::enabled())return result(DIRTY_CAP_DISABLED,"VehicleDrops disables revision replay");
         if(!dirtyvehicles::messageThread || drops::saved::state==drops::saved::State::waiting)
             return result(DIRTY_CAP_STARTING,"Waiting for saved revisions");

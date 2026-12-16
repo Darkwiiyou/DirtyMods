@@ -97,9 +97,9 @@ public:
 };
 // Every reference comparison must agree on one unique field. No nominal
 // fallback is used for requested materials when calibration is unavailable.
-template<class Read> int densityField(const std::vector<std::pair<uintptr_t,double>>& refs,Read read,unsigned& matches){
+template<class Read> int densityField(const std::vector<std::pair<uintptr_t,double>>& refs,Read read,unsigned& matches,size_t stride=0x170){
     matches=0;int best=-1;bool unique=false;
-    for(int at=0x20;at+4<=0x170;at+=4){unsigned hits=0;
+    for(int at=0x20;size_t(at)+4<=stride;at+=4){unsigned hits=0;
         for(const auto& r:refs){float value=0;if(read(r.first+at,value)&&value==r.second)++hits;}
         if(hits>matches){matches=hits;best=at;unique=true;}else if(hits==matches)unique=false;
     }

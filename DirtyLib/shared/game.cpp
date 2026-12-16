@@ -1,5 +1,5 @@
 #include "game.h"
-#include "staging_27397682.h"
+#include "staging3.h"
 #include "log.h"
 #include <windows.h>
 #include <tlhelp32.h>
@@ -78,12 +78,21 @@ namespace {
         return b <= e && (b != 0 || e == 0);
     }
 
-    // everything a live session has; strong enough to pick it out of a 1 MB stack
+    // Menu previews can leave plausible vector lengths next to invalid pointers.
+    // Read candidate fields from our own process without faulting on unmapped pages.
+    template<class T>
+    bool Probe(uintptr_t at, T& value) {
+        return at && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(at),
+                                       &value, sizeof(value), nullptr) != FALSE;
+    }
+
     bool Sane(uintptr_t s) {
         __try {
             uintptr_t b, e;
             const game::Build& L = game::B();
             if (!Vec(s + L.machines, b, e) || !b || (e - b) % 8 || e - b > 8 * 1024) return false;
+            const uintptr_t machines = b;
+            if (machines % alignof(uintptr_t) || e > *reinterpret_cast<const uintptr_t*>(s + L.machines + 16)) return false;
             size_t n = (e - b) / 8;
             size_t wb = *reinterpret_cast<size_t*>(s + L.walker_base);
             int lp = *reinterpret_cast<int*>(s + L.local_player);
@@ -92,11 +101,13 @@ namespace {
             if (!Vec(s + L.recovery_list, b, e) || (e - b) % 8) return false;
             double bal = *reinterpret_cast<double*>(s + L.balance);
             if (!std::isfinite(bal) || std::fabs(bal) > 1e12) return false;
-            uintptr_t w = reinterpret_cast<uintptr_t*>(*reinterpret_cast<uintptr_t*>(s + L.machines))[wb + lp];
-            if (!w) return false;
-            const char* name = *reinterpret_cast<const char**>(w + game::off::m_name);
-            size_t len = *reinterpret_cast<size_t*>(w + game::off::m_name + 8);
-            return len >= 6 && len < 16 && !memcmp(name, "walker", 6);
+            uintptr_t walker;
+            if (!Probe(machines + (wb + lp) * sizeof(uintptr_t), walker) ||
+                !walker || walker > UINTPTR_MAX - game::off::m_name) return false;
+            struct { uintptr_t text; size_t length; } name;
+            char prefix[6];
+            return Probe(walker + game::off::m_name, name) && name.length >= sizeof(prefix) && name.length < 16 &&
+                   Probe(name.text, prefix) && !memcmp(prefix, "walker", sizeof(prefix));
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             return false;
         }
