@@ -1,6 +1,10 @@
 # DirtyLib v1 for Dirt Town
 
-For new vehicles on 27314317, start with the [Native Simulation SDK](sdk/SIMULATION.md). Choose a whole native family or a custom format-2 profile, validate the layout and publish an additional machine. For custom chassis collision, see [per-body `hull = true` and ground support](sdk/SIMULATION_PROFILES.md#chassis-collision-and-soil-contact). Existing station clients can keep their current registration.
+**Staging3 27427751, test build.** DirtyLib checks the game and data pack against [the build manifest](compatibility-27427751.json). It supports station offers, native vehicle families, running gear, live imports and solo simulation. See [service limits](sdk/CAPABILITIES.md) and [test results](VERIFICATION.md) before using this build.
+
+Close Dirt Town, extract all of `DirtyLib-v1-27427751.zip` and run `Install.cmd`. The installer checks the game, data pack and loader before it writes files. It backs up each file it replaces and keeps your settings and vehicle revisions. Use a separate test site. Use the matching DirtyTools 27427751 package if you want both mods.
+
+For new vehicles on 27427751, 27397682 or 27314317, start with the [Native Simulation SDK](sdk/SIMULATION.md). Choose a whole native family or a custom format-2 profile, validate the layout and publish an additional machine. For custom chassis collision, see [per-body `hull = true` and ground support](sdk/SIMULATION_PROFILES.md#chassis-collision-and-soil-contact). Existing station clients can keep their current registration.
 
 **Staging2 27345207 candidate.** Close the game, extract DirtyLib-v1-27345207.zip and run Install.cmd. The prior 27314317 station package remains installable for that executable. DirtyTools is optional. Install the XL Front Loader and LVSR while the game is closed so Dirt Town registers the cab controls. Fleet revision 2 keeps legacy shipment and spawn IDs while offering the latest startup vehicles for new purchases. [Live drops](sdk/DROPS.md) are experimental and miss startup binding registration. Running gear and large-loader bucket helpers are not remapped on 27345207 yet.
 
@@ -17,6 +21,10 @@ On 27314317, DirtyLib now keeps the mod item ID on new K1M vehicles, MJ DL50s, M
 Extract DirtyLib-v1-27267753.zip and run Install.cmd with Dirt Town closed. Then install the DirtyLib editions of MJ DT10 and Native Asphalt as desired. DirtyLib installs the shared version.dll loader, mods/DirtyLib/DirtyLib.dll and a compatibility manifest for client installers. The loader can also run DirtyTools.
 
 ## Add a vehicle to the Forward Station
+
+On 27397682, install the format 2 mod in your profile. Dirt Town handles ownership, delivery fees and attachments. DirtyLib only changes the catalogue when a client requests an offer or price. It ignores automatic INI prices on this build. Keep the same mod ID and item ID for saved vehicles.
+
+### Automatic prices on older builds
 
 Place the vehicle mod folder under `%APPDATA%\Dirt Town\<player ID>\mods` and relaunch the game. A Dirt Town format-2 package declares its `[[item]]` ID and definition file in `mod.toml`. DirtyLib uses the game's active profile, including the separate profile in local runs. Once the game imports the definition and lists its ID on the native board, DirtyLib adds a matching offer and shipment without a station client DLL. Keep the entire vehicle package together so the game can load its models, scripts and other dependencies.
 

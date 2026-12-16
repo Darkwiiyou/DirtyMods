@@ -5,10 +5,15 @@ dirtyruntime::Events observed;
 std::atomic<bool> initialized{false};
 dirtyruntime::SpringHook::Function original=nullptr;
 std::atomic<bool> installed{false};
+#ifdef DIRTYLIB_VEHICLE_FIXTURE
+bool fixtureFocus=true;
+bool focused() {return fixtureFocus;}
+#else
 bool focused() {
     DWORD pid=0;const auto window=GetForegroundWindow();
     return window && GetWindowThreadProcessId(window,&pid) && pid==GetCurrentProcessId();
 }
+#endif
 dirtyruntime::Observation observation(bool roster) {
     dirtyruntime::Observation out;
     dirtyvehicles::World world;
@@ -40,19 +45,46 @@ void springs(uintptr_t site) {
         events.observe(std::move(current));
     } catch(...) {Log("DirtyLib simulation observation failed");}
 }
+bool attachStaging3(){
+    // Both paths in the simulation loop call the same springs pass just before
+    // the next phase. Check the two pairs before attaching at the common entry.
+    constexpr unsigned char head[]={0x41,0x57,0x41,0x56,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83,0xc4,0x80};
+#ifdef DIRTYLIB_27397682
+    return site3::bytes(image,0xfc8524,"\xe8\x07\xd8\xd7\xff\x48\x89\xd9\xe8\x5f\x40\xd8\xff") &&
+           site3::bytes(image,0xfcab49,"\xe8\xe2\xb1\xd7\xff\x48\x89\xd9\xe8\x3a\x1a\xd8\xff") &&
+#else
+    return site3::bytes(image,0xfdc264, "\xe8\x87\x96\xd7\xff\x48\x89\xd9\xe8\xdf\xfe\xd7\xff") &&
+           site3::bytes(image,0xfde899, "\xe8\x52\x70\xd7\xff\x48\x89\xd9\xe8\xaa\xd8\xd7\xff") &&
+#endif
+           dirtyrelay::install(image,site3::springsPass,head,8,springs,original);
+}
 void initialize() {
     const bool solo=nativeReady||dirtyvehicles::staging;
     observed.availability(solo?DIRTY_RUNTIME_READY:DIRTY_RUNTIME_UNSUPPORTED,
         solo?"Game-thread observation only":"Solo site adapter unavailable");
-    initialized=true;
-    if(!nativeReady){events.availability(DIRTY_RUNTIME_UNSUPPORTED,"Unsupported executable; simulation service disabled");return;}
+    if(dirtycore::candidate && solo) {
+        installed=attachStaging3();
+        events.availability(installed?DIRTY_RUNTIME_READY:DIRTY_RUNTIME_CONFLICT,
+            installed?"Native post-springs phase ready":"Staging3 simulation routine changed or in use");
+        Log("Staging3 simulation events: %s",installed?"ready":"routine changed or in use");
+        initialized=true;
+        return;
+    }
+    if(!nativeReady){
+        events.availability(DIRTY_RUNTIME_UNSUPPORTED,"Unsupported executable; simulation service disabled");
+        initialized=true;
+        return;
+    }
     original=reinterpret_cast<dirtyruntime::SpringHook::Function>(image+dirtyruntime::SpringHook::routine);
     installed=dirtyruntime::SpringHook::install(image,springs);
     events.availability(installed?DIRTY_RUNTIME_READY:DIRTY_RUNTIME_CONFLICT,
         installed?"Native post-springs phase ready":dirtyruntime::SpringHook::failure);
+    initialized=true;
     Log("DirtyLib simulation phase: %s",installed?"ready":dirtyruntime::SpringHook::failure);
 }
 void poll() {
+    // Message polling also runs while a paused site has no physics ticks.
+    dirtyvehicles::releaseUnfocused();
     if(installed && game::OnMainThread())events.observe(observation(false),false);
     static ULONGLONG next=0;
     auto now=GetTickCount64();
@@ -64,7 +96,7 @@ void poll() {
     }catch(...){Log("DirtyLib lifecycle observation failed");}
 }
 uint64_t subscribeTo(dirtyruntime::Events& target,const char* owner,const char* id,DirtyRuntimeCallback callback,void* context) {
-    if(!callback)return 0;
+    if(!callback || (dirtycore::candidate && (!dirtycore::awaitSite() || (&target==&events && !installed))))return 0;
     // Registered code remains valid until process exit, even if an external
     // loader attempts FreeLibrary. Unsubscribe releases the context, not the DLL.
     HMODULE module{};

@@ -44,8 +44,8 @@ def _windowed_profiles(stage, env):
             path.parent.mkdir(parents=True, exist_ok=True)
             settings = path.read_text(encoding="utf-8-sig") if path.exists() else ""
             # A relaunch may already have machine settings and nested TOML tables.
-            settings = re.sub(r"(?m)^[ \t]*fullscreen[ \t]*=.*\n?", "", settings, count=1)
-            path.write_text("fullscreen = false\n" + settings, encoding="utf-8")
+            settings = re.sub(r"(?m)^[ \t]*(?:fullscreen|music)[ \t]*=.*\n?", "", settings)
+            path.write_text("fullscreen = false\nmusic = 0.000\n" + settings, encoding="utf-8")
 
 
 def _game_window(pid):

@@ -179,8 +179,10 @@ void testExistingObjects() {
         int body;
         rocks::Pose pose;
     };
-    uintptr_t methods[58]{};
-    methods[57]=1;
+    uintptr_t methods[77]{};
+    assert(b.creative_pipe_slot==57);
+    b.creative_pipe_slot=76;
+    methods[76]=1;
     b.creative_pipe_setter.rva=1;
     b.creative_pipe_dimensions=offsetof(PipeFixture,size);
     b.creative_pipe_body=offsetof(PipeFixture,body);
@@ -191,6 +193,9 @@ void testExistingObjects() {
         PipeFixture pipe{uintptr_t(methods),placement::stockPipe[item],37,placement::upright({},0.7f)};
         slots[2]=uintptr_t(&pipe);
         creative::ShopTarget target;
+        b.creative_pipe_slot=57;
+        assert(!creative::shopAt(2,target));
+        b.creative_pipe_slot=76;
         assert(creative::shopAt(2,target) && target.item==item);
         assert(std::string(creative::eraseShopItem(target))=="Selected shop item deleted." && !slots[2] && slots[1]==11);
     }

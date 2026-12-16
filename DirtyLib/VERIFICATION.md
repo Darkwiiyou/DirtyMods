@@ -1,5 +1,198 @@
 # DirtyLib v1 verification
 
+## Steam staging3 27427751 (a6b08be93651)
+
+Run `Build.cmd` for the native tests and `Build.cmd --check-core "<game folder>"` for the [game file checks](tests/core_27427751.cpp). Set `DIRTYLIB_STAGING_BUILD=27397682` only to rebuild the previous profile.
+
+The offline suite passed for the new station, vehicle, terrain, material and save layouts. It checks the game and pack hashes, rejects altered code and tests the 376-byte material rows. Gameplay still needs a local drive, a station delivery, a terrain edit and a save and reload. Results below cover older builds.
+
+## Steam staging3 27397682 (2d4db417ddf2)
+
+Run `Build.cmd --check-core "<game folder>"` from DirtyLib to build the DLL and run the [core test](tests/core_27397682.cpp). It maps the game file as read-only data and checks both SHA-256 hashes. Omit the folder to run just the synthetic checks. Neither path starts Dirt Town.
+
+The December 15 UpdateAnalyzer scan matched 52 entries, 67 fields and 19 layout checks. It indexed all five official format 2 examples without conflicts or duplicate IDs. The [station adapter](src/station_27397682.inl) checks its routines after the core checks both files. The [site checks](src/site_27397682.h) then verify the vehicle, contact, hitch, terrain, material and discharge layouts. Only four shared engine calls can run through `game::Fn` on this profile. They read ground height, read a column, write a column and emit material. The offline test changes each checked site and importer instruction in a copy and checks that DirtyLib rejects it.
+
+The board copies 34 stock rows before appending profile items. It reads the item vector at `+0x30`, advances by 112 bytes and writes 32-byte rows. The profile factory copies the mod and item IDs from the registry at `0xFA27BE`. The catalogue uses 72-byte offers with the price at `+0x40`. Shipment lookup uses the tree at `+0x20`, and the reader allocates 88-byte nodes. The [station tests](tests/station_27397682.hpp) check the mapped instructions and reject changes to each checked location.
+
+Local fixtures cover early registration, service states, wrong files, stock prices, updates, duplicate IDs, allocation failure, conflicting shipments, trailer grouping, attachments, profile changes and table replacement. The station fixture also checks 15 fleet IDs and their shipments after separate catalogue and shipment resets. It uses local tables without loading client DLLs. Older station, machine offer, simulation and vehicle instance fixtures also passed.
+
+The [vehicle tests](tests/vehicle_instances.cpp) check per-vehicle cab inputs, duplicate names, toggle rejection, handles, contact, wheel ownership, poses, native trailer links and tick delivery. The [material tests](tests/material_api.cpp) cover the roadmix alias, outlet limits, loose grain transfers and refusal on unsupported builds. These tests use local data.
+
+### Combined yard checks on December 15
+
+UpdateAnalyzer accepted 11 of 15 checks for DirtyLib ZIP SHA-256 `79dae1b2e111ce654804f4fe503e00ab93ab2f9b7bbb5ef5624d375904f488ba` and DLL SHA-256 `63d75e3a9dd6b9b81988cdc6f3b53e6d8bd41243e65473b81bf4ea532f304e07`. These results apply to the versioned save candidate. Its ZIP predates these notes. The earlier step 5 package has a different hash.
+
+- The five previous passes cover the clean build, client compatibility, station, drop inbox and versioned saves.
+- Run 18136 started without R1 on the board. The test moved the new vehicle and mesh into the inbox at tick 570. DirtyLib published them by tick 630. The player paid $1,000, ordered delivery for $200, drove over 20 m under load and raised the bed past 55 degrees.
+- Two R1 copies moved and tipped separately. The other truck stayed still during overlapping samples. The first truck held its position across three focus changes away and back. The game loaded 26 of 26 records. Both trucks took new handles and DirtyLib rejected a position read using the old handle.
+- The recorder compared loads, contacts and wheel owners at six stations per hauler and 16 on the DT10. All 6,524 comparisons agreed. DT10 body 3 touched the ground at 109 of 131 sampled ticks in the first drive.
+- The outlet emitted 1,824 asphalt grains (2.28 cubic metres, 3,648 kg). The test took 288 in flight and 480 during discharge. It sent these 768 grains to a pad (0.96 cubic metres, 1,536 kg). All 66 debits matched. The remaining 1,056 grains stayed outside the transfer. Mean pad packing rose from 40.0% to 89.8% as the roller crossed. The compacted surface persisted after reload.
+- In run 14448 the logbook already held the LB150. The station sold the DA45S for $450,000 and delivered the tractor and trailer for $450 and $510. The game logged their coupling and saved 29 machines. The player confirmed the purchase, hitch and vehicle tuning. The DA45S used the native hauler in this run.
+- Run 40300 loaded all 29 records at ticks 91541 and 98664. The game selected the DA45S and WP25 specs both times. F8 marks at ticks 93498 and 101882 show the DA45S towing the LB150 in slot 28 and the paving truck carrying no body on both visits. This run used the earlier DirtyTools DLL and a seat recorder without the terrain test.
+- The WP25 moved 31.91 m from its starting point during the 1,200 ticks before F8 mark 53404 in run 18136. The game reported ground contact at all four points on every tick. The normal loads sometimes fell to zero. These readings come from game history. They do not test the DirtyLib wheel API on native rollers.
+- Run 51316 used the revised DirtyTools DLL. DirtyLib returned all 27 service states with reasons on the worker and at the main menu. Roster, seat and terrain calls returned no site data in both cases. The runtime refused a second callback for the same owner and key. The game exited with code 0 and the yard save hash stayed the same.
+- The terrain, terrain API, runtime event, family dispatch and vehicle instance tests passed again. Fixtures cover a partial write failure, a clock rewind, network and guest flags and provider conflicts. The strict check still needs live evidence.
+
+### Final yard run on December 15
+
+Run 53208 used the same DirtyLib DLL and the revised DirtyTools DLL. The player confirmed the stock hauler bed, dozer blade, empty hook arm, Left Alt boost and K1M blade. The recorder matched all 300 sampled driver positions to the game. Holding Left Alt twice raised the stock hooklift's torque setting from 2,000 to 6,000 and speed setting from 22 to 66. Releasing the key restored both each time. The brake setting stayed at 9,000.
+
+The player bought the K1M Mining Dozer for $120,000, paid $580 for delivery and drove it before and after reload. The game restored all 30 records at tick 107773. The 22 entries other than walkers kept their names, slots and class IDs. All 22 got new handles. The two loader buckets and the DA45S and LB150 hitch matched in both directions. DirtyLib rejected the previous tractor handle and terrain token.
+
+The terrain test found dirt on top at cells (410, 410) and (411, 410). It rejected a stale revision and a cut on the wrong layer without changing either cell or the dirt tally. Filling 0.03125 cubic metres and cutting 0.0078125 added 0.0234375 cubic metres. Undo restored both revisions and the original tally. DirtyLib rejected a second undo. The test applied the edits again. The game restored depths of 30.25 and 29.625 m.
+
+The recorder flagged a 5 litre difference because it compared the site total just after editing at tick 101920 with the total after 5,853 ticks of play. The save at tick 107773 already contained the change. Its dirt tally matched the first reading on reload to all nine logged decimal places. The difference equals four grains. The logs do not identify the cause. Compare the site tally with the save from the same tick and the cell depths with the original edit.
+
+An offline replay used the packaged [terrain code](src/terrain_batch.h), the measured edits and the starting tally. All 12 forced failures during apply and undo restored both cells and the tally. The code also refused undo after another change to the tally. Only the offline test forced a write to fail midway.
+
+### Local packages for 27397682
+
+The local Releases folder holds the exact ZIPs from the last yard run. [The package report](../Releases/verified-packages-27397682.json) records both game files, both ZIPs and every installed payload hash. Both install orders passed against disposable copies.
+
+The source [profile checker](sdk/simulation_profile.py) now resolves a named tailgate in a model frame. The earlier checker in the tested ZIP expects a body there. The source fix passed all five official examples and eight fleet profiles. The SDK suite passed the DT10 and XL Loader checks. The optional LVSR road R2 input was absent. No installed files changed for this fix.
+
+### Remaining release checks
+
+UpdateAnalyzer accepted the native family and terrain evidence. Its strict check still blocks release on four items.
+
+1. **Service status.** The worker, menu and both solo visits returned reasons for all 27 service states. The tested roster and terrain calls agreed. DirtyLib rejected a rival callback and a conflicting family name. Check an unsupported site and an actual provider conflict in the game.
+2. **Simulation.** The runtime sent two enter and leave pairs and allowed a callback to remove itself. Record a backwards tick in the same loaded site. Both visits started separate lifetimes.
+3. **Live updates.** Publish B while an A order remains pending, then check that sales of A can stop safely. The station filled the A orders on the same tick. The game rejected bad R3 and kept both earlier offers.
+4. **Parked replacement.** This candidate lacks the operation. Implement it and check state transfer, rollback, stale handles and refusal for occupied, moving, loaded or coupled machines.
+
+### Isolated game checks on December 15
+
+A temporary test DLL ran in a separate copy of 27397682 with a separate profile. It used the game's factories, physics world and delivery routines with a test site in memory. The terrain, material table and queue limits came from the test. No player save was involved.
+
+- The official format 2 hauler had three bodies and six wheel contacts. A DirtyLib throttle override moved it 20.29 m over 360 steps including 61 neutral steps. The caller's input stayed at zero. Two initial calls and the 360 steps produced 362 native tick events.
+- The DA-612C paver used 26 bodies. All eight wheels matched their requested frame, knuckle or caster. The stock loader kept its 1,670 kg spec. Two DL50s each received their own 3,197 kg spec and pinned bucket.
+- The dozer, DA45S, WP12 compactor and paving hooklift kept their custom IDs on delivery. The hooklift started with the tipper. The game coupled and detached MJLB150, MJSD50 and MJPT14 trailers on the DA45S.
+- The native terrain reader returned the test column. The outlet mapped roadmix to gravel. A queue with four free slots accepted four of six grains and added 0.005 cubic metres to the emission ledger.
+- A separate run with the regular DLL restored two versioned items and imported a third while the game ran. Each gained a board row, offer and shipment.
+
+See the gameplay follow-up below for delivery fees, cab controls and save reloads.
+
+### Package checks on December 15
+
+The staging3 core checks passed against the installed game and data pack. The clean build exported 24 functions. Its DLL matched the regular step 4 DLL byte for byte. The [installer test](tests/release_27397682.py) passed a clean install, repeat install, upgrade from 27314317, rollback when the manifest was locked and backup verification. It preserved settings, accepted content and unrelated mods. It refused a wrong executable, wrong pack, conflicting loader and damaged DLL before writing any payload.
+
+Windows denied the first hooklift run. The retry passed as detailed below. The package checks leave the standalone adapter test out. The Python checks passed for the launch helper, profile rules, DT10 and XL Loader. The optional LVSR fixture was absent. Two isolated launches with this DLL published a hauler on startup and a second revision at runtime. DirtyLib rejected incomplete and rival submissions. It restored both accepted revisions with the inbox removed. These checks do not establish saved-site behavior or full release approval.
+
+### Gameplay follow-up on December 15
+
+These checks used the packaged DLL in a separate copy of staging3 with a fresh solo profile. The game also loaded Workshop pack `pack_attachement` v16. The test ZIP has SHA-256 `85f934951162541c3da14a19631f32cd779d8cc8fd2c39958c756bfe1f3b1928`. The ZIP predates this note.
+
+- The [hooklift test](tests/hooklift.cpp) passed on retry with assertions on and exit code 0. A fresh spawn got its tipper. Restoring the ID added no second body. Empty and flatrack saves kept their state. Stock fallback passed. This was a fixture. The standalone adapter test stayed out.
+- The Forward Station delivered the imported sample_r1 hauler and the official wheel_loader with a large bucket. Each delivery cost $200. A second hauler without a tailgate brought the balance to minus $600. The station offered Spawn for owned vehicles, so this run did not test a full purchase price.
+- Six game dumps covered the first deliveries, a site reload, three game restarts and the second order. The original hauler kept its tailgate. The second had a distinct name and kept its tailgate off across two restarts. The stock loader remained on site. Dirt Town kept the bucket on the delivered loader.
+- A temporary read-only client found the right classes, body 0 poses and wheel 0 data on both delivered haulers and the loader. DirtyLib returned zero for the loader's child and the bucket's parent. The game still reported the bracket link in both directions.
+- On separate sites with direct `[[attachment]]` placement, the vehicle API returned names and positions but empty classes for both hauler copies and the official loader. A temporary client got zero from throttle on the imported hauler and loader and from lift on the loader. Neither drove. The drive check did not cover station deliveries.
+- The imported hauler rendered in the world, but its station preview was blank. Its cab lacked drive bindings. The range key and F to exit did not work. The same seat problem persisted after a restart with the read-only client. Loading the same official hauler through the game's mod folder under a separate ID gave it a preview, drive keys, working range selection and a working exit key.
+
+Keep this ZIP as a test build. Check the cab bindings, preview, vehicle class and bucket link before retesting driving. The strict analyzer still lacks seven declarations in the package manifest. They cover vehicle-instances-v1, machinery-physics-v1, model-pose-owner-v1, model-pose-v1, physics-diagnostics-v1, material-transfers-v1 and versioned-save-v1. This test did not cover switching saved revisions, towing under load or live terrain edits.
+
+### Versioned save candidate on December 15
+
+Build 27397682 adds [versioned-save-v1](sdk/DROPS.md#versioned-saves-on-27397682). The [core test](tests/core_27397682.cpp) checks the profile ID copies, station delivery, save writer, vehicle restore and tool restore at seven sites. It rejects an altered byte at each location. The writer checks whether the game delivered the machine and copies the first placement string from the table at `+0x15258` into the record at `+0x20`. The reader calls the factory separately for the vehicle and tool.
+
+The [offline test](tests/versioned_save_27397682.hpp) checks two IDs across two replay passes, a failed shipment, a changed file before publication, alias conflicts, missing and swapped folders, a renamed model, damage to both copies, a broken hash list and service status. The tests use disposable files and local station callbacks.
+
+The player passed the solo test on the `versions` site. UpdateAnalyzer accepted the versioned-save gameplay evidence for ZIP SHA-256 `79dae1b2e111ce654804f4fe503e00ab93ab2f9b7bbb5ef5624d375904f488ba` and DLL SHA-256 `63d75e3a9dd6b9b81988cdc6f3b53e6d8bd41243e65473b81bf4ea532f304e07`. The ZIP predates this note.
+
+- Run 52292 started with one red `testbed_r1` and one blue `testbed_r2`. The Forward Station delivered one more of each for $200 each. The player left one loader empty, fitted the rock bucket to the other and hitched the Forward Station trailer to the delivered R2. The game skipped the site's loose `trailer` and `bale_trailer` entries on all three runs. The trailer check covers the Forward Station.
+- Run 43148 loaded R1 from `saved-revisions` with its working folder absent. Run 44148 used the restored working folder. Both runs used the original R2 working files. The inbox stayed absent.
+- Both restarts loaded all 18 save records, at ticks 8287 and 9298. All four haulers kept their names and item IDs. DirtyLib could read each body pose. Their horizontal positions differed by at most 0.1 mm between the last sample before each save and the first after reload. The first loader stayed empty. The rock bucket and Forward Station links matched in both directions at all 47 sampled ticks after restart.
+- The two game backups and the final save matched the hashes from the three runs. The versioned-save check passed. The full release still needs separate evidence for other checks on this ZIP.
+
+### Material transfer candidate on December 15
+
+Build 27397682 adds `material-transfers-v1`. The [core test](tests/core_27397682.cpp) checks 25 locations in the installed game and rejects a change to each one in a copy. The game uses a 48-byte slot at session offset `0x4fc8` and a pending flag at `0x24398`. The GPU sync, owner lookup and removal calls start at `0xf3fcf0`, `0x1221130` and `0x13f7e00`. The game counts loose grains by material at `0x5714`. Its `injected` field at `0x1d068` tracks signed changes. Removal subtracts about 0.00125 cubic metres per grain. The outlet records `ejected` volume separately at `0x1d098`.
+
+The [API test](tests/material_api.cpp) uses local slots and stand-ins for the three game calls. It covers idle and pending GPU work, changed records, owned grains, malformed storage, low grain counts, zero and negative injected volumes, mixed materials, a failed commit and a removal that failed to clear the slot or lower the count. It checks that a client cannot change the selected grains during commit or replay a prepared batch. The [policy test](tests/materials.cpp) also checks duplicate indices, overlapping boxes, stale batches, repeat calls during commit and partial removal.
+
+In run 53276 the original build stopped after 104 of 1,824 grains. The first intake found 96 grains but returned `DMAT_IO` before calling the client. The F8 capture at tick 17316 showed 4,096.13 cubic metres of asphalt, 0.13 ejected and zero injected. The original test used the starting terrain volume of 4,096 as the injected value, so it missed this failure.
+
+The offline replay now starts with zero injected and makes the outlet grains visible on the next tick. With live counts the replay fed 1,824 grains and moved 768 to the roller patch.
+
+Solo run 1064 used ZIP SHA-256 `2694c7b73caff5870c02e683a93e530da53a3731bcb942709b3f52514defdcac` and DLL SHA-256 `42b38e42094974ed85ef8569ce74b991b769f92320613eb8d9a5111797b6d502` with the separate ZTransfer test client.
+
+The truck outlet emitted 1,824 grains. The client took 288 during loading and 480 during dumping. It sent all 768 to the roller patch and held none at the end. All 111 removals matched the active count, asphalt count and signed volume change. DirtyLib rejected each replay. All 586 outlet receipts matched the expected volume and mass.
+
+The roller crossed 96 cells with asphalt on top. Between ticks 5520 and 12000 their mean packing rose from 0% to 56%. They held 0.96 cubic metres at both checks. The game marks asphalt as hard and the compactor showed "hard surface".
+
+The game wrote a save. The player closed the test before checking the asphalt on reload. A client journal and a game save can still differ after a crash.
+
+### Model pose and ownership candidate on December 15
+
+Build 27397682 adds `model-pose-v1` and `model-pose-owner-v1` for format 2 draws. The [core test](tests/core_27397682.cpp) checks the draw slot and 17 instruction sites in the read-only game image. It changes each site in a copy and checks that DirtyLib rejects the change. The adapter checks the live slot before it attaches.
+
+The [pose test](tests/model_pose_27397682.hpp) uses a local draw table and a stand-in for the native renderer. It checks registration, slot and callback conflicts, two machines sharing a mesh, nested callbacks, thread isolation, wheel copies and changes to visible nodes. It also checks that a vector move, hidden parts, other meshes and invalid poses leave unrelated draws intact.
+
+The player reported that all in-game checks passed. Run 42120 used ZIP SHA-256 `fd4e76de127e55b15b6c3b6f95a41515db93bd5e786c6a10c24e63df1ca3de32` and DLL SHA-256 `848ceadd08ceb5303ecaac776c517e1f64698bde58a3328ea4385bcadfe476e5` with the separate ZPose test client.
+
+- DirtyLib accepted the first registration and its repeat, rejected a rival callback and returned zero for the owner outside a draw.
+- The client checked 10,952 hauler draws, including 150 draws with a 1.5 m visual lift. It found no owner or write errors. Across 1,826 paired samples, only the selected hauler showed the lift. Each release restored the bed by the next sample. The physical bed angles and rendered angles stayed within 0.31 degrees.
+- Both haulers returned all six wheel stations and diagnostic readings in all 3,652 samples. The game restored all 11 save records at tick 4266. The client matched the two new handles to separate owners and repeated the first lift.
+- The player confirmed that the dozer blade worked. ZPose skipped 5,476 draws because it compared the blade pivot with the item origin. The pivot sits 2.87 m away, beyond the 2 m matching limit. The corrected calculation placed the 11 logged startup positions within 5 mm of the expected resting point. The run lacks paired blade and contact readings during digging.
+
+Both pose contracts passed on the twin haulers. The revised test client now uses each tool's pivot. It still needs a live blade and contact comparison for the combined machinery check.
+
+### Machinery physics candidate on December 15
+
+Build 27397682 adds the `machinery-physics-v1` contract. The [offline check](tests/core_27397682.cpp) checks each of 16 machinery instructions against the game and rejects a changed byte at each location. The adapter also needs the site and suspension checks. Running gear keeps its separate factory checks.
+
+The [vehicle test](tests/vehicle_instances.cpp) covers two rigs of one class, joint cab ownership, control indices, cutting edge queries, expiry, seat and focus changes, stale handles and the solo game thread. It checks two carriers, rotated inertia, repeated loads, unloading, unequal wheel rates and a failed second carrier before any write. It substitutes the final mass setter, material query and native step. The [wheel test](tests/machinery.cpp) covers the eight-wheel remap.
+
+The player reported that all in-game checks passed. Run 2676 used ZIP SHA-256 `a73fd4fa6a8c40f079e4ae94adf63c746a654730541fe0f5dccc6a3712167a4f` and DLL SHA-256 `5aa68de5dc156cc6602f4a05381a09885a7da48dfb9583584a7574e65bd7b6f3` with the separate ZMachinery test client.
+
+- DirtyLib accepted the rig and rejected a second owner. All 5,667 cab, contact and pose samples succeeded across 1,889 sampled ticks at the machinery site. Both haulers returned all six wheels at each sample.
+- The player raised each hauler bed and repeated the first test after reload. All three commands raised the bed past 45 degrees. The other hauler kept its position, bed angle and spring rates. Both beds returned to level.
+- The client added 2,000 kg to the trailer frame. Spring and damper totals matched 17,500 kg before loading, 19,500 kg under load and 17,500 kg after unloading. The front axle kept its share of the spring rate. Mean wheel load rose by about 19.5 kN in all three runs and returned to baseline. This test used simulated weight and left material transfer untested.
+- The dozer reported blade contact while cutting and no contact after lifting. The cab reader saw Float both on and off.
+- After reload the hauler handles changed from 7168 and 8193 to 13312 and 14337. DirtyLib rejected both a cab read and a clear request on handle 7168. The timing counters recorded 18,165 machine steps and 598 payload calls across the session.
+
+The `machinery-physics-v1` gameplay check passed for these vehicles. UpdateAnalyzer's combined machinery check still needs both model pose contracts.
+
+### Physics diagnostics candidate on December 15
+
+The 27397682 candidate declares `physics-diagnostics-v1`. The [core test](tests/core_27397682.cpp) checks the wheel layout against the read-only game image and rejects a change at each of seven instruction sites. A failed wheel check leaves other site services alone.
+
+The [vehicle fixture](tests/vehicle_instances.cpp) checks the exported diagnostics table with two vehicles, a rotated second body, an airborne wheel, bad data, stale handles and the older 27267753 layout. The [timing fixture](tests/diagnostics.cpp) checks the bounded percentiles and rolling estimate. These tests use local data.
+
+The player reported that all in-game checks passed on ZIP SHA-256 `2f094c7c29e60228f8c2a3601035793c1bfd17e84195f7770fbbd73c89b87aec`. The test copy ran DLL SHA-256 `c4c385d52a1dccfcd81e52853ae4dbc4fd43c575bcbd676947ebef56a4a4e9fc` with the separate read-only ZDiagnostics client.
+
+- Run 43788 recorded all six hauler wheels and all four loader wheels at 932 sampled ticks across two visits to the same site. All 9,320 reads succeeded. The client compared 1,010 of those reads with the contact, hub, owner and body pose APIs at the same tick. All 1,010 agreed.
+- Every wheel rolled in both directions. Loads and hub heights changed during the drive. The supporting bodies matched the axle definitions. The ratio of damping to stiffness matched the frequency and damping settings on all five axles.
+- After reload, the hauler handle changed from 1024 to 3072 and the loader handle from 2049 to 4097. DirtyLib rejected the old hauler handle. The loader drove forward and in reverse again.
+- All five timing queries worked. This read-only test ran no timed provider calls, so the local tests still supply the timing evidence.
+
+The wheel diagnostics gameplay check passed for these two format 2 vehicles. UpdateAnalyzer also requires machinery physics and both model pose contracts for its combined machinery check. That check remains open.
+
+### Vehicle instances candidate on December 15
+
+The new 27397682 manifest declares `vehicle-instances-v1`. This is a separate build from the ZIP above. The [vehicle fixture](tests/vehicle_instances.cpp) tests a blank placement class, duplicate and conflicting registry entries, twin controls, ownership, seat exit, loss of focus, tool links, invalid parents and stale handles. The [core fixture](tests/core_27397682.cpp) checks the tool layout against the game and rejects changed instructions.
+
+The player tested ZIP SHA-256 `e2333a3ca7e6d4531457da9038f24c6d9e9690048fefdbaca9f755f99dd25382` with the separate ZInstances test client. UpdateAnalyzer accepted the gameplay evidence for `instances` on this ZIP. The release as a whole remains unverified.
+
+- Two directly placed `control_r1` haulers reported separate handles, matching seats, poses and wheel data. The first two Right Ctrl drives moved them 7.954 m and 8.055 m. Across six drives, including two on the imported hauler, the other copy moved 0.000 m at the logged precision. DirtyLib rejected a rival owner's writes and clears. All six releases succeeded.
+- The player confirmed seat changes, release and focus behavior. The log shows focus changes after release. Only the fixture directly checks focus loss with an active override.
+- DirtyLib reported both directions of the link between the delivered loader (slot 12) and stock bucket (13). The player used the stock loader (0) and swapped its original bucket (1) for the format 2 bucket (15). DirtyLib reported the new link in both directions. Dirt Town recorded the replacement attached at tick 19215, detached at 19765 and pinned again afterward. The client tracked the delivered pair continuously. It did not sample the stock pair during detachment.
+- On `live`, Right Ctrl drove `sample_r1` before and after a site reload. The old handle failed and the seat reported a new one. The player reported that normal driving, range selection and exit still failed. The 25 vehicle files matched the startup hauler byte for byte. Only IDs differed in the manifest. This run used an accepted revision at startup. It did not test importing a new item mid-session or verify its preview.
+
+### Cab controls after import on 27397682
+
+A separate test build now refreshes the game's controls after a batch of imports. A read-only test client checked the game's control list and key assignments at the main menu.
+
+- Before the fix the startup hauler had seven actions and the imported hauler had no entry. After the fix both the restored revision and a new import matched the startup hauler on all seven actions (throttle, steer, brake, park, tip, outlet and attach).
+- The test profile kept T/G for throttle on the restored hauler and B for brake on the startup hauler after another import. The loader kept its keys and the player bindings file kept its hash.
+- The core test checks that unsaved edits delay the refresh and that one batch triggers one refresh. A player still needs to check driving, range selection and F to exit on the saved site.
+
+### Build and check the staging3 package
+
+From the DirtyLib source folder, run `python package_release.py --station-27397682 --game "<game folder>"`. Supply `--loader "<path to version.dll>"` if the reviewed loader is absent from DirtyTools and the game. The packager checks the loader hash, both profile hashes, a clean `Build.cmd --check-core` build against the game files, 24 exports and the ZIP contents. This target skips the standalone adapter test and the older fixture suite.
+
+Run `python tests/release_27397682.py "<new ZIP>" "<game folder>" --previous "<prior DirtyLib ZIP>"` on trusted local packages. This checks clean and repeat installs, upgrades, backups, rollback and refusal of wrong inputs. Add `--hauler "<official articulated_hauler folder>"` only for three isolated game launches. They check startup, live registration, rejected submissions, replay without the inbox and recovery from missing and edited working files. They do not open a saved site.
+
 ## 27314317 Native Simulation SDK
 
 The [SDK](sdk/SIMULATION.md) is an optional ABI-1 extension. The existing native post-springs service stays unavailable on this build. Build.cmd checks route selection, conflicts, price preservation, simultaneous owners, wrong builds, stale handles, wheel storage, body transforms, all-or-nothing terrain reads, independent controls and the compiled example. The Python profile tests cover both invalid configurations rejected by the game and optional LVSR, DT10 and XL Loader fixtures.
@@ -18,7 +211,7 @@ Build.cmd also runs station allocation, replacement, late import, native family 
 
 ## Steam staging2 27314317 (4b79ec0bbdee)
 
-Build with `Build.cmd`, then run `python DirtyLib/package_release.py --station-27345207` from the repository root for the current staging executable. Use `--station-27314317` for the prior staging package. The 27345207 station edition enables native dozer/hauler/compactor/hooklift readers and drops in [the build manifest](compatibility-27345207.json); running gear and large-loader bucket helpers remain pending on that build.
+Build with `Build.cmd`, then run `python DirtyLib/package_release.py --station-27345207` from the repository root for staging2 build 27345207. Use `--station-27314317` for the prior staging package. The 27345207 station edition enables native dozer/hauler/compactor/hooklift readers and drops in [the build manifest](compatibility-27345207.json); running gear and large-loader bucket helpers remain pending on that build.
 
 The combined [station fixture](tests/station_27314317.py) installs the fleet into a disposable copy and launches the game three times. It checks 15 offers, their shipments, native resources, a saved empty paving truck, the K1M specification readers, and two independent instances each of the DT10, DA-612C and XL Front Loader. The loader test checks four wheel contacts, lift, hold, dump, curl, lowering and driving. The native yard bench exercises the eight contacts, forward drive, service brake, reverse and steering. The two relaunches add the drop-in profile and then the free catalogue. The hooklift unit test separately checks the initial tipper and restoration with and without an existing body.
 

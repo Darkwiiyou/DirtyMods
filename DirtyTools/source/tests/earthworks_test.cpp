@@ -128,14 +128,15 @@ bool GroundHeight(double x,double z,float& y){y=float(x+z);return true;}
 bool MapRect(double& x,double& z,double& x1,double& z1){x=fixture::originX*0.25;z=fixture::originZ*0.25;x1=x+fixture::side*0.25;z1=z+fixture::side*0.25;return true;}
 }
 namespace tp { long long SiteKey(){return fixture::key;} }
-void replaySiteRain() {
+template<size_t Stride> void replaySiteRain() {
     using namespace fixture;
     Earthworks tool;
     reset(tool);
+    build.material_stride=Stride;
     // Registry order and ledger length recorded together in the 27212622 Valley dump.
     const char* names[] = {"sand","gravel","asphalt","ice","snow","rock","roadmix","concrete",
                            "duff","topsoil","dirt","quartz","quartz_gravel","rusty_ore","blue_ore_2","rusty_ore_2"};
-    std::array<std::array<unsigned char,0x170>,std::size(names)> registry{};
+    std::array<std::array<unsigned char,Stride>,std::size(names)> registry{};
     auto loadNames = [&](const char* const (&siteNames)[std::size(names)]) {
         for (size_t i = 0; i < registry.size(); ++i) {
             const uintptr_t view[] = {uintptr_t(siteNames[i]), std::strlen(siteNames[i])};
@@ -887,7 +888,8 @@ int main(int argc, char** argv) {
     testRestoreBlockEviction();
     excavateLayers();
     replayAlreadyDug();
-    replaySiteRain();
+    replaySiteRain<0x178>();
+    replaySiteRain<0x170>();
     using namespace fixture;
     Earthworks tool;
     for(bool selfAccounting:{false,true}) {

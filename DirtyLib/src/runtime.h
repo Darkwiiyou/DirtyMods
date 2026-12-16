@@ -1,7 +1,10 @@
-bool executableMatches(const BYTE (&expected)[32]) {
+std::filesystem::path executablePath() {
     wchar_t file[32768]{};
-    if(!GetModuleFileNameW(nullptr,file,32768)) return false;
-    std::ifstream stream(std::filesystem::path(file),std::ios::binary);
+    const auto size = GetModuleFileNameW(nullptr, file, 32768);
+    return size && size < 32768 ? std::filesystem::path(file) : std::filesystem::path{};
+}
+bool fileSHA256(const std::filesystem::path& file, BYTE (&bytes)[32]) {
+    std::ifstream stream(file,std::ios::binary);
     HCRYPTPROV provider{}; HCRYPTHASH hash{};
     if(!stream || !CryptAcquireContextW(&provider,nullptr,nullptr,PROV_RSA_AES,CRYPT_VERIFYCONTEXT)) return false;
     bool ok=CryptCreateHash(provider,CALG_SHA_256,0,0,&hash)!=0;
@@ -10,11 +13,27 @@ bool executableMatches(const BYTE (&expected)[32]) {
         stream.read(block,sizeof(block));
         ok=CryptHashData(hash,reinterpret_cast<BYTE*>(block),static_cast<DWORD>(stream.gcount()),0)!=0;
     }
-    BYTE bytes[32]; DWORD length=sizeof(bytes);
-    ok=ok && stream.eof() && CryptGetHashParam(hash,HP_HASHVAL,bytes,&length,0) && length==32;
+    DWORD length=sizeof(bytes);
+    ok=ok && stream.eof() && !stream.bad() && CryptGetHashParam(hash,HP_HASHVAL,bytes,&length,0) && length==32;
     if(hash) CryptDestroyHash(hash);
     CryptReleaseContext(provider,0);
-    return ok && !memcmp(bytes,expected,32);
+    return ok;
+}
+bool fileMatches(const std::filesystem::path& file, const BYTE (&expected)[32]) {
+    BYTE bytes[32];
+    return fileSHA256(file,bytes) && !memcmp(bytes,expected,32);
+}
+bool executableMatches(const BYTE (&expected)[32]) {
+    return fileMatches(executablePath(), expected);
+}
+const char* verifyCore(const std::filesystem::path& exe, const std::filesystem::path& pack) {
+    if (!game::Known() || !game::B().core_only)
+        return "Staging3 revision or code check failed";
+    if (!fileMatches(exe, game::staging3::exeHash))
+        return "Executable missing or SHA-256 mismatch";
+    if (!fileMatches(pack, game::staging3::packHash))
+        return "data.pack missing or SHA-256 mismatch";
+    return nullptr;
 }
 bool exactExecutable() {
     const BYTE expected[]={0xbd,0xe0,0x71,0x01,0x2d,0xc9,0xfd,0x1d,0xff,0x41,0xeb,0xf5,0xcc,0x85,0xc1,0x08,0x62,0xaa,0x9f,0x96,0x00,0xdb,0x34,0x78,0xd3,0xd0,0x45,0x48,0x79,0x15,0xf1,0x6f};
@@ -53,36 +72,63 @@ void service() {
         bool ok=dt10tracks::install(); dirtyvehicles::poseProvider=ok?1:-1;
         if(logFile){fprintf(logFile,"Vehicle model / DT10 track renderer: %s\n",ok?"ready":"unavailable"); fflush(logFile);}
     }
+    const bool staging3 = stationLayout->build == game::staging3::steamBuild;
+    if (staging3) {
+        std::lock_guard guard(registryLock);
+        if (listings.empty() && !drops::enabled()) return;
+    }
     auto board=stationBoard();
     auto table=board.rows ? reinterpret_cast<Vector<Offer>*(*)()>(image+stationLayout->catalogue)() : nullptr;
     const bool defer=GetModuleHandleW(L"DirtyTools.dll") && transientFree(table,false) && !freeProfile();
-    if(board.rows && validOffers(table) && !defer && stagingStation() && drops::enabled())
+    if(board.rows && validOffers(table) && !defer && stagingStation() && drops::enabled()){
         drops::scan(board);
+        // Refresh once per batch, outside the registry lock.
+        if(staging3 && drops::controlsPending){
+            dirtyvehicles::World world;
+            if(!game::Session() || dirtyvehicles::currentWorld(world))
+                drops::refreshCabControls(image,reinterpret_cast<void(*)()>(image+site3::refreshControls));
+        }
+    }
+    // An accepted import can replace both the registry and the catalogue.
+    const auto items = staging3 && board.rows ? profileItems() : Vector<VehicleItem>{};
     std::lock_guard guard(registryLock);
     bool checkedFree=false, free=false;
     for(auto& pair:listings) {
         auto& row=pair.second;
-        const char* status="applied";
-        if(!registered(board,row.id.c_str()) || (row.trailer && !isProfileItem(row.id.c_str())))
+        BoardRow* target = nullptr;
+        const char* status = nullptr;
+        if (staging3) {
+            status = station3::prepare(row,board,items,target,table,defer);
+            if(!status && row.trailer && dirtyvehicles::staging && !nativefamilies::prepareTrailers())
+                status="trailer provider unavailable";
+        }
+        else if(!registered(board,row.id.c_str()) || (row.trailer && !isProfileItem(row.id.c_str())))
             status="waiting for vehicle on the native board";
         else if(!drops::stillRegistered(row.id)) status="vehicle definition replaced, restart required";
-        else if(!validOffers(table)) status="catalogue unavailable";
-        else if(!row.pending && findOffer(*table,row.id.c_str())) {
+        if (!status && !validOffers(table)) status="catalogue unavailable";
+        if (!status && !row.pending && findOffer(*table,row.id.c_str())) {
             // A replaced shipment map can be independent of the catalogue.
             if(row.delivery && !addDelivery(row.id.c_str())) status="shipment conflict";
-        } else if(defer) status="waiting for temporary Free prices to be restored";
-        else {
+        } else if(!status && defer) status="waiting for temporary Free prices to be restored";
+        else if(!status) {
             if(!checkedFree) {free=freeProfile(); checkedFree=true;}
             if(!mergeOffer(table,row,free,false,row.delivery)) status="offer or shipment unavailable";
+            else if (staging3) row.appliedPrice = free ? 0.f : row.price;
         }
-        row.pending=strcmp(status,"applied")!=0;
-        if(!row.pending && row.trailer) registered(board,row.id.c_str(),true);
+        row.pending = status != nullptr;
+        if (!status) {
+            status = "applied";
+            if (row.trailer) {
+                if (!staging3) registered(board,row.id.c_str(),true);
+                else if ((target->flags & 0xffu) != 2u) target->flags = (target->flags & ~0xffu) | 2u;
+            }
+        }
         if(row.lastStatus!=status) {
             row.lastStatus=status;
             if(logFile){fprintf(logFile,"%s / %s: %s\n",row.owner.c_str(),row.id.c_str(),status); fflush(logFile);}
         }
     }
-    if(board.rows && !defer) publishProfileOffers(board);
+    if(!staging3 && board.rows && !defer) publishProfileOffers(board);
 }
 LRESULT CALLBACK onMessage(int code,WPARAM w,LPARAM l) {
     if(code==HC_ACTION && w==PM_REMOVE && !running) {
@@ -101,7 +147,33 @@ DWORD WINAPI start(void*) {
     auto crt=GetModuleHandleW(L"ucrtbase.dll");
     allocate=reinterpret_cast<void*(*)(size_t)>(GetProcAddress(crt,"malloc"));
     release=reinterpret_cast<void(*)(void*)>(GetProcAddress(crt,"free"));
-    if(allocate && release){
+    if (dirtycore::candidate) {
+        const auto exe = executablePath();
+        dirtycore::failure = verifyCore(exe, exe.parent_path() / L"data.pack");
+        if (!dirtycore::failure && station3::select(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))) &&
+            site3::matches(image)) {
+            dirtygear::installProfile=&machineryadapter::installProfileGear;
+            site3::poseEnabled=site3::poseMatch(image);
+            if(!site3::poseEnabled)Log("Staging3 model poses disabled by layout check");
+            site3::diagnosticsEnabled=site3::diagnosticsMatch(image);
+            if(!site3::diagnosticsEnabled)Log("Staging3 wheel diagnostics disabled by layout check");
+            site3::machineryEnabled=site3::diagnosticsEnabled && site3::machineryMatch(image);
+            if(!site3::machineryEnabled)Log("Staging3 machinery disabled by layout check");
+            if(site3::transfersMatch(image))dirtymaterials::stagingGrains=dirtymaterials::grainProfile(image,true);
+            else Log("Staging3 material transfers disabled by layout check");
+            game::staging3::siteEnabled=true;
+            dirtyvehicles::staging=true;
+            runningGearReady=true;
+            site3::savesEnabled=site3::importsMatch(image) && site3::savesMatch(image);
+            if(!site3::savesEnabled) Log("Staging3 revision replay and import disabled by layout check");
+            drops::active=site3::savesEnabled && setting("DirtyLib","VehicleDrops",1)==1;
+            if(drops::enabled()){
+                auto name=L"Local\\DirtyLib.VehicleDrops.v1."+std::to_wstring(GetCurrentProcessId());
+                static HANDLE ready=CreateEventW(nullptr,TRUE,TRUE,name.c_str());
+                if(!ready) Log("Unable to signal vehicle drop readiness to installers");
+            }
+        }
+    } else if(allocate && release){
         if(buildMatch(station67753) && exactExecutable()){
             stationLayout=&station67753;
             nativeReady=true;
@@ -116,7 +188,6 @@ DWORD WINAPI start(void*) {
                 static HANDLE ready=CreateEventW(nullptr,TRUE,TRUE,name.c_str());
                 if(!ready) Log("Unable to signal vehicle drop readiness to installers");
             }
-            runningGearReady=true;
         }else if(buildMatch(station14317) && staging14317Executable()){
             stationLayout=&station14317;
             dirtyvehicles::staging=true;
@@ -133,7 +204,19 @@ DWORD WINAPI start(void*) {
         }
     }
     runtimeadapter::initialize();
-    if(stationLayout==&station45207)Log("27345207 station, running gear and solo site adapter selected; native post-springs unavailable");
+    if(dirtycore::selected)SetEvent(dirtycore::selected);
+    if (dirtycore::candidate) {
+        if (dirtycore::failure) {
+            Log("DirtyLib core disabled: %s", dirtycore::failure);
+            if (logFile) fflush(logFile);
+            return 0;
+        }
+        Log("%u core verified. Solo site %s. Live import %s. Station %s.", selectedBuild(),
+            dirtyvehicles::staging?"selected":"disabled", drops::enabled()?"enabled":"disabled",
+            stationLayout ? "selected" : "disabled (layout or allocator unavailable)");
+        if (logFile) fflush(logFile);
+    }
+    else if(stationLayout==&station45207)Log("27345207 station selected; running gear unavailable");
     else if(stationLayout==&station14317)Log("27314317 station, running gear and solo site adapter selected; native post-springs unavailable");
     else if(stationLayout==&station90801)Log("27290801 station and running gear ready; general simulation unavailable");
     else if(logFile){fprintf(logFile,"27267753 station and vehicle adapter: %s\n",nativeReady?"ready":"disabled"); fflush(logFile);}
@@ -155,13 +238,13 @@ int gradePanel(int toggle) {
     return int(pulse&3);
 }
 int offerState(const char* owner,const char* id) {
-    if(!identifier(owner)||!identifier(id)) return 0;
+    if(!dirtycore::acceptsListings() || !identifier(owner)||!identifier(id)) return 0;
     std::lock_guard guard(registryLock);
     auto it=listings.find(id);
     if(it==listings.end() || it->second.owner!=owner) return 0;
     return it->second.pending ? 1 : 2;
 }
-void enableGrade() { gradeWanted=true; }
+void enableGrade() { if (!dirtycore::candidate) gradeWanted=true; }
 }
 extern "C" __declspec(dllexport) const DirtyApi* DirtyLib_GetAPI(uint32_t version) {
     static const DirtyApi api={sizeof(DirtyApi),1,registerOffer,setPrice,registerMenu,setting,saveSetting,openMenu,gradePanel,registerAxis,enableGrade,offerState};
@@ -170,6 +253,8 @@ extern "C" __declspec(dllexport) const DirtyApi* DirtyLib_GetAPI(uint32_t versio
 BOOL WINAPI DllMain(HINSTANCE h,DWORD reason,LPVOID) {
     if(reason==DLL_PROCESS_ATTACH) {
         self=h; DisableThreadLibraryCalls(h);
+        dirtycore::candidate = dirtycore::matchesImage(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)));
+        if(dirtycore::candidate)dirtycore::selected=CreateEventW(nullptr,TRUE,FALSE,nullptr);
         if(auto worker=CreateThread(nullptr,0,start,nullptr,0,nullptr)) CloseHandle(worker);
     }
     return TRUE;

@@ -24,7 +24,8 @@ int wmain(int argc, wchar_t** argv) {
     void* image = mapping ? MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0) : nullptr;
     if (!image) return 2;
     game::SetOfflineGameImage(reinterpret_cast<uintptr_t>(image));
-    if (!std::strcmp(game::B().id, "9b728dc85f75")) {
+    if (!std::strcmp(game::B().id, "9b728dc85f75") || !std::strcmp(game::B().id, "2d4db417ddf2") ||
+        !std::strcmp(game::B().id, "a6b08be93651")) {
         // Exercise the observed 21 -> 41 transition using the known layout.
         const auto& b=game::B();
         std::array<unsigned char,0x22000> session{};
@@ -46,6 +47,13 @@ int wmain(int argc, wchar_t** argv) {
         size_t walker,active;
         store(b.controlled,21);assert(game::ControlSlots(walker,active) && walker==21 && active==21);
         store(b.controlled,41);assert(game::ControlSlots(walker,active) && walker==21 && active==41);
+        assert(game::Seat()==41);
+        store(b.controlled,-1);
+        int seated=41;
+        std::memcpy(walkerRecord.data()+b.w_seat,&seated,sizeof seated);
+        assert(game::Seat()==41);
+        std::memcpy(walkerRecord.data()+b.w_seat,&noSeat,sizeof noSeat);
+        assert(game::Seat()==-1);
         for(int bad:{3,72,-1}) {store(b.controlled,bad);assert(!game::ControlSlots(walker,active));}
         store(b.walker_base,SIZE_MAX);assert(game::PlayerMachine()==SIZE_MAX);
         store(b.walker_base,size_t(20));store(b.local_player,-1);assert(game::PlayerMachine()==SIZE_MAX);

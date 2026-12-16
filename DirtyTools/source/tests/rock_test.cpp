@@ -2,6 +2,7 @@
 // transforms, half extents, collision planes and vertices. Native calls are stand-ins.
 #include "../src/features/rock_world.h"
 #include <array>
+#include <filesystem>
 #include <vector>
 #include <cstdio>
 #include <cassert>
@@ -17,6 +18,9 @@ namespace {
 #include "../src/staging_27236198.h"
 #include "../src/staging_27267753.h"
 #include "../src/staging_27290801.h"
+#include "../src/staging_27397682.h"
+#include "../src/staging_27427751.h"
+
 
 struct Slot { Rock rock{}; unsigned char rest[World::stride-sizeof(Rock)]{}; };
 static_assert(sizeof(Slot)==World::stride);
@@ -37,9 +41,8 @@ int findKey(uintptr_t,uint64_t key) {
     return -1;
 }
 void erase(uintptr_t,size_t index) { slots.erase(slots.begin()+index);refresh(); }
-World setup() {
+void loadValley() {
     FILE* f=std::fopen("tests/valley-rock-pair.bin","rb");assert(f);
-    slots.resize(3);
     auto get=[&](void* dst,size_t n){assert(std::fread(dst,1,n,f)==n);};
     for (int i=0;i<3;++i) {
         if (i==2) {
@@ -57,7 +60,50 @@ World setup() {
             std::memcpy(r.savedOrigin,poses[i].origin,24);
         }
     }
-    assert(std::fgetc(f)==EOF);std::fclose(f);refresh();
+    assert(std::fgetc(f)==EOF);std::fclose(f);
+    assert(keys[2]==0x4014a84179b251b1ULL);
+}
+
+// A source checkout may lack the two Valley captures. Exercise the same
+// selection and rotation checks on three separate, tilted box hulls.
+void loadBoxes() {
+    using namespace DirectX;
+    for (int i=0;i<3;++i) {
+        auto& rock=slots[i].rock;
+        rock.body=rock.shape=i;
+        rock.key=keys[i]=100+i;
+        rock.half[0]=0.8f; rock.half[1]=0.6f; rock.half[2]=0.4f;
+        auto q=XMQuaternionRotationRollPitchYaw(0.18f,0.35f*i,0.1f);
+        XMStoreFloat4(&rock.savedRotation,q);
+        XMFLOAT4X4 matrix;
+        XMStoreFloat4x4(&matrix,XMMatrixRotationQuaternion(q));
+        auto& pose=poses[i];
+        std::memcpy(pose.axis,matrix.m,sizeof pose.axis);
+        pose.origin[0]=40.0+4*i; pose.origin[1]=25; pose.origin[2]=-30;
+        std::memcpy(rock.savedOrigin,pose.origin,sizeof pose.origin);
+        for (float sign : {-1.f,1.f}) {
+            auto& hull=planes[i];
+            hull.face[hull.count++]={sign,0,0,rock.half[0]};
+            hull.face[hull.count++]={0,sign,0,rock.half[1]};
+            hull.face[hull.count++]={0,0,sign,rock.half[2]};
+        }
+        for (int v=0;v<8;++v) {
+            auto& point=points[i].point[points[i].count++];
+            for (int k=0;k<3;++k) point[k]=(v&(1<<k)) ? rock.half[k] : -rock.half[k];
+        }
+    }
+}
+World setup() {
+    slots.resize(3);
+    if (std::filesystem::exists("tests/valley-rock-pair.bin") ||
+        std::filesystem::exists("tests/valley-resting-rock.bin")) {
+        loadValley();
+        std::puts("Using the Valley rock captures.");
+    } else {
+        std::puts("Valley captures missing. Using synthetic box hulls.");
+        loadBoxes();
+    }
+    refresh();
     World w{};
     w.registry=reinterpret_cast<uintptr_t>(&registry);w.queue=reinterpret_cast<uintptr_t>(&queue);
     w.find=findKey;w.remove=erase;
@@ -113,9 +159,9 @@ void checkStagingAttachments(const game::Build& build, uintptr_t chainTable, uin
 int main() {
     checkStagingAttachments(kStaging27267753,0x110D0,0x1146C);
     checkStagingAttachments(kStaging27290801,0x110F0,0x1148C);
+    checkStagingAttachments(kStaging27397682,0x10B50,0x10EEC);
+    checkStagingAttachments(kStaging27427751,0x10C70,0x1100C);
     auto w=setup();
-    // This is the exact stationary rock from the failed Move in DirtyTools.log.
-    assert(keys[2]==0x4014a84179b251b1ULL);
     const Pose resting=poses[2];
     auto q=orientation(resting);
     auto expected=slots[2].rock.savedRotation;
@@ -135,7 +181,7 @@ int main() {
             assert(std::abs(poses[2].axis[i][j]-resting.axis[i][j])<1e-6);
     }
     slots.pop_back();refresh(); placed=synced=contacts=0;
-    std::puts("Reported Valley rock: stationary Move, preserved rotation, inside-site destination and recovery from invalid physics passed.");
+    std::puts("Resting rock: stationary Move, preserved rotation, inside-site destination and recovery from invalid physics passed.");
     Vec3 down{0,-1,0};Vec3 eye=poses[0].center();eye.y+=5;
     uint64_t selected=0;
     assert(w.pick(eye,down,10,selected) && selected==keys[0]);
@@ -166,5 +212,5 @@ int main() {
     assert(crushed==1 && n==3 && slots.size()==1 && slots[0].rock.key==keys[1]);
     w.act(keys[0],Destroy,{},n);assert(slots.size()==1); // stale selection after compaction
     w.act(keys[1],Destroy,{},n);assert(slots.empty());
-    std::puts("Valley rock pair: hull picking, nearest hit, terrain occlusion, held/overlapping protection, slope placement, fragment queue and stable-key destruction passed (native actions simulated).");
+    std::puts("Rock pair: hull picking, nearest hit, terrain occlusion, held/overlapping protection, slope placement, fragment queue and stable-key destruction passed (native actions simulated).");
 }

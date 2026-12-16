@@ -1,0 +1,25 @@
+{
+  "build": "27397682",
+  "game": {
+    "dirttown.exe": "e9b60553eff875a45072db1b701897813184771be79452bdeaaa447c6cc4c5ef",
+    "data.pack": "33a5d5340f536eb57015924880b116720e0b58479eee9be055ba4ead196287b3"
+  },
+  "runtime": {
+    "DirtyLib": {
+      "version.dll": "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa",
+      "mods/DirtyLib/DirtyLib.dll": "63d75e3a9dd6b9b81988cdc6f3b53e6d8bd41243e65473b81bf4ea532f304e07",
+      "mods/DirtyLib/compatibility.json": "817caae611cc64bf24cd6082ec4e55fabf8615e8bc50a28fd30c9fc0d60e6e09"
+    },
+    "DirtyTools": {
+      "version.dll": "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa",
+      "mods/DirtyTools/DirtyTools.dll": "aa08745986399efa912f9fdc18141f3f164865b7661d24ef44d41234dae6d3ef",
+      "mods/DirtyTools/catalogues/expanded.toml": "48afdd3f599af9225c3a3db44ea7c21df4d224015b41ab00a877a8ee26e2c832",
+      "mods/DirtyTools/catalogues/free.toml": "85bd77ed19ded63e4ecfc4b654a23f4a7d891cd7cc88669a50d02a96e6de6b04",
+      "mods/DirtyTools/catalogues/expanded-free.toml": "f507aeb7e03b660e8d5f61258378311bbe8ccc330c15e48cdc5d5c6df0095a87"
+    }
+  },
+  "zip_sha256": {
+    "DirtyLib": "79dae1b2e111ce654804f4fe503e00ab93ab2f9b7bbb5ef5624d375904f488ba",
+    "DirtyTools": "b95781999ee43e0c3e2de124929ad312cc56c1604ce60965dc1e68bbe41eef52"
+  }
+}

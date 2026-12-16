@@ -27,6 +27,29 @@ Iterate services 1 through `lastService` to build a diagnostics view. A zero ret
 | DISABLED | The player has left an optional service off. |
 | UNSUPPORTED | Do not call this operation on the selected build. |
 
+## Steam staging3 27427751 and 27397682
+
+DirtyLib reports the selected build after it verifies the executable and data pack. A failed file check leaves the build at zero. Settings and timing work locally. Actions and the station wait for the game message thread. The station also needs matching code and an available allocator. Use `offerState` to check each request.
+
+DirtyLib checks the site layout before enabling gameplay. If the check fails, the station can still work. Query each provider and check its return value.
+
+| Service | Staging3 services |
+| --- | --- |
+| Native machines | Dozer, hauler, compactor, large loader with bucket, hooklift with initial cargo, and trailers with a matching spec. Each offer needs its own profile item. |
+| Running gear | Register eight wheel stations for a matching vehicle, mod, root and body list. Stock vehicles keep their own settings. |
+| Solo vehicles | [`vehicle-instances-v1`](VEHICLES.md) covers roster, seat, position, velocity, parent and child links including stock tools, format 2 body poses, wheel contact and load. The wheel owner query remains separate. |
+| [Physics diagnostics](DIAGNOSTICS.md) | Query `DIRTY_SERVICE_WHEEL_DIAGNOSTICS` on the solo game thread. Read a format 2 wheel's hub, roll, supporting body, contact, load, spring and damper. Timing works separately. |
+| [Machinery physics](MACHINERY.md) | Register a wheeled rig, submit per-vehicle lever and payload changes, read cab values and check cutting edge contact. The step provider also serves vehicle axes. |
+| [Model poses](../DEVELOPING.md#per-instance-model-poses) | `DIRTY_SERVICE_MODEL_POSE` reports `REGISTER` until a client attaches the draw provider. Use the owner token inside the callback to change visible parts on one format 2 vehicle. |
+| Cab controls | Use declared lever names on a single format 2 vehicle. Duplicate names and toggles fail. Only a live cab input can receive an override. Seat exit clears that vehicle. Focus loss clears all overrides and blocks new writes. |
+| Terrain and materials | Read and edit plain columns, check material density, and emit through the point outlet. The game uses gravel for roadmix. Check the receipt for partial acceptance. |
+| [Material transfers](MATERIALS.md) | Query `DIRTY_SERVICE_MATERIAL_TRANSFER`. Select loose grains outside their donor and consume them once in the same tick. Prepare the inventory and an interruption marker before the game removes anything. |
+| [Simulation](RUNTIME.md) | Check the native event table for post-springs ticks. The observed table samples on the message thread and can skip ticks. Both require a local solo site for live data. |
+| [Live imports](DROPS.md) | Add a distinct versioned item. Dirt Town loads default controls and saved keys for the new ID. Unsaved key changes delay the refresh. |
+| [Versioned saves](DROPS.md#versioned-saves-on-27397682) | Check `DIRTY_SERVICE_VERSIONED_SAVE`, then `DirtyLib_DropStatusV1` for each required item. DirtyLib verifies each revision on startup and can use a second copy if the working files change or go missing. |
+
+Class-wide axes and save migration stay off. The [simulation SDK](SIMULATION.md) planner reports limits for each route.
+
 ## Steam staging2 27314317
 
 The site adapter requires revision `4b79ec0bbdee` and the selected game profile's routine checks. The 27290801 edition retains station and running gear support. The legacy 27267753 native simulation contract stays separate.
