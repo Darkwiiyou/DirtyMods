@@ -1,5 +1,7 @@
 # Shared machinery on 27397682 and 27267753
 
+For road drives on 27427751, use the [road API](ROAD.md) for steering pivots, a fifth axle or a rigid Tipper cradle.
+
 `DirtyLib_GetMachineryAPI(1)` supplies the optional `machinery-physics-v1` table in `dirtymachinery.h`. Check its version and size. The existing base, vehicle, terrain and runtime tables are unchanged. The executable fingerprint must match before either native hook can install. Unknown or already-owned hook locations fail closed; no chaining over another loader is attempted.
 
 Register immutable specifications on a startup worker after the runtime service reports ready. `registerRig` owns native drive inputs and payload updates for one vehicle class. `registerGear` owns wheel assembly for one class and profile-mod ID. Repeating the same specification and owner is idempotent. A different owner or changed specification is rejected; changing geometry or tuning requires relaunch. Each service accepts up to 64 registrations. Specifications are copied, and contain names, dimensions and limits rather than callbacks or engine pointers.

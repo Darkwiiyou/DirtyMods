@@ -4,6 +4,8 @@
 
 Close Dirt Town, extract all of `DirtyLib-v1-27427751.zip` and run `Install.cmd`. The installer checks the game, data pack and loader before it writes files. It backs up each file it replaces and keeps your settings and vehicle revisions. Use a separate test site. Use the matching DirtyTools 27427751 package if you want both mods.
 
+On 27427751, Format 2 mods can [register steering hubs, a fifth driven axle and a rigid Tipper cradle](sdk/ROAD.md). The cradle holds a seated Tipper during recovery. The mod controls the hook.
+
 On 27427751, mods can [add vehicle panel rows and equip a Format 2 hull with drum packing](sdk/PACKING.md). Asphalt smoothing defaults to off. These features still need a live drive.
 
 For new vehicles on 27427751, 27397682 or 27314317, start with the [Native Simulation SDK](sdk/SIMULATION.md). Choose a whole native family or a custom format-2 profile, validate the layout and publish an additional machine. For custom chassis collision, see [per-body `hull = true` and ground support](sdk/SIMULATION_PROFILES.md#chassis-collision-and-soil-contact). Existing station clients can keep their current registration.

@@ -205,6 +205,9 @@ uintptr_t attachedTo(const Instance& child) {
     if(!child.definition){
         if(!currentProfile() || !game::ReadAt(child.machine,table))return 0;
         if(table!=image+site3::trailerTable && table!=image+site3::bucketTable &&
+#ifndef DIRTYLIB_27397682
+           table!=image+site3::tipperTable &&
+#endif
            table!=image+site3::toolTable)return 0;
     }
     return game::ReadAt(child.machine+(currentProfile()?site3::parent:0xfc8),parent)?parent:0;

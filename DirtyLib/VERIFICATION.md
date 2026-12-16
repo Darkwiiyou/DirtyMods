@@ -6,6 +6,12 @@ Run `Build.cmd` for the native tests and `Build.cmd --check-core "<game folder>"
 
 The offline suite passed for the new station, vehicle, terrain, material and save layouts. It checks the game and pack hashes, rejects altered code and tests the 376-byte material rows. Gameplay still needs a local drive, a station delivery, a terrain edit and a save and reload. Results below cover older builds.
 
+### Road wheels and Tipper cradle
+
+The [road tests](tests/road_27427751.hpp) check ownership, invalid specs, identity, contact order, mesh bindings, four and five axles, yaw in the frame's coordinates, folded arms and seat tolerances. The vehicle fixture also checks the stock Tipper parent link.
+
+In an isolated 27427751 physics world, five driving traces matched the private v6 reference byte for byte. They covered the automatic gearbox, acceleration and braking, three center-axle tests and turns in both directions. The older v1 shift check expects first gear immediately after reverse. Both v6 runs passed through second before first. Three more trials started with an empty stock Tipper on the rails. They covered turns, a 55 degree tip, recovery with a new position and heading, arm release and removing each machine first. These trials did not test pickup, a loaded Tipper or a save reload. An open hook can lose the bar during set-down after the cradle releases it.
+
 ### Vehicle panel and drum packing
 
 The [vehicle tests](tests/roller_27427751.hpp) use simulated shape lists, soil, panel calls and body IDs. They check all 1,024 contact combinations for the 240X drum, crosspiece and skids, duplicate cells, pressure, seat and owner changes, packing states, layer preservation, blocked regions, volume and rollback. The [core test](tests/core_staging3.inl) checks the installed instructions and rejects altered copies.

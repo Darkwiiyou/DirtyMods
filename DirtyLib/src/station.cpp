@@ -374,5 +374,6 @@ extern "C" __declspec(dllexport) int DirtyLib_RegisterModelPose(uint32_t abi, in
 }
 #include "native_packing.h"
 #include "native_vehicle_panel.h"
+#include "native_road.h"
 #include "capabilities.inl"
 #include "simulation.inl"

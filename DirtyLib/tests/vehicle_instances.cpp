@@ -70,6 +70,7 @@ uintptr_t Fn(const Code& c){return materialGrid&&(&c==&B().cell_at||&c==&B().put
 
 #ifndef DIRTYLIB_27397682
 #include "roller_27427751.hpp"
+#include "road_27427751.hpp"
 #endif
 int main(){
     auto api=DirtyLib_GetVehicleAPI(1);
@@ -671,6 +672,7 @@ int main(){
 #ifndef DIRTYLIB_27397682
     seatIndex=0;tick(120);
     rollerTest::exercise(pairs.data()+224,entries[1]);
+    roadTest::exercise();
     seatIndex=1;
 #endif
     // Native trailer and hauler have no format 2 definition. Only a trailer
@@ -681,6 +683,11 @@ int main(){
     writeAt(second.data(),0xff0,machines[0]);
     a=api->atSlot(0);b=api->atSlot(1);
     assert(a && b && api->attachment(a,1)==b && api->attachment(b,0)==a);
+#ifndef DIRTYLIB_27397682
+    writeAt(second.data(),0,image+site3::tipperTable);
+    assert(api->attachment(a,1)==b && api->attachment(b,0)==a);
+    writeAt(second.data(),0,image+site3::trailerTable);
+#endif
     writeAt(second.data(),0xff0,uintptr_t(0));
     assert(!api->attachment(a,1)&&!api->attachment(b,0));
     writeAt(second.data(),0xff0,machines[0]);writeAt(second.data(),0,image+0x1f04670);

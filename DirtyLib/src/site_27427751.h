@@ -39,6 +39,7 @@ constexpr size_t gearTune = 0xa78;
 constexpr unsigned char profileStack = 0xe8;
 constexpr uintptr_t vehicleTable=0x1f273d0, step=0x1f1f00;
 constexpr uintptr_t bucketTable=0x1f26a10, toolTable=0x1f27c70, trailerTable=0x1f2a060;
+constexpr uintptr_t tipperTable=0x1f2ab10;
 constexpr size_t parent=0xff0;
 constexpr size_t definition=0x1970, bodies=0x1980, contacts=0xf20, controls=0xa30;
 constexpr uintptr_t parseFolders=0x465360, boardGuard=0x20792c0, boardRows=0x20792e0;

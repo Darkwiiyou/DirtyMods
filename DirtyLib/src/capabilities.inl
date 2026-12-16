@@ -67,6 +67,13 @@ int query(uint32_t service,DirtyCapability* out){
             result(DIRTY_CAP_REGISTER,"Register running gear to attach the provider");
     }
     if(!legacy&&!staging)return result(DIRTY_CAP_UNSUPPORTED,"Station edition without a solo site adapter");
+    if(service==DIRTY_SERVICE_ROAD_WHEELS||service==DIRTY_SERVICE_TIPPER_CRADLE){
+        if(!dirtyroad::supported())return result(DIRTY_CAP_UNSUPPORTED,"Requires the verified 27427751 road adapter");
+        int provider=service==DIRTY_SERVICE_ROAD_WHEELS?dirtyroad::wheels.provider.load():dirtyroad::cradles.provider.load();
+        if(provider<0)return result(DIRTY_CAP_CONFLICT,"Road adapter could not attach");
+        if(provider>0)return result(DIRTY_CAP_READY,"Provider installed. Check registration for each class");
+        return result(DIRTY_CAP_REGISTER,"Register a Format 2 vehicle with the road API");
+    }
     if(service==DIRTY_SERVICE_VEHICLE_PANEL||service==DIRTY_SERVICE_PACKING){
         const bool packing=service==DIRTY_SERVICE_PACKING;
         if(!dirtywork::supported()||(packing&&!site3::machineryEnabled))
