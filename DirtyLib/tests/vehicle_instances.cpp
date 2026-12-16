@@ -6,7 +6,7 @@
 #include <cassert>
 
 namespace {
-std::vector<char> siteMemory(0x20000),first(0x2500),second(0x2500),replacement(0x1200);
+std::vector<char> siteMemory(0x26000),first(0x2500),second(0x2500),replacement(0x1200);
 std::vector<char> definition(0xb00),control(0xb0),registry(0x50);
 std::array<char,128> body{};
 std::array<float,2> loads{1200,2400};
@@ -68,6 +68,9 @@ bool GroundHeight(double,double,float&){return false;}
 uintptr_t Fn(const Code& c){return materialGrid&&(&c==&B().cell_at||&c==&B().put_cell)?1:0;}
 }
 
+#ifndef DIRTYLIB_27397682
+#include "roller_27427751.hpp"
+#endif
 int main(){
     auto api=DirtyLib_GetVehicleAPI(1);
     auto diagnostics=DirtyLib_GetDiagnosticsAPI(1);
@@ -665,6 +668,11 @@ int main(){
     assert(diagnostics->timing(DPROF_PAYLOAD,&timing)&&timing.calls>=8);
     puts("PASS staging3 machinery: cab, contacts, ownership, preflight, rotated inertia, split suspension, twins and expiry");
 
+#ifndef DIRTYLIB_27397682
+    seatIndex=0;tick(120);
+    rollerTest::exercise(pairs.data()+224,entries[1]);
+    seatIndex=1;
+#endif
     // Native trailer and hauler have no format 2 definition. Only a trailer
     // can supply the parent field. A detached or foreign child must not match.
     ++walker;tick(108);

@@ -99,6 +99,16 @@ void checkSiteImage(uintptr_t base) {
 #ifndef DIRTYLIB_27397682
     check(trailerChecks,site3::trailersMatch);
     assert(site3::trailersMatch(base));
+    constexpr uintptr_t panelChecks[]={roller274::panel,roller274::row,roller274::translate,
+        0x136f547,0x136f68a,0x136f96a,0x137803e,0x13788cd,0x1373cd8,0x1377d36,0x136d30c,0x136c34c};
+    constexpr uintptr_t packingChecks[]={roller274::bodies,roller274::packer,roller274::wetness,
+        0x120d714,0x11846ef,0x1188390,0x1185bf2,0x1184f9f,0x1185b10,0x1185bd6,0x1185f52,
+        roller274::packCall-2,0x115821f,0x1158588,0x1372e13,0x1372e63,0x1184880,0x1188cae,
+        0x1185056,0x1157e11,0x1157e38,0x1157e47};
+    check(panelChecks,roller274::panelMatch);
+    check(packingChecks,roller274::packingMatch);
+    assert(roller274::panelMatch(base)&&roller274::packingMatch(base));
+    puts("PASS vehicle panel and body packing code checks, rejected altered instructions");
 #endif
 
     // A pending edit defers the refresh without changing the cached revision.

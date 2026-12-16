@@ -40,7 +40,9 @@
     "additive-simulation-sdk-v1",
     "versioned-item-id-v1",
     "versioned-save-v1",
-    "simulation-events-v1"
+    "simulation-events-v1",
+    "vehicle-panel-v1",
+    "body-packing-v1"
   ],
   "capabilities": [
     "settings",

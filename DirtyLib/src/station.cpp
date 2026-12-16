@@ -372,5 +372,7 @@ extern "C" __declspec(dllexport) int DirtyLib_RegisterModelPose(uint32_t abi, in
     if (dirtycore::candidate && (!dirtycore::awaitSite() || !dt10tracks::profileAvailable())) return 0;
     return dt10tracks::observe(abi,nodes,primitives,marker,name,callback);
 }
+#include "native_packing.h"
+#include "native_vehicle_panel.h"
 #include "capabilities.inl"
 #include "simulation.inl"

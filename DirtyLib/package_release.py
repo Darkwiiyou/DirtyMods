@@ -19,7 +19,7 @@ EXPORTS = {"DirtyLib_" + name for name in (
     "GetAPI", "GetCapabilityAPI", "GetSimulationAPI", "GetVehicleAPI", "GetTerrainAPI", "GetMaterialAPI", "GetMachineryAPI",
     "GetRuntimeAPI", "GetObservedRuntimeAPI", "GetOutletAPI", "GetWheelOwnerV1", "RegisterMachineOfferV1",
     "RegisterLargeLoaderV1", "RegisterHaulerV1", "RegisterHookliftV1", "RegisterTrailerOfferV1",
-    "GetDiagnosticsAPI", "NativeFamilyVariantV1", "RequestDeliveryV1",
+    "GetDiagnosticsAPI", "GetVehiclePanelAPI", "GetPackingAPI", "NativeFamilyVariantV1", "RequestDeliveryV1",
     "RegisterNativeFamilyV1", "DropStatusV1", "GetActionAPI", "RegisterModelPose", "ModelPoseOwner",
 )}
 

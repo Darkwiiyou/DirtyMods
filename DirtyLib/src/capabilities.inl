@@ -67,6 +67,14 @@ int query(uint32_t service,DirtyCapability* out){
             result(DIRTY_CAP_REGISTER,"Register running gear to attach the provider");
     }
     if(!legacy&&!staging)return result(DIRTY_CAP_UNSUPPORTED,"Station edition without a solo site adapter");
+    if(service==DIRTY_SERVICE_VEHICLE_PANEL||service==DIRTY_SERVICE_PACKING){
+        const bool packing=service==DIRTY_SERVICE_PACKING;
+        if(!dirtywork::supported()||(packing&&!site3::machineryEnabled))
+            return result(DIRTY_CAP_UNSUPPORTED,"Needs the matching 27427751 solo adapter");
+        const int provider=packing?dirtypacking::provider.load():dirtypanel::provider.load();
+        if(provider<0)return result(DIRTY_CAP_CONFLICT,"Native routine changed or in use");
+        if(!provider)return result(DIRTY_CAP_REGISTER,"Submit for the seated vehicle to attach");
+    }
     if(!staging&&(service==DIRTY_SERVICE_OUTLET||service==DIRTY_SERVICE_WHEEL_OWNER))
         return result(DIRTY_CAP_UNSUPPORTED,"Requires a staging station profile");
     if(service==DIRTY_SERVICE_SIMULATION){
@@ -98,11 +106,11 @@ int query(uint32_t service,DirtyCapability* out){
         if(!dirtyvehicles::revisionMatches())return result(DIRTY_CAP_CONFLICT,"Site profile revision or anchor check failed");
         return result(DIRTY_CAP_SOLO_SITE,"A loaded local solo site is required");
     }
-    if(service==DIRTY_SERVICE_TERRAIN||service==DIRTY_SERVICE_MATERIAL_PROPERTIES||
+    if(service==DIRTY_SERVICE_TERRAIN||service==DIRTY_SERVICE_PACKING||service==DIRTY_SERVICE_MATERIAL_PROPERTIES||
        service==DIRTY_SERVICE_MATERIAL_TRANSFER||service==DIRTY_SERVICE_OUTLET){
         if(dirtyterrain::current()!=DTERR_OK)return result(DIRTY_CAP_CONFLICT,"Site grid or ledger unavailable");
         if(dirtyterrain::context.poisoned)return result(DIRTY_CAP_CONFLICT,"Terrain rollback failed; reload the site");
-        if(service!=DIRTY_SERVICE_TERRAIN){
+        if(service!=DIRTY_SERVICE_TERRAIN&&service!=DIRTY_SERVICE_PACKING){
             dirtymaterials::Catalog catalog;
             if(!dirtymaterials::readCatalog(catalog))return result(DIRTY_CAP_CONFLICT,"Material density calibration unavailable");
         }

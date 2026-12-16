@@ -6,6 +6,12 @@ Run `Build.cmd` for the native tests and `Build.cmd --check-core "<game folder>"
 
 The offline suite passed for the new station, vehicle, terrain, material and save layouts. It checks the game and pack hashes, rejects altered code and tests the 376-byte material rows. Gameplay still needs a local drive, a station delivery, a terrain edit and a save and reload. Results below cover older builds.
 
+### Vehicle panel and drum packing
+
+The [vehicle tests](tests/roller_27427751.hpp) use simulated shape lists, soil, panel calls and body IDs. They check all 1,024 contact combinations for the 240X drum, crosspiece and skids, duplicate cells, pressure, seat and owner changes, packing states, layer preservation, blocked regions, volume and rollback. The [core test](tests/core_staging3.inl) checks the installed instructions and rejects altered copies.
+
+Live verification remains open. Use an opted-in vehicle without its old packing edits. Check both panel passes for clipping, raise the drum and rest a skid on the ground, then compare a pass with vibration off and on. Check a tilted asphalt strip with smoothing off and on. Verify unchanged concrete, steering, range, lift and tilt. Switch seats and reload the site. Record the panel, the contact count and the leveling result.
+
 ## Steam staging3 27397682 (2d4db417ddf2)
 
 Run `Build.cmd --check-core "<game folder>"` from DirtyLib to build the DLL and run the [core test](tests/core_27397682.cpp). It maps the game file as read-only data and checks both SHA-256 hashes. Omit the folder to run just the synthetic checks. Neither path starts Dirt Town.
