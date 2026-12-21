@@ -11,7 +11,7 @@ void Log(const char*, ...) {}
 namespace {
 // Reproduce the first frame after Loading Machines without running the game.
 // Check the actual image tables separately from the synthetic dispatch below.
-enum class StagingLayout { Staging27290801 = 0, Staging27314317 = 1, Staging27345207 = 2, Staging27397682 = 3, Staging27427751 = 4 };
+enum class StagingLayout { Staging27290801 = 0, Staging27314317 = 1, Staging27345207 = 2, Staging27397682 = 3, Staging27427751 = 4, Staging27535554 = 5 };
 
 bool CheckPosition(const void* image, const game::Build& b, StagingLayout layout) {
     const auto* base = static_cast<const unsigned char*>(image);
@@ -20,10 +20,10 @@ bool CheckPosition(const void* image, const game::Build& b, StagingLayout layout
     const unsigned gen = static_cast<unsigned>(layout);
     // 27290801: 23. 27314317: 24. 27345207 live vptrs gained 4 leading slots, so 28.
     const auto slot = gen >= 3 ? 30u : gen >= 2 ? 28u : gen >= 1 ? 24u : 23u;
-    const uintptr_t walkerTable[] = {0x1DC36C0, 0x1DD49C0, 0x1E442F0, 0x1F04C70, 0x1F29A10};
-    const uintptr_t walkerFn[] = {0x1A4E500, 0x1A5F040, 0x1AC7640, 0x1B76D40, 0x1B99D80};
-    const uintptr_t importTable[] = {0x1DC18C0, 0x1DD2B20, 0x1E421A0, 0x1F02630, 0x1F273D0};
-    const uintptr_t importFn[] = {0x1A3F210, 0x1A4FD10, 0x1AB7C40, 0x1B66E60, 0x1B89E80};
+    const uintptr_t walkerTable[] = {0x1DC36C0, 0x1DD49C0, 0x1E442F0, 0x1F04C70, 0x1F29A10, 0x1F41F30};
+    const uintptr_t walkerFn[] = {0x1A4E500, 0x1A5F040, 0x1AC7640, 0x1B76D40, 0x1B99D80, 0x1BE01D0};
+    const uintptr_t importTable[] = {0x1DC18C0, 0x1DD2B20, 0x1E421A0, 0x1F02630, 0x1F273D0, 0x1F3F870};
+    const uintptr_t importFn[] = {0x1A3F210, 0x1A4FD10, 0x1AB7C40, 0x1B66E60, 0x1B89E80, 0x1BD0400};
     const auto getter = [&](uintptr_t table, uintptr_t rva) {
         uintptr_t target;
         std::memcpy(&target, base + table + slot * sizeof(target), sizeof(target));
@@ -47,6 +47,7 @@ bool CheckPosition(const void* image, const game::Build& b, StagingLayout layout
     Getter** machines[18]{};
     machines[17] = &walker;
     Getter*** span[] = {machines, machines + 18, machines + 18};
+    if (b.counted_arrays) span[1] = span[2] = reinterpret_cast<Getter***>(18);
     std::vector<unsigned char> session(0x30000);
     const size_t first = 17;
     std::memcpy(session.data() + b.walker_base, &first, sizeof(first));
@@ -55,11 +56,19 @@ bool CheckPosition(const void* image, const game::Build& b, StagingLayout layout
     game::Vec3 pos{};
     const bool ok = game::PlayerMachine() == 17 && game::MachinePos(game::PlayerMachine(), pos) &&
                     pos.x == 12.5 && pos.y == 3.25 && pos.z == -7.75 && !game::MachinePos(18, pos);
+    if (b.counted_arrays) {
+        size_t invalid=19;
+        std::memcpy(session.data()+b.machines+8,&invalid,sizeof invalid);
+        if (game::MachineCount()) return false;
+    }
     game::PreviewSession(0);
     return ok;
 }
 
 bool CheckStagingLayout(const void* image, const game::Build& b, StagingLayout layout) {
+    if (layout == StagingLayout::Staging27535554)
+        return b.counted_arrays && b.creative_pipe_slot == 76 && b.creative_pipe_setter.rva == 0x4D48E0 &&
+               b.material_stride == 0x178 && b.formatDrive.definition == 0x1D70;
     if (layout == StagingLayout::Staging27427751) {
         return b.creative_pipe_slot == 76 && b.creative_pipe_setter.rva == 0x49E960 &&
                b.material_stride == 0x178 && b.formatDrive.definition == 0x1970;
@@ -203,7 +212,10 @@ int wmain(int argc, wchar_t** argv) {
         const auto& b = game::B();
         StagingLayout layout = StagingLayout::Staging27290801;
         bool checkLayout = false;
-        if (std::strcmp(b.id, "a6b08be93651") == 0) {
+        if (std::strcmp(b.id, "8bc760ee0dcf") == 0) {
+            layout = StagingLayout::Staging27535554;
+            checkLayout = true;
+        } else if (std::strcmp(b.id, "a6b08be93651") == 0) {
             layout = StagingLayout::Staging27427751;
             checkLayout = true;
         } else if (std::strcmp(b.id, "2d4db417ddf2") == 0) {

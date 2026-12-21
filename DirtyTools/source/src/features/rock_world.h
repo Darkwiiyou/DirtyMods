@@ -53,8 +53,10 @@ struct World {
     Planes* (*shapePlanes)(Planes*,int,const float*,const float*);
     Points* (*shapePoints)(Points*,int,const float*,const Span*);
 
+    bool counted = false;
     bool bind() {
         const auto& b=game::B();
+        counted=b.counted_arrays;
         session=game::Session(); physics=session+b.physics; registry=session+b.rocks; queue=session+b.rock_queue;
         find=reinterpret_cast<decltype(find)>(game::Fn(b.rock_find));
         pose=reinterpret_cast<decltype(pose)>(game::Fn(b.rock_pose));
@@ -70,9 +72,13 @@ struct World {
     }
 
     static constexpr size_t stride=0x480;
-    bool list(Span& s) const { return game::ReadAt(registry,s) && s.valid(stride,200000); }
+    bool normalize(Span& s,size_t bytes) const {
+        return game::ArrayBounds(counted,s.first,s.last,s.cap,bytes);
+    }
+    bool list(Span& s) const { return game::ReadAt(registry,s) && normalize(s,stride) && s.valid(stride,200000); }
     bool at(const Span& s,size_t i,Rock& r) const {
-        return i<(s.last-s.first)/stride && game::ReadAt(s.first+i*stride,r);
+        return i<(s.last-s.first)/stride && game::ReadAt(s.first+i*stride,r) &&
+               normalize(r.vertices,16) && normalize(r.planes,16);
     }
     bool resolve(uint64_t key,int& index,Rock& rock) const {
         Span s;
@@ -167,7 +173,12 @@ inline const char* World::fit(const Rock& rock,Pose& matrix,Vec3 target,float ya
         axis[0]=float(c*x+s*z); axis[2]=float(c*z-s*x);
     }
     if (!rock.vertices.valid(16,32)) return "Rock shape unavailable.";
-    shapePoints(&points,rock.shape,rock.half,&rock.vertices);
+    auto vertices=rock.vertices;
+    if (counted) {
+        vertices.last=(vertices.last-vertices.first)/16;
+        vertices.cap=(vertices.cap-vertices.first)/16;
+    }
+    shapePoints(&points,rock.shape,rock.half,&vertices);
     if (points.count<4||points.count>32) return "Rock shape unavailable.";
     double x0,z0,x1,z1;
     if (!game::MapRect(x0,z0,x1,z1)) return "Site bounds unavailable.";
@@ -203,10 +214,10 @@ inline const char* World::act(uint64_t key,int action,Vec3 target,int& pieces,fl
         if (!validPose(matrix)) return "Move the rock to restore its physics position before breaking.";
         if (!isolated(key,matrix.center())) return "Move the rock clear of its neighbor before breaking.";
         Span before{},after{};
-        if (!game::ReadAt(queue,before)||!before.valid(0x4e0,200000)) return "Fragment queue unavailable.";
+        if (!game::ReadAt(queue,before)||!normalize(before,0x4e0)||!before.valid(0x4e0,200000)) return "Fragment queue unavailable.";
         Crush options;
         crush(session,matrix.origin,&options);
-        if (!game::ReadAt(queue,after)||!after.valid(0x4e0,200000)) return "Crusher ran. Fragment count unavailable.";
+        if (!game::ReadAt(queue,after)||!normalize(after,0x4e0)||!after.valid(0x4e0,200000)) return "Crusher ran. Fragment count unavailable.";
         auto delta=int((after.last-after.first)/0x4e0)-int((before.last-before.first)/0x4e0);
         if (find(session,key)>=0) return "The crusher left this rock intact.";
         pieces=std::max(0,delta);

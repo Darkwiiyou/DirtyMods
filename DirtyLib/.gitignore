@@ -1,0 +1,5 @@
+/build/
+/Releases/
+/version.dll
+/tests/__pycache__/
+/tests/valley-*.bin

@@ -1,5 +1,7 @@
 # DirtyLib v1 for Dirt Town
 
+**Staging3 27535554 solo test build.** Close Dirt Town, extract DirtyLib-v1-27535554.zip and run Install.cmd. The [manifest](compatibility-27535554.json) and [capability table](sdk/CAPABILITIES.md) cover the station, vehicle families, simulation, terrain, materials and live imports. The DLL verifies both game files and checks each native layout before use. Keep the revisions and saved-revisions folders with any save that uses live imports. Delivery, driving and reload passed on a disposable Valley site. Back up your saves before updating. See [verification](VERIFICATION.md) for test coverage. The older packages below require their original game builds.
+
 **Staging3 27427751, test build.** DirtyLib checks the game and data pack against [the build manifest](compatibility-27427751.json). It supports station offers, native vehicle families, running gear, live imports and solo simulation. See [service limits](sdk/CAPABILITIES.md) and [test results](VERIFICATION.md) before using this build.
 
 Close Dirt Town, extract all of `DirtyLib-v1-27427751.zip` and run `Install.cmd`. The installer checks the game, data pack and loader before it writes files. It backs up each file it replaces and keeps your settings and vehicle revisions. Use a separate test site. Use the matching DirtyTools 27427751 package if you want both mods.

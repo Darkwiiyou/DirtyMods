@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <cassert>
 #include <cstddef>
+#include "staging3.h"
 #include "../src/native_family_dispatch.h"
 
 namespace dirtycore { bool matchesImage(uintptr_t){return false;} }

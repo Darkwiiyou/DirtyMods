@@ -46,6 +46,15 @@ namespace game {
     template <class T> bool WriteAt(uintptr_t addr, const T& v) { return addr && CopyOut(addr, &v, sizeof v); }
     template <class T> bool Read(uintptr_t offset, T& v) { return Session() && ReadAt(Session() + offset, v); }
     template <class T> bool Write(uintptr_t offset, const T& v) { return Session() && WriteAt(Session() + offset, v); }
+    template<size_t N> bool ReadArrayAt(uintptr_t at, uintptr_t (&bounds)[N], size_t stride) {
+        static_assert(N == 2 || N == 3);
+        if (!ReadAt(at, bounds)) return false;
+        if constexpr (N == 3) return ArrayBounds(B().counted_arrays,bounds[0],bounds[1],bounds[2],stride);
+        return ArrayEnd(B().counted_arrays,bounds[0],bounds[1],stride);
+    }
+    template<size_t N> bool ReadArray(uintptr_t offset, uintptr_t (&bounds)[N], size_t stride) {
+        return Session() && ReadArrayAt(Session()+offset, bounds, stride);
+    }
     inline bool ReadDouble(uintptr_t offset, double& v) { return Read(offset, v); }
     inline bool WriteDouble(uintptr_t offset, double v) { return Write(offset, v); }
 

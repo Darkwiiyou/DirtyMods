@@ -35,6 +35,7 @@ bool requested=false;
 bool currentProfile(){return stationLayout==&stationStaging3;}
 size_t definitionOffset(){return currentProfile()?site3::definition:staging?0x1068:0x1048;}
 size_t bodyOffset(){return currentProfile()?site3::bodies:0x1078;}
+size_t bodyStride(){return currentProfile()?site3::bodyStride:224;}
 size_t contactOffset(){return currentProfile()?site3::contacts:0xf18;}
 uintptr_t profileTable(){return image+(currentProfile()?site3::vehicleTable:0x1dd2b20);}
 bool revisionMatches() {
@@ -102,8 +103,8 @@ uintptr_t registeredDefinition(uintptr_t machine,char (&type)[81]) {
         auto registry=reinterpret_cast<const char*(*)()>(image+stationLayout->items)();
 #endif
         if(!registry)return 0;
-        auto items=*reinterpret_cast<const Vector<VehicleItem>*>(registry+(currentProfile()?stationStaging3.itemsOffset:0x18));
-        if(!validRange(items,4096))return 0;
+        Vector<VehicleItem> items{};
+        if(!decodeRows(registry+(currentProfile()?stationStaging3.itemsOffset:0x18),4096,items))return 0;
         if(!currentProfile()){
             for(auto item=items.begin;item!=items.end;++item)
                 if(item->definition==definition && matches(item->id,type))return definition;
@@ -226,7 +227,7 @@ DirtyVehicle attachment(DirtyVehicle id,int32_t direction) {
 }
 bool span(uintptr_t machine,uintptr_t offset,size_t stride,int index,uintptr_t& address) {
     uintptr_t bounds[3]{};
-    if(index<0 || !game::ReadAt(machine+offset,bounds) || !bounds[0] ||
+    if(index<0 || !game::ReadArrayAt(machine+offset,bounds,stride) || !bounds[0] ||
        bounds[1]<bounds[0] || bounds[2]<bounds[1]) return false;
     auto bytes=bounds[1]-bounds[0];
     if(bytes%stride || bytes>4096*stride || size_t(index)>=bytes/stride) return false;
@@ -238,7 +239,7 @@ bool readPose(uintptr_t machine,int index,DirtyVehiclePose& out) {
     // Staging builds store synchronized axes and world position on each body.
     // See tests/factory_27290801.hpp, including raised and dumped poses.
     if(staging){
-        if(!span(machine,bodyOffset(),224,index,entry))return false;
+        if(!span(machine,bodyOffset(),bodyStride(),index,entry))return false;
         float axes[3][4]{};
         DirtyVehicleVec p{};
         if(!game::ReadAt(entry+0x20,axes)||!game::ReadAt(entry+0x60,p)||
@@ -287,7 +288,7 @@ int velocity(DirtyVehicle id,DirtyVehicleVec* out) {
 bool readWheel(uintptr_t machine,int index,DirtyWheelContact& out) {
     uintptr_t contact=0,normal=0;
     uint8_t touching=0;float load=0;
-    if(!span(machine,0x418,1,index,contact) || !span(machine,0x128,sizeof(float),index,normal) ||
+    if(!span(machine,currentProfile()?site3::touchArray:0x418,1,index,contact) || !span(machine,0x128,sizeof(float),index,normal) ||
        !game::ReadAt(contact,touching) || !game::ReadAt(normal,load) || !std::isfinite(load)) return false;
     if(currentProfile() && (touching>1 || load<0))return false;
     out={touching!=0,load};
@@ -301,19 +302,20 @@ int wheel(DirtyVehicle id,int32_t index,DirtyWheelContact* out) {
 // The resolved value index is for reads. A drive channel must be a lever.
 int cabChannel(uintptr_t definition,const char* name,int* resolved=nullptr) {
     uintptr_t rows[3]{};
-    if(!definition||!game::ReadAt(definition+(currentProfile()?site3::controls:0x6c0),rows)||!rows[0]||rows[1]<rows[0]||rows[2]<rows[1])return -1;
+    const size_t stride=game::B().counted_arrays?0xf8:0xb0;
+    if(!definition||!game::ReadArrayAt(definition+(currentProfile()?site3::controls:0x6c0),rows,stride)||!rows[0]||rows[1]<rows[0]||rows[2]<rows[1])return -1;
     const auto size=rows[1]-rows[0];
-    if(!name||!size||size%0xb0||size>32*0xb0)return -1;
+    if(!name||!size||size%stride||size>32*stride)return -1;
     if(currentProfile()){
         int channel=-1;
-        for(size_t i=0;i<size/0xb0;++i){
-            auto at=rows[0]+i*0xb0;
+        for(size_t i=0;i<size/stride;++i){
+            auto at=rows[0]+i*stride;
             GameString id{}; char text[33]{}; unsigned char toggle=0;
             if(!game::ReadAt(at,id)||!id.data||!id.length||id.length>=sizeof(text)||
                !game::CopyIn(uintptr_t(id.data),text,id.length)||!game::ReadAt(at+0x41,toggle))return -1;
             if(id.length==strlen(name)&&!memcmp(text,name,id.length)){
                 if(channel>=0||(!resolved&&toggle))return -1;
-                if(resolved&&!game::ReadAt(at+0xa8,*resolved))return -1;
+                if(resolved&&!game::ReadAt(at+(game::B().counted_arrays?0xc8:0xa8),*resolved))return -1;
                 channel=int(i);
             }
         }

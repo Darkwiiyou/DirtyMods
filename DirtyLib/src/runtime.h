@@ -78,10 +78,17 @@ void service() {
         if (listings.empty() && !drops::enabled()) return;
     }
     auto board=stationBoard();
-    auto table=board.rows ? reinterpret_cast<Vector<Offer>*(*)()>(image+stationLayout->catalogue)() : nullptr;
+    auto raw=board.rows ? reinterpret_cast<Vector<Offer>*(*)()>(image+stationLayout->catalogue)() : nullptr;
+    Vector<Offer> view{};
+    auto table=raw;
+    if (stationLayout->counted) {
+        if (!decodeRows(raw,1024,view)) return;
+        table=&view;
+    }
     const bool defer=GetModuleHandleW(L"DirtyTools.dll") && transientFree(table,false) && !freeProfile();
     if(board.rows && validOffers(table) && !defer && stagingStation() && drops::enabled()){
         drops::scan(board);
+        if(stationLayout->counted && !decodeRows(raw,1024,view))return;
         // Refresh once per batch, outside the registry lock.
         if(staging3 && drops::controlsPending){
             dirtyvehicles::World world;
@@ -128,6 +135,7 @@ void service() {
             if(logFile){fprintf(logFile,"%s / %s: %s\n",row.owner.c_str(),row.id.c_str(),status); fflush(logFile);}
         }
     }
+    if(stationLayout->counted) encodeRows(raw,view);
     if(!staging3 && board.rows && !defer) publishProfileOffers(board);
 }
 LRESULT CALLBACK onMessage(int code,WPARAM w,LPARAM l) {

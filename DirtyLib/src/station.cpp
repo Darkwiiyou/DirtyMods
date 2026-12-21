@@ -97,6 +97,7 @@ struct StationLayout {
     uintptr_t catalogue, shipments, board, insert, items, initialized;
     size_t itemsOffset = 0x18;
     uint32_t build = 0;
+    bool counted = false;
 };
 constexpr StationLayout station67753{1796842308,34783232,0xdeef0,0x1287400,0x48bb10,0x1b47440,0x3afcc0,0x1ebcc80,0x18,27267753};
 constexpr StationLayout station90801{1796913938,35074048,0xdf740,0x12c6920,0x4c2d50,0x1b872c0,0x3e6fb0,0x1f03c40,0x18,27290801};
@@ -105,7 +106,7 @@ constexpr StationLayout station45207{1797100152,35631104,0xe5b40,0x133b8e0,0x50b
 constexpr StationLayout stationStaging3{
     game::staging3::timestamp, game::staging3::imageSize, game::staging3::profile.catalogue.rva,
     game::staging3::profile.ship_list.rva, site3::boardEntry, game::staging3::profile.tree_insert.rva,
-    site3::itemsEntry, site3::itemsGuard, 0x30, game::staging3::steamBuild
+    site3::itemsEntry, site3::itemsGuard, 0x30, game::staging3::steamBuild, game::staging3::profile.counted_arrays
 };
 const StationLayout* stationLayout=nullptr;
 uint32_t selectedBuild() {
@@ -136,6 +137,7 @@ bool ensureAxisProvider() {
     static const bool available=installGradeSensors();
     return available;
 }
+template<class T> bool decodeRows(const void*,size_t,Vector<T>&);
 #include "vehicles.h"
 #include "native_machinery.h"
 #include "native_runtime.h"
@@ -151,11 +153,35 @@ template<class T> bool validRange(const Vector<T>& rows, size_t limit) {
            (end - first) % sizeof(T) == 0 && (capacity - first) % sizeof(T) == 0 &&
            (end - first) / sizeof(T) <= limit;
 }
+// Convert only at the game boundary. All reconciliation uses checked pointer ranges.
+template<class T> struct Counted { T* data; size_t count, capacity; };
+static_assert(sizeof(Counted<Offer>) == sizeof(Vector<Offer>));
+template<class T> bool decodeRows(const void* raw, size_t limit, Vector<T>& rows) {
+    if (!raw) return false;
+    if (!stationLayout || !stationLayout->counted) {
+        memcpy(&rows,raw,sizeof rows);
+        return validRange(rows,limit);
+    }
+    Counted<T> v;
+    memcpy(&v,raw,sizeof v);
+    auto start=reinterpret_cast<uintptr_t>(v.data);
+    if ((!start && v.capacity) || start % alignof(T) || v.count > limit || v.count > v.capacity ||
+        v.capacity > (UINTPTR_MAX-start)/sizeof(T)) return false;
+    rows={v.data,reinterpret_cast<T*>(start+v.count*sizeof(T)),reinterpret_cast<T*>(start+v.capacity*sizeof(T))};
+    return true;
+}
+template<class T> void encodeRows(void* raw, Vector<T> rows) {
+    if (stationLayout && stationLayout->counted) {
+        Counted<T> v{rows.begin, rows.begin ? size_t(rows.end-rows.begin) : 0,
+                     rows.begin ? size_t(rows.capacity-rows.begin) : 0};
+        memcpy(raw,&v,sizeof v);
+    } else memcpy(raw,&rows,sizeof rows);
+}
 Vector<VehicleItem> profileItems() {
     const auto registry=reinterpret_cast<const char*(*)()>(image+stationLayout->items)();
     if (!registry) return {};
-    const auto items=*reinterpret_cast<const Vector<VehicleItem>*>(registry+stationLayout->itemsOffset);
-    return validRange(items,4096) ? items : Vector<VehicleItem>{};
+    Vector<VehicleItem> items{};
+    return decodeRows(registry+stationLayout->itemsOffset,4096,items) ? items : Vector<VehicleItem>{};
 }
 bool isProfileItem(const char* id) {
     auto items=profileItems();
@@ -192,8 +218,11 @@ bool mergeDelivery(ShipNode* header,size_t* count,const char* vehicle,InsertDeli
     for(auto n=header->parent;n;) {
         if (!remaining-- || !n->key.data || !n->key.length || n->key.length>1024) return false;
         const int cmp=std::string_view(vehicle).compare(std::string_view(n->key.data,n->key.length));
-        if (!cmp) return validRange(n->delivery,1) && n->delivery.begin &&
-            n->delivery.end==n->delivery.begin+1 && matches(*n->delivery.begin,vehicle);
+        if (!cmp) {
+            Vector<GameString> delivery{};
+            return decodeRows(&n->delivery,1,delivery) && delivery.begin &&
+                   delivery.end==delivery.begin+1 && matches(*delivery.begin,vehicle);
+        }
         parent=n; left=cmp<0; n=left?n->left:n->right;
     }
     if (*count==4096) return false;
@@ -204,7 +233,7 @@ bool mergeDelivery(ShipNode* header,size_t* count,const char* vehicle,InsertDeli
     if(!copy(node->key,vehicle,strlen(vehicle)) || !copy(*item,vehicle,strlen(vehicle))) {
         clear(node->key); clear(*item); release(item); release(node); return false;
     }
-    node->delivery={item,item+1,item+1};
+    encodeRows(&node->delivery,Vector<GameString>{item,item+1,item+1});
     insert(left,node,parent,header);
     ++*count;
     return true;

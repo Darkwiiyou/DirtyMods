@@ -32,7 +32,7 @@ struct TreeList {
     static constexpr size_t stride=0x2e0;
     bool read() {
         uintptr_t span[3]{};
-        if (!game::Read(game::B().trees,span) || span[0]>span[1] || span[1]>span[2] ||
+        if (!game::ReadArray(game::B().trees,span,stride) || span[0]>span[1] || span[1]>span[2] ||
             (!span[0] && span[2]) || (span[1]-span[0])%stride || (span[1]-span[0])/stride>200000) return false;
         first=span[0]; count=(span[1]-span[0])/stride; return true;
     }
@@ -75,7 +75,7 @@ struct TreeList {
 };
 inline int speciesKind(int id) {
     uintptr_t table[2]{};
-    if (id<0 || !game::B().creative_species || !game::Read(game::B().creative_species,table) ||
+    if (id<0 || !game::B().creative_species || !game::ReadArray(game::B().creative_species,table,0x138) ||
         !table[0] || table[1]<table[0] || (table[1]-table[0])%0x138 ||
         size_t(id)>=(table[1]-table[0])/0x138) return -1;
     uintptr_t name[2]{}; char text[16]{};

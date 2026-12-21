@@ -73,7 +73,8 @@ namespace {
             const uint32_t w = *reinterpret_cast<uint32_t*>(ground + terrain.width);
             const uint32_t bw = *reinterpret_cast<uint32_t*>(ground + terrain.blocks_per_row);
             const uintptr_t levels = *reinterpret_cast<uintptr_t*>(ground + terrain.levels);
-            const uintptr_t pool = *reinterpret_cast<uintptr_t*>(ground + terrain.voxel_pool);
+            const auto slabs = reinterpret_cast<const uintptr_t*>(ground + terrain.voxel_pool);
+            const bool counted = game::B().counted_arrays;
             unsigned char cell[32];
             for (uint32_t col = from; col < to; ++col) {
                 const uint32_t x = col % w, z = col / w;
@@ -84,12 +85,17 @@ namespace {
                         putCell(ground, at, cell); ++cells;
                     }
                 }
-                if (!levels || !pool) continue;
+                if (!levels || !slabs[0]) continue;
                 const uintptr_t blk = uintptr_t(z >> 5) * bw + (x >> 5);
-                const uint32_t* b = *reinterpret_cast<uint32_t**>(levels + blk * 24);
-                const uint32_t* e = *reinterpret_cast<uint32_t**>(levels + blk * 24 + 8);
-                for (int32_t lv = 0; b && b + lv < e && lv < 4096; ++lv) {
-                    const unsigned char* v = reinterpret_cast<const unsigned char*>(pool + ((uintptr_t(b[lv]) << 10) + uintptr_t(local)) * 32);
+                const auto ids = reinterpret_cast<const uintptr_t*>(levels + blk * 24);
+                size_t depth;
+                if (!game::ArraySize(counted,ids,sizeof(uint32_t),4096,depth)) return false;
+                for (int32_t lv = 0; size_t(lv) < depth; ++lv) {
+                    size_t count;
+                    if (!game::ArraySize(counted,slabs,1024*32,UINT32_MAX,count)) return false;
+                    const auto id = reinterpret_cast<const uint32_t*>(ids[0])[lv];
+                    if (id >= count) return false;
+                    const unsigned char* v = reinterpret_cast<const unsigned char*>(slabs[0] + ((uintptr_t(id) << 10) + uintptr_t(local)) * 32);
                     if (Unsnow(v, cell, snow, metres)) {
                         const int32_t at[3] = { int32_t(col), lv, local };
                         putCell(ground, at, cell); ++cells;
@@ -237,7 +243,7 @@ struct Sky : Feature {
         clearMetres += metres; clearCells += cells; passCells += cells;
         uintptr_t tb = 0, te = 0;                               // the site's own tally of snow goes down by what came out
         if (metres > 0 && game::Read(game::B().tally, tb) && game::Read(game::B().tally + 8, te)
-            && tb && te > tb && (te - tb) / 8 > uintptr_t(clearSnow)) {
+            && game::ArrayEnd(game::B().counted_arrays,tb,te,8) && tb && te > tb && (te - tb) / 8 > uintptr_t(clearSnow)) {
             double v = 0;
             if (game::ReadAt(tb + 8 * clearSnow, v) && std::isfinite(v)) { v -= metres * clearArea; game::CopyOut(tb + 8 * clearSnow, &v, sizeof v); }
         }
@@ -265,7 +271,7 @@ struct Sky : Feature {
     int SnowMaterial() {
         const auto kMaterialSize = game::B().material_stride;
         uintptr_t b = 0, e = 0;
-        if (!game::Read(game::B().materials, b) || !game::Read(game::B().materials + 8, e) || !b || e < b || (e - b) % kMaterialSize || (e - b) / kMaterialSize > 256) return -1;
+        if (!game::Read(game::B().materials, b) || !game::Read(game::B().materials + 8, e) || !game::ArrayEnd(game::B().counted_arrays,b,e,kMaterialSize) || !b || e < b || (e - b) % kMaterialSize || (e - b) / kMaterialSize > 256) return -1;
         for (uintptr_t i = 0; i < (e - b) / kMaterialSize; ++i) {
             uintptr_t p = 0; size_t len = 0; char name[5] = "";
             if (game::ReadAt(b + i * kMaterialSize, p) && game::ReadAt(b + i * kMaterialSize + 8, len) && len == 4

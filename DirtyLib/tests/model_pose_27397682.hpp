@@ -14,7 +14,8 @@ bool invalid=false;
 
 uintptr_t render(const char*,Vector<Draw>* list,bool alternate){
     ++draws;
-    assert(list->end-list->begin==1);
+    Vector<Draw> before{};
+    assert(decodeRows(list,1,before) && before.end-before.begin==1);
     // Retain a prior machine's record even when the vector moves.
     std::fill_n(rows,8,*list->begin);
     rows[2].primitive=1;
@@ -23,7 +24,7 @@ uintptr_t render(const char*,Vector<Draw>* list,bool alternate){
     rows[5].primitive=4;
     rows[6].mesh=18;
     rows[7].category=2;
-    *list={rows,rows+8,rows+8};
+    encodeRows(list,Vector<Draw>{rows,rows+8,rows+8});
     return alternate?99:42;
 }
 void callback(DirtyModelNode* model,int count,const DirtyModelPose* wheels,int wheelCount){
@@ -86,13 +87,17 @@ void exercise(){
     auto& name=at<GameString>(nodes,80);
     name.data=label;name.length=3;
     at<Vector<char>>(resource,0)={nodes,nodes+sizeof(nodes),nodes+sizeof(nodes)};
+    if(stationStaging3.counted){
+        Counted<char> n{nodes,3,3};
+        memcpy(resource,&n,sizeof n);
+    }
     auto& parts=at<Vector<Primitive>>(resource,0x18);
-    parts={primitives,primitives+4,primitives+4};
+    encodeRows(&parts,Vector<Primitive>{primitives,primitives+4,primitives+4});
     for(int i=0;i<2;++i){
         auto p=trucks[i];
         hubs[i].position[0]=10+i;
-        at<Vector<Pose>>(p,0xf8)={hubs+i,hubs+i+1,hubs+i+1};
-        at<const char*>(p,0x588)=resource;
+        encodeRows(p+0xf8,Vector<Pose>{hubs+i,hubs+i+1,hubs+i+1});
+        at<const char*>(p,stationStaging3.counted?0x5b8:0x588)=resource;
         at<int>(p,site3::meshId)=17;
         at<int>(p,0x102c)=-1;
     }
@@ -101,6 +106,7 @@ void exercise(){
     prior.pose.axes[3][2]=NAN;prior.pose.axes[3][1]=NAN;
     auto pass=[&](int id,bool change,bool alternate=false){
         Vector<Draw> list{&prior,&prior+1,&prior+1};
+        encodeRows(&list,list);
         assert(slot(trucks[id],&list,alternate)==(alternate?99:42));
         assert(!DirtyLib_ModelPoseOwner() && list.begin==rows && prior.pose.position[1]==5);
         for(int i=0;i<8;++i){

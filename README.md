@@ -1,11 +1,18 @@
 # DirtyMods
 
-Two independent mods for the Windows x64 Steam staging branch of Dirt Town. Download either mod on its own or install both in any order. Each ZIP includes its own installer and the shared `version.dll` loader. No separate mod loader download is required.
+## Steam staging3 27535554
+
+[Download DirtyLib v1](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyLib-v1-27535554.zip) · [Download DirtyTools](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyTools-27535554.zip) · [Test results](TESTING-27535554.md)
+
+- **DirtyLib** now reads the updated station, vehicle and material data. This restores modded offers and deliveries, wheel and suspension readings, and vehicle handling after reloading a solo site.
+- **DirtyTools** now recognizes build 27535554 and uses its updated data for flight, Earthworks, Creative placement and shop prices. Earlier supported build profiles remain available.
+
+Both mods were tested together on a disposable Valley site on Windows x64. Back up your saves and close Dirt Town. Extract each ZIP separately and run its **Install.cmd**. Install either mod alone or both in any order. Each ZIP includes the shared `version.dll` loader.
 
 | Mod | What it adds | Default key | Steam staging builds |
 | --- | --- | --- | --- |
-| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **F6** | 27427751 (test), 27397682 (test), 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
-| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27427751 (test), 27397682 (test), 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
+| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **F6** | 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
+| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
 
 ## Steam staging3 27427751
 

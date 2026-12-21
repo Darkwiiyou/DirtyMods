@@ -81,9 +81,9 @@ template<class T> struct Append {
     T* data=nullptr;
     size_t n=0;
     bool prepare(size_t max) {
-        if(!dest || (!dest->begin && (dest->end || dest->capacity)) ||
-           dest->end<dest->begin || dest->end>dest->capacity) return false;
-        if(dest->begin) n=dest->end-dest->begin;
+        Vector<T> view{};
+        if(!decodeRows(dest,max,view))return false;
+        if(view.begin) n=view.end-view.begin;
         if(n>=max) return false;
         data=static_cast<T*>(allocate((n+1)*sizeof(T)));
         if(!data) return false;
@@ -92,7 +92,7 @@ template<class T> struct Append {
     }
     void publish() {
         // Native windows and placed instances can still reference the previous snapshot.
-        *dest={data,data+n+1,data+n+1};
+        encodeRows(dest,Vector<T>{data,data+n+1,data+n+1});
         data=nullptr;
     }
     ~Append(){if(data) release(data);}
@@ -122,7 +122,10 @@ void load(Record& r,const fs::path& root,const std::string& id,BoardSpan& board,
         if(other.series==r.series && other.receipt.state==DIRTY_DROP_PUBLISHED &&
            owner!=other.receipt.owner) return reject("Revision series already belongs to another owner");
     }
-    auto table=reinterpret_cast<Vector<Offer>*(*)()>(image+stationLayout->catalogue)();
+    auto raw=reinterpret_cast<Vector<Offer>*(*)()>(image+stationLayout->catalogue)();
+    Vector<Offer> view{};
+    if(!decodeRows(raw,1024,view))return reject("Invalid catalogue bounds");
+    auto table=&view;
     if(!validOffers(table) || findOffer(*table,id.c_str()) || listings.count(id) ||
        registered(board,id.c_str())) return reject("Unavailable catalogue or existing owner");
     auto registry=reinterpret_cast<char*(*)()>(image+stationLayout->items)();
@@ -154,10 +157,13 @@ void load(Record& r,const fs::path& root,const std::string& id,BoardSpan& board,
     Vector<Folder> roots{&input,&input+1,&input+1};
     Vector<GameString> inputs{&path,&path+1,&path+1};
     auto parse=reinterpret_cast<void(*)(void*,const void*)>(image+parseItems);
-    if(current)parse(r.parsed,&roots);else parse(r.parsed,&inputs);
+    if(stationLayout->counted)reinterpret_cast<void(*)(void*,const Folder*,size_t)>(image+parseItems)(r.parsed,&input,1);
+    else if(current)parse(r.parsed,&roots);else parse(r.parsed,&inputs);
     auto& result=r.parsed[current?2:1];
     auto& errors=r.parsed[current?3:2];
-    if(errors.begin!=errors.end || !result.begin || result.end-result.begin!=sizeof(VehicleItem))
+    Vector<VehicleItem> imported{};
+    if((stationLayout->counted ? errors.end!=nullptr : errors.begin!=errors.end) ||
+       !decodeRows(&result,1,imported) || !imported.begin || imported.end!=imported.begin+1)
         return reject("Native import requires exactly one valid item");
     const auto& incoming=*reinterpret_cast<VehicleItem*>(result.begin);
     if(!incoming.definition || !matches(incoming.id,id.c_str())) return reject("Definition missing or item ID differs from directory");
@@ -189,6 +195,7 @@ void load(Record& r,const fs::path& root,const std::string& id,BoardSpan& board,
     }
     r.savedRevision=revision!=nullptr;
     r.definition=incoming.definition;
+    encodeRows(raw,view);
     items.publish();
     rows.publish();
     if(current)controlsPending=true;

@@ -6,9 +6,13 @@
 
 namespace creative {
 // Compare occupied bytes so vector reallocation alone cannot report a placement.
+inline bool readSchedule(uintptr_t offset, Schedule& rows) {
+    return game::Read(offset,rows) && game::ArrayBounds(game::B().counted_arrays,
+        rows.begin,rows.end,rows.capacity,sizeof(Operation)) && rows.valid();
+}
 inline bool rosterBytes(uintptr_t offset, size_t& bytes) {
     uintptr_t bounds[3]{};
-    if (!game::Read(offset,bounds) || bounds[0] > bounds[1] || bounds[1] > bounds[2]) return false;
+    if (!game::ReadArray(offset,bounds,offset==game::B().trees ? 0x2e0 : 0x480) || bounds[0] > bounds[1] || bounds[1] > bounds[2]) return false;
     bytes = bounds[1] - bounds[0];
     return true;
 }
@@ -37,7 +41,7 @@ inline const char* scheduleEdit(Edit& pending, Object object, int kind, float si
         return "Site simulation is unavailable.";
     if (!game::Read(b.creative_rebuild, worker) || worker || !game::Read(b.creative_busy, busy) || busy)
         return "Site rebuild in progress.";
-    if (!game::Read(b.creative_schedule, rows) || !rows.valid() ||
+    if (!readSchedule(b.creative_schedule, rows) ||
         (rows.end-rows.begin)/sizeof(Operation) >= 65536) return "Site edit schedule unavailable.";
     Edit edit{};
     edit.session = game::Session();
@@ -54,7 +58,7 @@ inline const char* scheduleEdit(Edit& pending, Object object, int kind, float si
     destroy(&op);
     if (!valid) return "Invalid placement.";
     Schedule after{};
-    if (!game::Read(b.creative_schedule, after) || !after.valid() ||
+    if (!readSchedule(b.creative_schedule, after) ||
         after.end-after.begin != rows.end-rows.begin+sizeof(Operation)) return "Could not confirm the queued edit.";
     edit.row = after.end-sizeof(Operation);
     pending = edit;
@@ -108,12 +112,13 @@ inline void finishEdit(Edit& edit, const char*& status, bool cancel = false) {
     if (!game::Read(b.creative_tick,now) || (!cancel && now>=edit.tick-1 && now<=edit.tick)) return;
     Schedule rows{};
     int tick=-1;
-    if (game::Read(b.creative_schedule,rows) && ownsTail(rows,edit.row) &&
+    if (readSchedule(b.creative_schedule,rows) && ownsTail(rows,edit.row) &&
         game::ReadAt(edit.row,tick) && tick==edit.tick) {
         // Drop only our own last element; vector capacity stays game-owned.
         using Destroy = void(*)(uintptr_t);
         auto destroy = reinterpret_cast<Destroy>(game::Fn(b.creative_destroy));
-        if (destroy && game::Write(b.creative_schedule+sizeof(uintptr_t),edit.row)) destroy(edit.row);
+        const auto end = b.counted_arrays ? (edit.row-rows.begin)/sizeof(Operation) : edit.row;
+        if (destroy && game::Write(b.creative_schedule+sizeof(uintptr_t),end)) destroy(edit.row);
     }
     size_t after=0;
     status = now>edit.tick && rosterBytes(edit.roster,after) && after>edit.before ?

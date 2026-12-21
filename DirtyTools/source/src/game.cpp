@@ -72,8 +72,10 @@ namespace {
         return g_mainTid != 0;
     }
 
-    bool Vec(uintptr_t at, uintptr_t& b, uintptr_t& e) {
+    bool Vec(uintptr_t at, uintptr_t& b, uintptr_t& e, size_t stride, bool counted) {
         b = *reinterpret_cast<uintptr_t*>(at); e = *reinterpret_cast<uintptr_t*>(at + 8);
+        if (counted && (e > *reinterpret_cast<const uintptr_t*>(at + 16) ||
+                        !game::ArrayEnd(true,b,e,stride))) return false;
         return b <= e && (b != 0 || e == 0);
     }
 
@@ -89,15 +91,15 @@ namespace {
         __try {
             uintptr_t b, e;
             const game::Build& L = game::B();
-            if (!Vec(s + L.machines, b, e) || !b || (e - b) % 8 || e - b > 8 * 1024) return false;
+            if (!Vec(s + L.machines, b, e, 8, L.counted_arrays) || !b || (e - b) % 8 || e - b > 8 * 1024) return false;
             const uintptr_t machines = b;
-            if (machines % alignof(uintptr_t) || e > *reinterpret_cast<const uintptr_t*>(s + L.machines + 16)) return false;
+            if (machines % alignof(uintptr_t) || (!L.counted_arrays && e > *reinterpret_cast<const uintptr_t*>(s + L.machines + 16))) return false;
             size_t n = (e - b) / 8;
             size_t wb = *reinterpret_cast<size_t*>(s + L.walker_base);
             int lp = *reinterpret_cast<int*>(s + L.local_player);
             if (lp < 0 || lp > 15 || wb >= n || size_t(lp) >= n - wb) return false;
-            if (!Vec(s + L.crew_pay, b, e) || !b || e == b || (e - b) % 4 || e - b > 64) return false;
-            if (!Vec(s + L.recovery_list, b, e) || (e - b) % 8) return false;
+            if (!Vec(s + L.crew_pay, b, e, 4, L.counted_arrays) || !b || e == b || (e - b) % 4 || e - b > 64) return false;
+            if (!Vec(s + L.recovery_list, b, e, 8, L.counted_arrays) || (e - b) % 8) return false;
             double bal = *reinterpret_cast<double*>(s + L.balance);
             if (!std::isfinite(bal) || std::fabs(bal) > 1e12) return false;
             uintptr_t walker;
@@ -175,7 +177,7 @@ namespace game {
 
     size_t MachineCount() {
         uintptr_t slots[3];
-        if (!Read(B().machines, slots) || !slots[0] || slots[0] > slots[1] || slots[1] > slots[2]) return 0;
+        if (!ReadArray(B().machines, slots, 8) || !slots[0] || slots[0] > slots[1] || slots[1] > slots[2]) return 0;
         const uintptr_t bytes = slots[1] - slots[0];
         if (bytes % sizeof(uintptr_t) || bytes / sizeof(uintptr_t) > 1024) return 0;
         return bytes / sizeof(uintptr_t);
@@ -296,7 +298,7 @@ namespace game {
         // the records, checked: a whole number of them, at most 8, each naming two live machines
         int TruckRecords(uintptr_t recs[], int max) {
             uintptr_t be[2];
-            if (!Read(B().loadout_trucks, be) || be[1] < be[0] || (be[1] - be[0]) % 0xF0 || (be[1] - be[0]) / 0xF0 > 8) return 0;
+            if (!ReadArray(B().loadout_trucks, be, 0xF0) || be[1] < be[0] || (be[1] - be[0]) % 0xF0 || (be[1] - be[0]) / 0xF0 > 8) return 0;
             int n = 0;
             for (uintptr_t r = be[0]; r < be[1] && n < max; r += 0xF0) {
                 int pair[2];
@@ -331,7 +333,7 @@ namespace game {
 
     int Owner(size_t machine) {
         uintptr_t be[2]; int who = -1;
-        if (!Read(B().owners, be) || be[1] < be[0] || machine >= (be[1] - be[0]) / 4) return -1;
+        if (!ReadArray(B().owners, be, 4) || be[1] < be[0] || machine >= (be[1] - be[0]) / 4) return -1;
         return ReadAt(be[0] + machine * 4, who) ? who : -1;
     }
 
@@ -367,7 +369,7 @@ namespace game {
 
     bool MachineClass(size_t i, char* out, size_t n) {
         uintptr_t be[2], sp, p; size_t len;
-        if (!Read(B().classes, be) || be[1] < be[0] || i >= (be[1] - be[0]) / 8) return false;
+        if (!ReadArray(B().classes, be, 8) || be[1] < be[0] || i >= (be[1] - be[0]) / 8) return false;
         if (!ReadAt(be[0] + i * 8, sp) || !sp || !ReadAt(sp, p) || !ReadAt(sp + 8, len) || len >= n) return false;
         if (!CopyIn(p, out, len)) return false;
         out[len] = 0;

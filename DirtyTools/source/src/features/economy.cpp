@@ -54,7 +54,7 @@ struct Economy : Feature {
 
     bool CrewVector(uintptr_t& data, size_t& n) {
         uintptr_t be[2];
-        if (!game::Read(game::B().crew_pay, be)) return false;
+        if (!game::ReadArray(game::B().crew_pay, be, 4)) return false;
         if (!be[0] || be[1] < be[0] || (be[1] - be[0]) % 4 || be[1] - be[0] > 64) return false;
         data = be[0]; n = (be[1] - be[0]) / 4;
         return n > 0;

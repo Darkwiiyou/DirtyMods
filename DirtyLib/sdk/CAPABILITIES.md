@@ -27,7 +27,7 @@ Iterate services 1 through `lastService` to build a diagnostics view. A zero ret
 | DISABLED | The player has left an optional service off. |
 | UNSUPPORTED | Do not call this operation on the selected build. |
 
-## Steam staging3 27427751 and 27397682
+## Steam staging3 27535554, 27427751 and 27397682
 
 DirtyLib reports the selected build after it verifies the executable and data pack. A failed file check leaves the build at zero. Settings and timing work locally. Actions and the station wait for the game message thread. The station also needs matching code and an available allocator. Use `offerState` to check each request.
 

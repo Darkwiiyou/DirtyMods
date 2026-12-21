@@ -15,6 +15,7 @@ inline bool bodyAttached(uintptr_t session, int body, const game::Build& build) 
         !game::ReadAt(session + build.body_chains, chains)) return true;
 
     constexpr uintptr_t stride = 0x420;
+    if (!game::ArrayBounds(build.counted_arrays,chains[0],chains[1],chains[2],stride)) return true;
     if (chains[1] < chains[0] || chains[2] < chains[1] || (!chains[0] && chains[2]) ||
         (chains[1] - chains[0]) % stride || (chains[1] - chains[0]) / stride > 4096) return true;
     for (auto chain = chains[0]; chain < chains[1]; chain += stride) {

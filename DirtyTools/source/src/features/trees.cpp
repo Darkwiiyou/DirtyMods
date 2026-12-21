@@ -24,6 +24,7 @@ namespace {
     bool List(uintptr_t& begin, size_t& n) {
         uintptr_t b = 0, e = 0;
         if (!game::Read(game::B().trees, b) || !game::Read(game::B().trees + 8, e)) return false;
+        if (!game::ArrayEnd(game::B().counted_arrays,b,e,kTree)) return false;
         if (b == 0 && e == 0) { begin = 0; n = 0; return true; }
         if (!b || e < b || (e - b) % kTree || (e - b) / kTree > kMaxTrees) return false;
         begin = b; n = (e - b) / kTree;
@@ -48,10 +49,15 @@ namespace {
         const uintptr_t at = session + game::B().trees;
         int gone = 0;
         __try {
-            size_t i = (*reinterpret_cast<uintptr_t*>(at + 8) - *reinterpret_cast<uintptr_t*>(at)) / kTree;
+            const auto rows = reinterpret_cast<const uintptr_t*>(at);
+            const bool counted = game::B().counted_arrays;
+            size_t i;
+            if (!game::ArraySize(counted,rows,kTree,kMaxTrees,i)) return -1;
             while (i-- > 0) {
-                const uintptr_t b = *reinterpret_cast<uintptr_t*>(at), e = *reinterpret_cast<uintptr_t*>(at + 8);
-                if (i >= (e - b) / kTree) continue;
+                size_t remaining;
+                if (!game::ArraySize(counted,rows,kTree,kMaxTrees,remaining)) return -1;
+                if (i >= remaining) continue;
+                const uintptr_t b = rows[0];
                 if (*reinterpret_cast<unsigned char*>(b + i * kTree + kStanding)) continue;
                 reinterpret_cast<Remove>(fn)(session, i);
                 ++gone;

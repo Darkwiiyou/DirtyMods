@@ -90,8 +90,7 @@ def verify(game, build, work):
         for name in files:
             shutil.copyfile(game / name, stage / name)
         for name in order:
-            run(work / name, "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                "-File", f".\\Install-{name}.ps1", "-GameDirectory", str(stage))
+            run(work / name, "cmd.exe", "/d", "/c", r".\Install.cmd", "-GameDirectory", str(stage))
         for manifest in manifests.values():
             for name, expected in manifest.items():
                 require(digest(stage / name) == expected, f"Installed file mismatch: {name}")

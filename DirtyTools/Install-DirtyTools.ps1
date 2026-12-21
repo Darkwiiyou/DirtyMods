@@ -32,7 +32,9 @@ $root = (Resolve-Path -LiteralPath $GameDirectory).Path
 $exe = Join-Path $root 'dirttown.exe'
 $staging3 = 'E9B60553EFF875A45072DB1B701897813184771BE79452BDEAAA447C6CC4C5EF'
 $staging27427751 = '23B81F87B20F689AB21103520D9E616D9DCBD7B0379F2BC5478297323EA14D24'
+$staging27535554 = '9F02CD8C62056B51927AFB3ED1F094F2FFA8D0E5589C74083D604A2231CC906C'
 $supportedGameHashes = @(
+    $staging27535554
     $staging27427751
     $staging3 # 27397682
     '7591B6BA38A780C349A2E4F73E5A85C415EC5369A78E1AA24FBD988FD9FDC481' # 27345207
@@ -43,9 +45,10 @@ $supportedGameHashes = @(
 )
 $gameHash = (Get-FileHash -LiteralPath $exe).Hash
 if ($gameHash -notin $supportedGameHashes) {
-    throw 'This DirtyTools release supports Steam builds 27427751 and 27397682 (staging3), 27345207 (staging2), 27314317, 27290801, 27267753 and 27236198. The game executable differs.'
+    throw 'This DirtyTools release supports Steam builds 27535554, 27427751 and 27397682 (staging3), 27345207 (staging2), 27314317, 27290801, 27267753 and 27236198. The game executable differs.'
 }
 $packs = @{
+    $staging27535554 = '3827DC4BD9906FDAE0B8AC4317E82B9D4EF337016A0AD54E84DB0D22AEAD9CB4'
     $staging27427751 = '6D9C05540D34D9BBA3D0C088329ADD2EF46FF1CF2B46156CF885AABAC5C58A8C'
     $staging3 = '33A5D5340F536EB57015924880B116720E0B58479EEE9BE055BA4EAD196287B3'
 }
@@ -137,12 +140,17 @@ $priorModHash += 'FB34031A872D3E2951D682E445996526FA64A2935008BA60C6B50136A9D228
 # 27427751 test package before the vehicle scan fix.
 $priorModHash += '5B18E2AF5DBA62F3BFF16DCEEDC20CEDFC41AD84E88A07E18A4AA4B9F36D459D'
 $priorModHash += 'E246ABE2C3BB5406D4462BC05979D5461F342E5701C5DFAD2C496BA0D2D57325'
+# 27427751 published release
+$priorModHash += '0B421B9F37534A0C4FA7153F7AE1BCE5AA4FFA22570B5D95E86C9D6972863DC7'
 $allowed = @{ $mod = $priorModHash }
 # Loader shipped in the prior 27236198 release.
 $allowed['version.dll'] = @('72EB111691B62A2E910A1581A9376A97FE52A4B1BD280F3134407871773C1793')
 $allowed["$catalogues\free.toml"] = @($oldFree)
 $allowed["$catalogues\expanded-free.toml"] = @($oldExpandedFree)
 $oldProfiles = @{
+    '5fd3a10b256baee986dad7f0f80a5625c12c1331ba1051fc4f431cf2dd8483ed' = 'expanded.toml'
+    '9aadab99a399b0974ae9d439081525d24b84143d195434124b16dc1a2596d2c4' = 'free.toml'
+    'da08d9ba38041b53e351da3b9356f91d0ca82b60d93c2af1196f84f1182dfa58' = 'expanded-free.toml'
     '48afdd3f599af9225c3a3db44ea7c21df4d224015b41ab00a877a8ee26e2c832' = 'expanded.toml'
     '85bd77ed19ded63e4ecfc4b654a23f4a7d891cd7cc88669a50d02a96e6de6b04' = 'free.toml'
     'f507aeb7e03b660e8d5f61258378311bbe8ccc330c15e48cdc5d5c6df0095a87' = 'expanded-free.toml'

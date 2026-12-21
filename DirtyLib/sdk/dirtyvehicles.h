@@ -33,7 +33,7 @@ typedef struct DirtyVehicleApi {
     int (*position)(DirtyVehicle handle,DirtyVehicleVec* out);
 } DirtyVehicleApi;
 typedef const DirtyVehicleApi* (*DirtyGetVehicleApi)(uint32_t version);
-/* Optional DirtyLib_GetWheelOwnerV1 export on 27314317, 27397682 and 27427751. Returns 1 and the
+/* Optional DirtyLib_GetWheelOwnerV1 export on 27314317, 27397682, 27427751 and 27535554. Returns 1 and the
    vehicle-local body index for a wheel, or 0 if unavailable or ambiguous.
    This is the body supporting the wheel, independent of ground contact. */
 typedef int (*DirtyGetWheelOwnerV1)(DirtyVehicle handle,int32_t wheel,int32_t* body);

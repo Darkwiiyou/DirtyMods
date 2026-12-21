@@ -5,7 +5,7 @@ void checkSelection(uintptr_t base) {
     assert(dirtycore::matchesImage(base) && game::Known());
     const auto& b = game::B();
     assert(b.core_only && !strcmp(b.id, expectedRevision) && !strcmp(b.branch, "staging3"));
-    assert(b.position_slot == 30 && b.ground == 0x39D0 && b.machines == expectedMachines && b.material_stride == expectedStride);
+    assert(b.position_slot == 30 && b.ground == (b.counted_arrays?0x3978:0x39D0) && b.machines == expectedMachines && b.material_stride == expectedStride);
     assert(!game::Ready() && !game::FullRuntimeSupported() && !game::SupportsShopProfiles());
     assert(!game::Fn(b.catalogue) && !game::Fn(b.place_at));
     assert(game::ReadShopMembership(nullptr, nullptr, 0) == game::ShopBoardStatus::Unsupported);
@@ -203,6 +203,10 @@ void checkServices() {
     assert(!api->axis("Test", "rover", "lift", 1));
     assert(DirtyLib_GetSimulationAPI(1)->publish(&spec) == DSIM_UNSUPPORTED);
     assert(!nativeReady && !dirtyvehicles::staging && !runningGearReady && !drops::enabled());
+#ifdef DIRTYLIB_27535554
+    stationTest::countedService(api);
+    stationLayout=&stationStaging3;
+#endif
     saveTest::exercise();
     saveTest::serviceStatus();
     stationLayout=&stationStaging3;

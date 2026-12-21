@@ -182,7 +182,7 @@ struct Shop : Feature {
             memset(node, 0, sizeof *node); memset(file, 0, sizeof *file);
             if (!MakeStr(node->key, name) || !MakeStr(*file, mesh)) return false;
             node->files.b = reinterpret_cast<uintptr_t>(file);
-            node->files.e = node->files.cap = node->files.b + sizeof(GStr);
+            node->files.e = node->files.cap = game::B().counted_arrays ? 1 : node->files.b + sizeof(GStr);
             Call<void (*)(bool, Node*, Node*, Node*)>(game::B().tree_insert)(left, node, parent, header);
             ++*reinterpret_cast<size_t*>(reinterpret_cast<uintptr_t>(header) + 0x20);          // the map's count
             return true;
@@ -222,15 +222,26 @@ struct Shop : Feature {
 
     // The catalogue with our rows behind the game's. Rebuilt when the game's buffer is not ours (the first
     // time, or after the game read shop.toml again); after that the switch only moves the vector's end.
+    static bool RowCount(const GVec* v, size_t& n) {
+        if (!v || !v->b) return false;
+        auto end=v->e, cap=v->cap;
+        if (!game::ArrayBounds(game::B().counted_arrays,v->b,end,cap,sizeof(Item)) ||
+            end<v->b || (end-v->b)%sizeof(Item)) return false;
+        n=(end-v->b)/sizeof(Item);
+        return n<=256;
+    }
+    uintptr_t Boundary(size_t n) const {
+        return game::B().counted_arrays ? n : ourBuf + n*sizeof(Item);
+    }
     void Apply() {
         if (!usable || !shipDone) return;
         __try {
             GVec* v = Call<GVec* (*)()>(game::B().catalogue)();
-            if (!v || !v->b || v->e < v->b || (v->e - v->b) % sizeof(Item) || (v->e - v->b) / sizeof(Item) > 256) return;
+            size_t n;
+            if (!RowCount(v,n)) return;
             if (v->b != ourBuf) {
                 if (!on) return;                                           // never switched on: the game's table is untouched
                 Item* old = reinterpret_cast<Item*>(v->b);
-                size_t n = (v->e - v->b) / sizeof(Item);
                 int add[kOfferCount], nAdd = 0;
                 for (bool& a : added) a = false;
                 for (int i = 0; i < kOfferCount; ++i) {
@@ -260,10 +271,10 @@ struct Shop : Feature {
                 }
                 // the game's old buffer is left as it is (never freed): its long strings are shared with the copy
                 ourBuf = reinterpret_cast<uintptr_t>(buf); nGame = n; nOurs = k;
-                v->b = ourBuf; v->cap = ourBuf + (n + k) * sizeof(Item); v->e = ourBuf + n * sizeof(Item);
+                v->b = ourBuf; v->cap = Boundary(n + k); v->e = Boundary(n);
                 Log("shop: catalogue rebuilt, %zu of the game's rows and %zu more", n, k);
             }
-            uintptr_t end = ourBuf + (nGame + (on ? nOurs : 0)) * sizeof(Item);
+            uintptr_t end = Boundary(nGame + (on ? nOurs : 0));
             if (v->e != end) { v->e = end; Log("shop: %zu extra offer(s) %s", nOurs, on ? "on the board" : "taken off the board"); }
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             usable = false;
@@ -276,8 +287,9 @@ struct Shop : Feature {
         if (!usable) return;
         __try {
             GVec* v = Call<GVec* (*)()>(game::B().catalogue)();
-            if (!v || !v->b || v->e < v->b || (v->e - v->b) % sizeof(Item)) return;
-            size_t rows = v->b == ourBuf ? nGame + nOurs : (v->e - v->b) / sizeof(Item);
+            size_t rows;
+            if (!RowCount(v,rows)) return;
+            if (v->b == ourBuf) rows=nGame+nOurs;
             if (rows > 256) return;
             Item* it = reinterpret_cast<Item*>(v->b);
             if (makeFree) {

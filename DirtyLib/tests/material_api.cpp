@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdio>
 #include "game.h"
+#include "staging3.h"
 namespace dirtycore {bool matchesImage(uintptr_t){return false;}}
 #include "../src/site_staging3.h"
 #include "../src/terrain_batch.h"
@@ -38,7 +39,10 @@ void stagingIntake(const DirtyMaterialApi* api){
     using namespace dirtymaterials;
     const auto base=game::Session();
     const auto mapped=grainProfile(0x140000000,true);
-#ifdef DIRTYLIB_27397682
+#ifdef DIRTYLIB_27535554
+    assert(mapped.pool==0x4ac8&&mapped.pending==0x24ea8&&
+        uintptr_t(mapped.sync)==0x140f222e0&&uintptr_t(mapped.owner)==0x1411e9140&&uintptr_t(mapped.remove)==0x1413d3730);
+#elif defined(DIRTYLIB_27397682)
     assert(mapped.pool==0x4b00&&mapped.pending==0x24398&&
         uintptr_t(mapped.sync)==0x140f3fcf0&&uintptr_t(mapped.owner)==0x141221130&&uintptr_t(mapped.remove)==0x1413f7e00);
 #else
@@ -50,7 +54,10 @@ void stagingIntake(const DirtyMaterialApi* api){
     static int waits=0,retired=0,commits=0;
     static bool stuck=false,fail=false,claimed=false,skipCount=false;
     auto span=[&](uintptr_t begin,uintptr_t bytes){
-        set(base+site3::grainPool+0x4c8,begin);set(base+site3::grainPool+0x4d0,begin+bytes);set(base+site3::grainPool+0x4d8,begin+bytes);
+        const auto count=bytes/sizeof(NativeGrain);
+        set(base+site3::grainPool+0x4c8,begin);
+        set(base+site3::grainPool+0x4d0,game::B().counted_arrays?count+(bytes%sizeof(NativeGrain)!=0):begin+bytes);
+        set(base+site3::grainPool+0x4d8,game::B().counted_arrays?count:begin+bytes);
     };
     auto sync=+[](uintptr_t session){
         assert(session==game::Session());++waits;
@@ -87,7 +94,7 @@ void stagingIntake(const DirtyMaterialApi* api){
     assert(snap()==DMAT_OK&&!count&&!waits);
     span(uintptr_t(records),sizeof(records)-1);assert(snap()==DMAT_IO);
     span(uintptr_t(records),65537*sizeof(NativeGrain));assert(snap()==DMAT_IO);
-    span(uintptr_t(records),sizeof(records));set(base+site3::grainPool+0x4d8,uintptr_t(records));assert(snap()==DMAT_IO);
+    span(uintptr_t(records),sizeof(records));set(base+site3::grainPool+0x4d8,game::B().counted_arrays?0:uintptr_t(records));assert(snap()==DMAT_IO);
     span(uintptr_t(records),sizeof(records));
     for(auto& g:records){g.material=3;g.state=1;}
     records[1].extra[3]=0x4000000;records[2].state=3;records[3].material=4;records[4].x=2;
@@ -172,6 +179,10 @@ int main(){
     for(int i=0;i<6;++i)memcpy(stagingRows+i*stride,rows+i*0x170,0x170);
     game::fixture().material_stride=stride;
     set(base+16,uintptr_t(stagingRows));set(base+24,uintptr_t(stagingRows)+sizeof stagingRows);
+    game::fixture().counted_arrays=game::staging3::profile.counted_arrays;
+    if(game::B().counted_arrays){
+        set(base+24,uintptr_t(6));set(base+40,uintptr_t(6));
+    }
     set(ground+0x9c,8u);set(ground+0xa0,8u);set(ground+0xa4,1u);set(base+72,5);
     assert(api->properties("roadmix",&p)==DMAT_OK&&p.id==4&&p.kgPerM3==1750);
     int material=-1;
@@ -181,7 +192,7 @@ int main(){
     assert(api->consume("Test",batch,nullptr,0,nullptr,nullptr)==DMAT_UNAVAILABLE);
     auto outlet=DirtyLib_GetOutletAPI(1);assert(outlet&&outlet->size==sizeof(*outlet)&&!DirtyLib_GetOutletAPI(2));
     game::fixture().emitted_ledger=112;
-    set(base+112,uintptr_t(tallies));set(base+120,uintptr_t(tallies)+sizeof tallies);
+    set(base+112,uintptr_t(tallies));set(base+120,game::B().counted_arrays?6:uintptr_t(tallies)+sizeof tallies);
     static int grains=0,reserved=0,accepted=0;
     game::discharge=uintptr_t(+[](uintptr_t session,const dirtyoutlet::Outlet* out,int id){
         assert(session==game::Session()&&id==3&&out->surfaceHint==3&&out->position[1]==7&&out->velocity[1]==-1);

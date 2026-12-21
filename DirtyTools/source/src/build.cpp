@@ -77,6 +77,8 @@ namespace {
     #include "layout_27397682.h"
     #include "staging_27427751.h"
     #include "layout_27427751.h"
+    #include "staging_27535554.h"
+    #include "layout_27535554.h"
 
     struct StagingRelease {
         const game::Build* build;
@@ -85,6 +87,7 @@ namespace {
         uintptr_t boardGuard, boardRows;
     };
     constexpr StagingRelease staging[] = {
+        {&kStaging27535554, "27535554", 1797708350, 0x2305000, 0x20952C0, 0x20952E0},
         {&kStaging27427751, "27427751", 1797379799, 0x22E9000, 0x20792C0, 0x20792E0},
         {&kStaging27397682, "27397682", 1797296088, 0x22C2000, 0x2052280, 0x20522A0},
         {&kStaging27345207, "27345207", 1797100152, 0x21FB000, 0x1F8B5A0, 0x1F8B5C0},
@@ -161,6 +164,8 @@ namespace {
             const auto pointerBase = g_exe;
 #endif
             if (release && Same(b.place_at) && Same(b.ground_height) && Same(b.cell_at) && Same(b.discharge) &&
+                (&b != &kStaging27535554 || (Same(b.creative_reader) && Same(b.creative_pipe_setter) &&
+                 Same(b.catalogue) && Same(b.ship_list) && Matches27535554(b, g_exe, pointerBase))) &&
                 (&b != &kStaging27427751 || (Same(b.creative_reader) && Same(b.creative_pipe_setter) &&
                  Same(b.catalogue) && Same(b.ship_list) && Matches27427751(b, g_exe, pointerBase))) &&
                 (&b != &kStaging27397682 || (Same(b.creative_reader) && Same(b.creative_pipe_setter) &&
@@ -231,11 +236,14 @@ namespace game {
                 if (!*reinterpret_cast<const unsigned char*>(g_exe + initialized))
                     return ShopBoardStatus::Initializing;
                 const auto bounds = reinterpret_cast<const uintptr_t*>(g_exe + registry);
-                const uintptr_t begin = bounds[0], end = bounds[1];
-                if ((!begin && end) || end < begin || end > bounds[2] ||
+                uintptr_t begin = bounds[0], end = bounds[1], capacity = bounds[2];
+                if (!ArrayBounds(profile && profile->build->counted_arrays,begin,end,capacity,sizeof(StationKind)))
+                    return ShopBoardStatus::Unsupported;
+                if ((!begin && end) || end < begin || end > capacity ||
                     (end - begin) % sizeof(StationKind))
                     return ShopBoardStatus::Unsupported;
                 const size_t rows = (end - begin) / sizeof(StationKind);
+                if (rows > 4096) return ShopBoardStatus::Unsupported;
                 const auto list = reinterpret_cast<const StationKind*>(begin);
                 for (size_t i = 0; i < count; ++i) {
                     present[i] = false;

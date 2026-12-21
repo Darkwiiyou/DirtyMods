@@ -36,14 +36,14 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'package_release.py') -PathT
     $manifestName='compatibility.json'
     $packageCommand='python package_release.py'
     $gameHash=(Get-FileHash -LiteralPath $exe).Hash
-    foreach ($build in '27427751','27397682','27345207','27314317','27290801') {
+    foreach ($build in '27535554','27427751','27397682','27345207','27314317','27290801') {
         $name="compatibility-$build.json"
         $stationManifest=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $name) | ConvertFrom-Json
         if ($gameHash -ne $stationManifest.exe_sha256) { continue }
         $payloadRoot=Join-Path $PSScriptRoot "build/package-$build"
         $manifestName=$name
         $packageCommand+=" --station-$build"
-        if ($build -in '27397682','27427751') { $packageCommand+=' --game "' + $game + '"' }
+        if ($build -in '27397682','27427751','27535554') { $packageCommand+=' --game "' + $game + '"' }
         break
     }
     $staged=Join-Path $payloadRoot $compatibility
@@ -96,7 +96,7 @@ try {
     foreach ($job in $pending) { if([IO.File]::Exists($job.stage)){[IO.File]::Delete($job.stage)} }
 }
 Write-Output "DirtyLib verified at $game\mods\DirtyLib\DirtyLib.dll"
-if ($support.build -in '27397682','27427751') {
+if ($support.build -in '27397682','27427751','27535554') {
     Write-Output "Staging3 $($support.build) test build. Keep both revisions and saved-revisions under mods/DirtyLib with saves that use live imports. See VERIFICATION.md for test limits."
 } elseif ($support.build -eq '27314317') {
     $drops=Join-Path $game 'mods/DirtyLib/drops'

@@ -10,7 +10,7 @@ bool points(int area,uintptr_t (&span)[2]) {
     const auto& build=game::B();
     if (area<0 || area>=8 || !game::Session() || !game::OnMainThread() ||
         !build.grade_sticks || !game::Fn(build.grade_surface) ||
-        !game::Read(build.grade_sticks+area*32,span)) return false;
+        !game::ReadArray(build.grade_sticks+area*32,span,24)) return false;
     return span[0] && span[1]>=span[0] && (span[1]-span[0])%24==0 && (span[1]-span[0])/24<=4096;
 }
 using Surface=bool(*)(uintptr_t,int,float,float,float*,float*,float*);

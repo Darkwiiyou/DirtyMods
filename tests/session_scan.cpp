@@ -6,13 +6,19 @@
 #include "../DirtyLib/shared/game.cpp"
 #else
 #include "../DirtyTools/source/src/game.cpp"
+#ifdef TEST_COUNTED
+#include "../DirtyTools/source/src/staging_27535554.h"
+#else
 #include "../DirtyTools/source/src/staging_27427751.h"
+#endif
 #endif
 void Log(const char*, ...) {}
 namespace game {
  const Build& B(){
 #ifdef TEST_LIB
     return staging3::profile;
+#elif defined(TEST_COUNTED)
+    return kStaging27535554;
 #else
     return kStaging27427751;
 #endif
@@ -33,11 +39,34 @@ int main(){
     auto s=reinterpret_cast<uintptr_t>(bytes.data());
     auto& b=game::B();
     auto field=[&](uintptr_t offset)->uintptr_t&{return *reinterpret_cast<uintptr_t*>(s+offset);};
+#ifdef TEST_COUNTED
+    constexpr bool counted = true;
+    assert(b.counted_arrays);
+    uintptr_t end = 2, cap = 3;
+    assert(game::ArrayBounds(true, 0x1000, end, cap, 24) && end == 0x1030 && cap == 0x1048);
+    end = 1;
+    assert(!game::ArrayEnd(true, 0, end, 8));
+    assert(!game::ArrayEnd(true, UINTPTR_MAX-3, end, 8));
+#else
+    constexpr bool counted = false;
+#endif
+#ifndef TEST_LIB
+    for (size_t stride : {0x2e0, 4, 1024*32}) {
+        uintptr_t rows[]{0x100000, counted ? 2 : 0x100000+2*stride, counted ? 3 : 0x100000+3*stride};
+        size_t n;
+        assert(game::ArraySize(counted,rows,stride,3,n) && n==2);
+        assert(!game::ArraySize(counted,rows,stride,1,n));
+        rows[1] -= counted ? 1 : stride;
+        assert(game::ArraySize(counted,rows,stride,3,n) && n==1);
+        rows[2] = 0;
+        assert(!game::ArraySize(counted,rows,stride,3,n));
+    }
+#endif
     int crew[1]{};
     field(b.crew_pay)=uintptr_t(crew);
-    field(b.crew_pay+8)=field(b.crew_pay+16)=uintptr_t(crew+1);
+    field(b.crew_pay+8)=field(b.crew_pay+16)=counted ? 1 : uintptr_t(crew+1);
     field(b.walker_base)=1;
-    auto list=[&](uintptr_t at){field(b.machines)=at;field(b.machines+8)=field(b.machines+16)=at+16;};
+    auto list=[&](uintptr_t at){field(b.machines)=at;field(b.machines+8)=field(b.machines+16)=counted ? 2 : at+16;};
     list(0xe6e78);
     assert(!Sane(s));
     printf("Captured menu candidate, slot 1 at 0xe6e80: %ld access violations\n",trips);
@@ -53,7 +82,7 @@ int main(){
     assert(!Sane(s));
     walker[1]=uintptr_t("walker0");
     assert(Sane(s));
-    field(b.machines+16)=uintptr_t(slots+1);
+    field(b.machines+16)=counted ? 1 : uintptr_t(slots+1);
     assert(!Sane(s));
     list(uintptr_t(slots));
     walker[1]=uintptr_t("dozer00");

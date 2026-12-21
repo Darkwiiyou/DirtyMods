@@ -77,7 +77,28 @@ namespace game {
         FormatDriveLayout formatDrive{};
         HookliftLayout hooklift{};
         uintptr_t material_stride = 0x170;
+        bool counted_arrays = false; // data, element count, capacity (27535554+)
     };
+
+    // Normalize native array lengths at the boundary. Never infer the layout from pointer values.
+    inline bool ArrayEnd(bool counted, uintptr_t begin, uintptr_t& end, size_t stride) {
+        if (!counted) return true;
+        if (!stride || (!begin && end) || end > (UINTPTR_MAX - begin) / stride) return false;
+        end = begin + end * stride;
+        return true;
+    }
+    inline bool ArrayBounds(bool counted, uintptr_t begin, uintptr_t& end, uintptr_t& cap, size_t stride) {
+        return end <= cap && ArrayEnd(counted, begin, end, stride) && ArrayEnd(counted, begin, cap, stride);
+    }
+
+    // For hot loops already inside a guarded game-memory read.
+    inline bool ArraySize(bool counted, const uintptr_t* raw, size_t stride, size_t limit, size_t& size) {
+        auto end = raw[1], cap = raw[2];
+        if (!stride || !ArrayBounds(counted,raw[0],end,cap,stride) || (!raw[0] && cap) ||
+            end < raw[0] || (end - raw[0]) % stride) return false;
+        size = (end - raw[0]) / stride;
+        return size <= limit;
+    }
 
     const Build& B();                   // the game's build (the public one's table until it is known)
     bool CurrentMenuBuild();

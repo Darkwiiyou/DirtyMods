@@ -224,13 +224,15 @@ void applyProfilePose(Pose& draw,const DirtyModelPose& pose) {
 void poseModels(const char* machine, Vector<Draw>& draws, size_t first) {
     int count=observerCount.load();
     if (!count || !draws.begin || size_t(draws.end-draws.begin)<=first) return;
-    auto resource=*reinterpret_cast<const char* const*>(machine+0x588);
+    const bool counted=dirtyvehicles::currentProfile() && stationStaging3.counted;
+    auto resource=*reinterpret_cast<const char* const*>(machine+(counted?0x5b8:0x588));
     if (!resource) return;
-    const auto nodes=*reinterpret_cast<const Vector<char>*>(resource);
-    const auto prims=*reinterpret_cast<const Vector<Primitive>*>(resource+0x18);
+    auto nodes=*reinterpret_cast<const Vector<char>*>(resource);
+    auto prims=*reinterpret_cast<const Vector<Primitive>*>(resource+0x18);
     const bool profile=dirtyvehicles::currentProfile();
     const int mesh=*reinterpret_cast<const int*>(machine+(profile?site3::meshId:0x102c));
-    if (!nodes.begin || !prims.begin || mesh<0 || mesh>65535 ||
+    if (!game::NormalizeArray(nodes,counted,80) || !game::NormalizeArray(prims,counted,sizeof(Primitive)) ||
+        !nodes.begin || !prims.begin || mesh<0 || mesh>65535 ||
         !validRange(nodes,512*80) || !validRange(prims,65536)) return;
     for (int i=0;i<count;++i) {
         const auto& o=observers[i];
@@ -253,7 +255,7 @@ void poseModels(const char* machine, Vector<Draw>& draws, size_t first) {
         auto stations=*reinterpret_cast<const Vector<Pose>*>(machine+0xf8);
         DirtyModelPose wheelPoses[64];
         int wheels=0;
-        if (stations.begin && validRange(stations,64)) {
+        if (game::NormalizeArray(stations,counted,sizeof(Pose)) && stations.begin && validRange(stations,64)) {
             wheels=int(stations.end-stations.begin);
             std::memcpy(wheelPoses,stations.begin,wheels*sizeof(DirtyModelPose));
         }
@@ -277,14 +279,15 @@ void poseModels(const char* machine, Vector<Draw>& draws, size_t first) {
 
 uintptr_t collect(const char* machine,Vector<Draw>* draws,bool alternate) {
     const bool profile=dirtyvehicles::currentProfile();
-    if ((profile && alternate) || !validRange(*draws,SIZE_MAX))
+    Vector<Draw> view{};
+    if ((profile && alternate) || !decodeRows(draws,SIZE_MAX,view))
         return original(machine,draws,alternate);
     // The game can reallocate this vector while it appends the machine.
-    size_t first=draws->begin ? size_t(draws->end-draws->begin) : 0;
+    size_t first=view.begin ? size_t(view.end-view.begin) : 0;
     auto result=original(machine,draws,alternate);
-    if (!validRange(*draws,SIZE_MAX)) return result;
-    if (!profile && !alternate) animate(machine,*draws,first);
-    poseModels(machine,*draws,first);
+    if (!decodeRows(draws,SIZE_MAX,view)) return result;
+    if (!profile && !alternate) animate(machine,view,first);
+    poseModels(machine,view,first);
     return result;
 }
 

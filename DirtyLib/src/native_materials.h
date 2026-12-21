@@ -51,7 +51,7 @@ struct Native {
     uintptr_t slots=0;
     bool range(size_t& count){
         uintptr_t span[3]{};
-        if(!game::ReadAt(session+profile.pool+0x4c8,span)||span[1]<span[0]||span[2]<span[1]||
+        if(!game::ReadArrayAt(session+profile.pool+0x4c8,span,sizeof(NativeGrain))||span[1]<span[0]||span[2]<span[1]||
            (!span[0]&&span[2])||span[0]%alignof(NativeGrain)||(span[1]-span[0])%sizeof(NativeGrain))return false;
         slots=span[0];count=(span[1]-span[0])/sizeof(NativeGrain);
         return count<=65536;

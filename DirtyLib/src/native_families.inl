@@ -21,7 +21,9 @@ FindBucketSpec originalBucketSpec{};
 // attachment pass. Keep the bucket in the same build and pin it once the
 // game has registered the collision groups for both machines.
 bool onStaging3(){ return familyBuild==&stationStaging3; }
+bool countedSite(){return onStaging3() && stationStaging3.counted;}
 void* loaderPool(void* site){
+    if(countedSite())return site;
     return onStaging3()?*reinterpret_cast<void**>(static_cast<char*>(site)+site3::loaderPoolOffset):site;
 }
 struct LoaderDelivery {
@@ -31,7 +33,7 @@ struct LoaderDelivery {
     void* bucket{};
 
     void create(char* machine) {
-        if (!machine || !placement || loader || *reinterpret_cast<void**>(machine + (onStaging3()?0x1040:0x1028))) return;
+        if (!machine || !placement || loader || *reinterpret_cast<void**>(machine + (countedSite()?0x10a0:onStaging3()?0x1040:0x1028))) return;
         const auto& attachment = *reinterpret_cast<NativeString*>(static_cast<char*>(placement) + 0x130);
         // The internal "bucket" uses the loader's own spec. "large_bucket"
         // is the external item name and would read the stock model here.
@@ -42,11 +44,11 @@ struct LoaderDelivery {
 
     void finish() {
         if (!placement) return;
-        if (bucket && !*reinterpret_cast<void**>(loader + (onStaging3()?0x1040:0x1028))) {
+        if (bucket && !*reinterpret_cast<void**>(loader + (countedSite()?0x10a0:onStaging3()?0x1040:0x1028))) {
             auto pin = reinterpret_cast<void (*)(void*, void*, void*)>(moduleBase + (onStaging3()?site3::pinBucket:0x338f10));
-            pin(loader, static_cast<char*>(site) + (onStaging3()?0x4a90:0x4a20), bucket);
+            pin(loader, static_cast<char*>(site) + (onStaging3()?game::staging3::profile.physics:0x4a20), bucket);
         }
-        Log("Large loader delivery: %s", bucket && *reinterpret_cast<void**>(loader + (onStaging3()?0x1040:0x1028)) == bucket
+        Log("Large loader delivery: %s", bucket && *reinterpret_cast<void**>(loader + (countedSite()?0x10a0:onStaging3()?0x1040:0x1028)) == bucket
             ? "loader bucket pinned" : "no starting bucket pinned");
         if (logFile) fflush(logFile);
     }
@@ -85,9 +87,10 @@ SharedSpec* bucketOwner(void* site, Request* request) {
     if (parent.substr(parent.size() - suffix.size()) != suffix) return nullptr;
     parent.remove_suffix(suffix.size());
 
-    auto& roster = *reinterpret_cast<Vector<char*>*>(static_cast<char*>(site) + (familyBuild==&stationStaging3?game::staging3::profile.machines:0x15790));
-    auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + (familyBuild==&stationStaging3?game::staging3::profile.classes:0x157a8));
-    if (!roster.begin || !placements.begin || roster.end <= roster.begin ||
+    auto roster = *reinterpret_cast<Vector<char*>*>(static_cast<char*>(site) + (familyBuild==&stationStaging3?game::staging3::profile.machines:0x15790));
+    auto placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + (familyBuild==&stationStaging3?game::staging3::profile.classes:0x157a8));
+    if (!game::NormalizeArray(roster,countedSite(),8) || !game::NormalizeArray(placements,countedSite(),8) ||
+        !roster.begin || !placements.begin || roster.end <= roster.begin ||
         placements.end <= placements.begin) return nullptr;
     const auto count = std::min(roster.end - roster.begin, placements.end - placements.begin);
     for (auto i = count; i-- > 0;) {
@@ -98,7 +101,7 @@ SharedSpec* bucketOwner(void* site, Request* request) {
         if (!label.data || std::string_view(label.data, label.size) != parent) continue;
         if (!aliases.belongsTo(*placement, "large_loader") ||
             originalFindLoader(loaderPool(site), machine) != machine) return nullptr;
-        auto spec = reinterpret_cast<SharedSpec*>(machine + (onStaging3()?0x11b0:0x10f0));
+        auto spec = reinterpret_cast<SharedSpec*>(machine + (countedSite()?0x1210:onStaging3()?0x11b0:0x10f0));
         return spec->object && spec->owner ? spec : nullptr;
     }
     return nullptr;
@@ -119,11 +122,11 @@ SharedSpec* findBucketSpec(SharedSpec* out, void* site, const NativeString* item
 // Both writers copy the first string of the head placement (27314317 at
 // 0x1033e3c, 27397682 at 0x1112000). The variant at +0x150 stays local.
 void replaceSpawnItem(void* site, void* result, std::string_view expected, const char* saved) {
-    const auto& slots = *static_cast<Vector<size_t>*>(result);
-    if (!slots.begin || slots.begin >= slots.end) return;
+    auto slots = *static_cast<Vector<size_t>*>(result);
+    if (!game::NormalizeArray(slots,countedSite(),8) || !slots.begin || slots.begin >= slots.end) return;
     const auto head = *slots.begin;
-    const auto& placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + (familyBuild==&stationStaging3?game::staging3::profile.classes:0x157a8));
-    if (!placements.begin || placements.end <= placements.begin ||
+    auto placements = *reinterpret_cast<Vector<NativeString*>*>(static_cast<char*>(site) + (familyBuild==&stationStaging3?game::staging3::profile.classes:0x157a8));
+    if (!game::NormalizeArray(placements,countedSite(),8) || !placements.begin || placements.end <= placements.begin ||
         head >= size_t(placements.end - placements.begin)) return;
     auto key = placements.begin[head];
     if (key && key->data && std::string_view(key->data, key->size) == expected)
@@ -229,8 +232,9 @@ bool install() {
         return false;
     }
     moduleBase = base;
-    constexpr unsigned char signature[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
+    unsigned char signature[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
         0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x28,0x02,0x00,0x00};
+    if(countedSite())signature[15]=0x38;
     return relay(factory, signature, 8, spawn, original);
 }
 
@@ -253,11 +257,11 @@ bool hasTrailerSpec(void* site, const NativeString& id) {
     const uintptr_t readTrailers = familyBuild == &stationStaging3 ? site3::trailerSpecs : familyBuild == &station45207 ? 0xf076d0 : 0xeab150;
     auto table = reinterpret_cast<ReadTrailers>(moduleBase + readTrailers)(site);
     if (!table || !table->object) return false;
-    const auto& rows = *reinterpret_cast<const Vector<unsigned char>*>(
-        static_cast<const unsigned char*>(table->object) + 0x370);
+    auto rows = *reinterpret_cast<const Vector<unsigned char>*>(
+        static_cast<const unsigned char*>(table->object) + (countedSite()?0x380:0x370));
     const size_t stride = onStaging3() ? site3::trailerStride : 0x290;
     const size_t nameOffset = onStaging3() ? site3::trailerName : 0x50;
-    if (!rows.begin || rows.end < rows.begin || rows.end > rows.capacity ||
+    if (!game::NormalizeArray(rows,countedSite(),stride) || !rows.begin || rows.end < rows.begin || rows.end > rows.capacity ||
         (rows.end - rows.begin) % stride) return false;
     for (auto row = rows.begin; row != rows.end; row += stride) {
         const auto& name = *reinterpret_cast<const NativeString*>(row + nameOffset);
@@ -310,7 +314,7 @@ bool prepareTrailers() {
     if (nt->FileHeader.TimeDateStamp != station14317.timestamp &&
         nt->FileHeader.TimeDateStamp != station45207.timestamp) return true;
     if (!ready() || (familyBuild != &station14317 && familyBuild != &station45207)) return false;
-    constexpr unsigned char signature[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
+    unsigned char signature[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
         0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x28,0x02,0x00,0x00};
     const uintptr_t profile = familyBuild == &station45207 ? 0xd4c650 : 0xed4bf0;
     static const bool installed = relay(profile, signature, 8, spawnProfile, originalProfile);
@@ -323,13 +327,22 @@ bool loaderReady() {
     constexpr unsigned char signature[] = {0x41,0x57,0xb8,0xf8,0x13,0x00,0x00,0x41,0x56,
         0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
     constexpr unsigned char lookup[] = {0x56,0x53,0x48,0x83,0xec,0x28,0x48,0x89,0xce,0x48,0x8b,0x89,0xb8,0x1c,0x01,0};
-    constexpr unsigned char bucket[] = {0x41,0x57,0xb8,0x28,0x14,0x00,0x00,0x41,0x56,
+    unsigned char bucket[] = {0x41,0x57,0xb8,0x28,0x14,0x00,0x00,0x41,0x56,
         0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
     if(onStaging3()){
-        // The site's loader lookup now tail-calls a lookup on the loader pool.
+#ifdef DIRTYLIB_27535554
+        bucket[3]=0x48;
+        constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0xd8,0x1b,0x01,0x00};
+#else
         constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x4c,0x8b,0x01,0x4c,0x8b,0x49,0x08,0x4d,0x29,0xc1};
+#endif
         static const bool active =
-#ifdef DIRTYLIB_27397682
+#ifdef DIRTYLIB_27535554
+            site3::bytes(moduleBase,0x10b024f,"\xe8\x1c\xcd\xc5\xff") &&
+            site3::bytes(moduleBase,0xd0cf70,"\x57\x56\x53\x48\x8b\x81\xd8\x1b\x01\x00") &&
+            site3::bytes(moduleBase,0xf810aa,"\xe8\xd1\xbe\xfd\xff") &&
+            site3::bytes(moduleBase,0x3b8e78,"\x4c\x39\x81\xa0\x10\x00\x00") &&
+#elif defined(DIRTYLIB_27397682)
             site3::bytes(moduleBase,0x10dc5c3,"\xe8\x88\x55\xc4\xff") &&
             site3::bytes(moduleBase,0xd21b50,"\x48\x8b\x89\x70\x17\x01\x00\xe9\x54\xbf\xfe\xff") &&
             site3::bytes(moduleBase,0xf901ba,"\xe8\x51\xd8\xfe\xff") &&

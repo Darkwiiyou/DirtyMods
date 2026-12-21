@@ -1,0 +1,7 @@
+/source/build/
+/source/tests/valley-*.bin
+/source/tools/inspector/__pycache__/
+/Releases/
+/mods/
+/release.json
+/version.dll

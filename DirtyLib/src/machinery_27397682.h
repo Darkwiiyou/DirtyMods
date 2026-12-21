@@ -10,16 +10,16 @@ struct Payload {
     float fraction[64]{};
     bool ready=false;
 };
-bool vectorData(uintptr_t at,size_t bytes,uintptr_t& start){
+bool vectorData(uintptr_t at,size_t bytes,size_t stride,uintptr_t& start){
     uintptr_t v[3]{};
-    if(!game::ReadAt(at,v)||!v[0]||v[1]<v[0]||v[2]<v[1]||v[1]-v[0]!=bytes)return false;
+    if(!game::ReadArrayAt(at,v,stride)||!v[0]||v[1]<v[0]||v[2]<v[1]||v[1]-v[0]!=bytes)return false;
     start=v[0];return true;
 }
 bool layout(const dirtyvehicles::Instance& row,const DirtyMachinerySpec& spec,uintptr_t& defs,uintptr_t& bodies){
     uintptr_t wheels=0;
-    return vectorData(row.definition+0x20,spec.bodyCount*site3::bodySpecStride,defs) &&
-           vectorData(row.machine+site3::bodies,spec.bodyCount*site3::bodyStride,bodies) &&
-           vectorData(row.machine+site3::contacts,spec.wheelCount*0x1a0,wheels);
+    return vectorData(row.definition+0x20,spec.bodyCount*site3::bodySpecStride,site3::bodySpecStride,defs) &&
+           vectorData(row.machine+site3::bodies,spec.bodyCount*site3::bodyStride,site3::bodyStride,bodies) &&
+           vectorData(row.machine+site3::contacts,spec.wheelCount*0x1a0,0x1a0,wheels);
 }
 bool carrier(uintptr_t def,const char* name){
     GameString id{};
@@ -45,7 +45,7 @@ int toggle(const dirtyvehicles::Instance& row,const char* name,int32_t& pressed)
     uintptr_t values[3]{};
     float value=0;
     if(dirtyvehicles::cabChannel(row.definition,name,&i)<0||i<0||
-       !game::ReadAt(row.machine+site3::values,values)||!values[0]||values[1]<values[0]||values[2]<values[1])return 0;
+       !game::ReadArrayAt(row.machine+site3::values,values,4)||!values[0]||values[1]<values[0]||values[2]<values[1])return 0;
     const auto bytes=values[1]-values[0];
     if(bytes%sizeof(float)||bytes>256*sizeof(float)||size_t(i)>=bytes/sizeof(float)||
        !game::ReadAt(values[0]+sizeof(float)*i,value)||!std::isfinite(value))return 0;
@@ -115,7 +115,7 @@ bool applyPayload(const dirtyvehicles::Instance& row,uintptr_t world,const Dirty
     uintptr_t defs=0,bodies=0,springs=0,dampers=0,physics=0,api=0,manager=0;
     const auto bytes=sizeof(float)*spec.wheelCount;
     if(!spec.carrierCount||!layout(row,spec,defs,bodies)||
-       !vectorData(row.machine+0x278,bytes,springs)||!vectorData(row.machine+0x290,bytes,dampers)||
+       !vectorData(row.machine+site3::springArray,bytes,4,springs)||!vectorData(row.machine+site3::damperArray,bytes,4,dampers)||
        (springs<dampers+bytes&&dampers<springs+bytes)||
        !game::ReadAt(world+0x28,physics)||!physics||!game::ReadAt(physics+0x38,api)||!api||
        !game::ReadAt(api+0xd8,manager)||!manager)return false;

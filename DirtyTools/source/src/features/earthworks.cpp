@@ -118,7 +118,7 @@ double surface(const Cell& cell) {
 bool plainBlock(uintptr_t levels, uint32_t block, bool& plain) {
     if (!levels) { plain=true; return true; }
     uintptr_t list[2]{};
-    if (!game::ReadAt(levels + size_t(block)*24, list) || list[0]>list[1]) return false;
+    if (!game::ReadArrayAt(levels + size_t(block)*24, list, 4) || list[0]>list[1]) return false;
     plain=list[0]==list[1];
     return true;
 }
@@ -127,8 +127,8 @@ bool plainBlock(uintptr_t levels, uint32_t block, bool& plain) {
 // layer test at the aimed local index before editing the primary surface.
 bool hasUpperLayer(uintptr_t ground,uintptr_t levels,uint32_t block,int local,bool& occupied) {
     uintptr_t ids[2]{}, pool[2]{};
-    if (!game::ReadAt(levels+size_t(block)*24,ids) || !ids[0] || ids[1]<ids[0] ||
-        (ids[1]-ids[0])%4 || !game::ReadAt(ground+game::B().terrain.voxel_pool,pool) || !pool[0] || pool[1]<pool[0]) return false;
+    if (!game::ReadArrayAt(levels+size_t(block)*24,ids,4) || !ids[0] || ids[1]<ids[0] ||
+        (ids[1]-ids[0])%4 || !game::ReadArrayAt(ground+game::B().terrain.voxel_pool,pool,sizeof(BlockCells)) || !pool[0] || pool[1]<pool[0]) return false;
     const size_t slabs=(pool[1]-pool[0])/sizeof(BlockCells);
     if ((ids[1]-ids[0])/4>slabs) return false;
     occupied=false;
@@ -167,11 +167,11 @@ MaterialIds siteMaterials(bool rainMode) {
     if (!game::Session() || !game::OnMainThread()) return ids;
     const uintptr_t ledgerOffset = rainMode ? game::B().emitted_ledger : game::B().tally;
     uintptr_t ledger[2]{};
-    if (!ledgerOffset || !game::Read(ledgerOffset, ledger) || !ledger[0] || ledger[1] < ledger[0] ||
+    if (!ledgerOffset || !game::ReadArray(ledgerOffset, ledger, sizeof(double)) || !ledger[0] || ledger[1] < ledger[0] ||
         (ledger[1] - ledger[0]) % sizeof(double)) return ids;
     uintptr_t span[2]{};
     const size_t stride=game::B().material_stride;
-    if (!game::Read(game::B().materials,span) || !span[0] || span[1]<span[0] ||
+    if (!game::ReadArray(game::B().materials,span,stride) || !span[0] || span[1]<span[0] ||
         (span[1]-span[0])%stride || (span[1]-span[0])/stride>256) return ids;
     const size_t count = std::min({(span[1]-span[0])/stride, (ledger[1]-ledger[0])/sizeof(double),
                                    size_t(rainMode ? 16 : 32)});
@@ -509,7 +509,7 @@ struct Earthworks final : Feature {
             !game::ReadAt(ground+terrain.width,w)||!game::ReadAt(ground+terrain.depth,d)||
             !game::ReadAt(ground+terrain.blocks_per_row,bw)||!game::ReadAt(ground+terrain.levels,levels)||
             !w||!d||w>16384||d>16384||bw!=(w+31)/32 ||
-            !game::Read(game::B().tally,tallies)||!tallies[0]||tallies[1]<=tallies[0]||
+            !game::ReadArray(game::B().tally,tallies,sizeof(double))||!tallies[0]||tallies[1]<=tallies[0]||
             (tallies[1]-tallies[0])/sizeof(double)<=size_t(id)) return say("Terrain layout or material ledger is unavailable.");
         const double dx=(x1-x0)/w,dz=(z1-z0)/d,area=dx*dz;
         if (!(std::abs(dx-0.25)<0.001 && std::abs(dz-0.25)<0.001 &&
@@ -541,7 +541,7 @@ struct Earthworks final : Feature {
                     return say("Site recipe or block coordinates unavailable.");
             }
         }
-        if (mode==4 && !useRecipe && (!game::ReadAt(ground+terrain.base_cells,baseCells) || !baseCells[0] || baseCells[1]<baseCells[0] ||
+        if (mode==4 && !useRecipe && (!game::ReadArrayAt(ground+terrain.base_cells,baseCells,sizeof(Cell)) || !baseCells[0] || baseCells[1]<baseCells[0] ||
             baseCells[1]-baseCells[0]!=uint64_t(w)*d*sizeof(Cell))) return say("Original terrain is unavailable for this site.");
         double totalWeight=0;
         const double radiusSquared=double(radius)*radius;
@@ -988,7 +988,7 @@ struct Earthworks final : Feature {
         const int id = ids[material];
         auto emit=reinterpret_cast<Discharge>(game::Fn(game::B().discharge));
         uintptr_t ledger[2]{};
-        if (id<0 || id>=16 || !emit || !game::Read(game::B().emitted_ledger,ledger) || !ledger[0] || ledger[1]<ledger[0] ||
+        if (id<0 || id>=16 || !emit || !game::ReadArray(game::B().emitted_ledger,ledger,sizeof(double)) || !ledger[0] || ledger[1]<ledger[0] ||
             (ledger[1]-ledger[0])/sizeof(double)<=size_t(id)) {
             say("This site cannot emit the selected loose material.");dragging=false;return;
         }

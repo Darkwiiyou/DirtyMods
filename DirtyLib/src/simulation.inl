@@ -119,7 +119,7 @@ bool finiteVec(DirtyVehicleVec v){
 }
 uint32_t count(uintptr_t machine,uintptr_t offset,size_t stride,uint32_t maxCount){
     uintptr_t v[3]{};
-    if(!game::ReadAt(machine+offset,v)||!v[0]||v[1]<v[0]||v[2]<v[1])return 0;
+    if(!game::ReadArrayAt(machine+offset,v,stride)||!v[0]||v[1]<v[0]||v[2]<v[1])return 0;
     const auto bytes=v[1]-v[0];
     return bytes%stride || bytes>stride*maxCount ? 0 : uint32_t(bytes/stride);
 }
@@ -161,7 +161,7 @@ int inspect(DirtyVehicle id,DirtySimInstance* out)try{
     strcpy_s(v.item,row->info.vehicleClass);
     if(row->definition){
         v.backend=DSIM_PROFILE;
-        v.bodyCount=count(row->machine,dirtyvehicles::bodyOffset(),224,128);
+        v.bodyCount=count(row->machine,dirtyvehicles::bodyOffset(),dirtyvehicles::bodyStride(),128);
         v.wheelCount=hubCount(row->machine);
     }else{
         // The placement key survives a native order. Only report the registered

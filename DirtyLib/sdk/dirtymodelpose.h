@@ -5,7 +5,7 @@ extern "C" {
 #endif
 /* Build-independent copy of one visible node's world transform. A callback
    may set changed only on a drawn node. Data is valid for this draw only.
-   On 27397682 and 27427751 edit axes[0..2][0..2] and position[0..2]. Keep values finite. */
+   On 27397682, 27427751 and 27535554 edit axes[0..2][0..2] and position[0..2]. Keep values finite. */
 typedef struct DirtyModelPose {
     float axes[4][4];
     double position[4];

@@ -1,4 +1,5 @@
 #pragma once
+#include "../shared/arrays.h"
 #include "../sdk/dirtydiagnostics.h"
 #include <cmath>
 #include <algorithm>
@@ -6,13 +7,14 @@ namespace dirtywheels {
 struct Span {uintptr_t begin,end,capacity;};
 struct Pose {float axes[4][4];double pos[4];};
 static_assert(sizeof(Pose)==96);
-struct Layout {size_t contacts,bodies,bodyStride;};
+struct Layout {size_t contacts,bodies,bodyStride;bool counted=false;
+    size_t springs=0x278,dampers=0x290,flags=0x418;};
 constexpr Layout legacy{0xef8,0x1058,128};
 
 // A wheel carries a physics ID. Only a unique match identifies a vehicle body.
-template<class Read> int bodyIndex(uintptr_t at,size_t stride,uint32_t owner,Read read,uintptr_t& entry){
+template<class Read> int bodyIndex(uintptr_t at,size_t stride,uint32_t owner,Read read,uintptr_t& entry,bool counted=false){
     Span bodies{};
-    if(owner==UINT32_MAX||!read(at,bodies)||!bodies.begin||bodies.end<bodies.begin||
+    if(owner==UINT32_MAX||!read(at,bodies)||!game::NormalizeArray(bodies,counted,stride)||!bodies.begin||bodies.end<bodies.begin||
        bodies.capacity<bodies.end||(bodies.end-bodies.begin)%stride||(bodies.end-bodies.begin)/stride>128)return -1;
     int index=-1;
     for(auto p=bodies.begin;p<bodies.end;p+=stride){
@@ -41,7 +43,7 @@ template<class Read> bool sample(uintptr_t machine,int index,int tick,Read read,
     size_t wheels=0;
     auto at=[&](size_t offset,size_t stride,uintptr_t& result){
         Span s{};
-        if(!read(machine+offset,s)||!s.begin||s.end<s.begin||s.capacity<s.end||(s.end-s.begin)%stride)return false;
+        if(!read(machine+offset,s)||!game::NormalizeArray(s,layout.counted,stride)||!s.begin||s.end<s.begin||s.capacity<s.end||(s.end-s.begin)%stride)return false;
         const size_t count=(s.end-s.begin)/stride;
         if(count>64||size_t(index)>=count||(wheels&&wheels!=count))return false;
         wheels=count;
@@ -50,12 +52,12 @@ template<class Read> bool sample(uintptr_t machine,int index,int tick,Read read,
     };
     uintptr_t contact=0,poseAt=0,loadAt=0,springAt=0,damperAt=0,flagAt=0;
     if(!at(layout.contacts,0x1a0,contact)||!at(0xf8,sizeof(Pose),poseAt)||!at(0x128,4,loadAt)||
-       !at(0x278,4,springAt)||!at(0x290,4,damperAt)||!at(0x418,1,flagAt))return false;
+       !at(layout.springs,4,springAt)||!at(layout.dampers,4,damperAt)||!at(layout.flags,1,flagAt))return false;
     DirtyWheelMotion next{};next.size=sizeof(next);next.tick=tick;Pose wheel{},body{};uint8_t touching=0;
     if(!read(contact,next.bodyId)||!read(poseAt,wheel)||!read(loadAt,next.normalLoad)||!read(springAt,next.springNPerM)||
        !read(damperAt,next.damperNsPerM)||!read(flagAt,touching)||touching>1)return false;
     uintptr_t entry=0;
-    next.body=bodyIndex(machine+layout.bodies,layout.bodyStride,next.bodyId,read,entry);
+    next.body=bodyIndex(machine+layout.bodies,layout.bodyStride,next.bodyId,read,entry,layout.counted);
     if(next.body<0||!read(entry+0x20,body)||!validPose(wheel)||!validPose(body))return false;
     for(float v:{next.normalLoad,next.springNPerM,next.damperNsPerM})if(!std::isfinite(v)||v<0)return false;
     double s=0,c=0;

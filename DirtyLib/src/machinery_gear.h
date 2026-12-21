@@ -1,4 +1,5 @@
 #pragma once
+#include "../shared/arrays.h"
 #include <windows.h>
 #include <array>
 #include <map>
@@ -24,7 +25,7 @@ inline bool installed=false;
 inline bool conflict=false;
 // Imported format-2 definitions and instantiated bodies have separate strides.
 struct Layout { size_t definitionBody, body, spring, tune;
-    size_t definitionOffset=0x1048, bodiesOffset=0x1058, contactsOffset=0xef8, itemsOffset=0x18; };
+    size_t definitionOffset=0x1048, bodiesOffset=0x1058, contactsOffset=0xef8, itemsOffset=0x18; bool counted=false; };
 inline Layout layout{0x130,128,0x84,0x564};
 inline bool valid(const DirtyRunningGearSpec& s){
     if(s.size!=sizeof(s)||!s.bodyCount||s.bodyCount>128||!dirtymachinery::name(s.vehicleClass)||
@@ -46,14 +47,14 @@ inline bool same(const DirtyRunningGearSpec& a,const DirtyRunningGearSpec& b){
 }
 inline bool identify(char* def,DirtyRunningGearSpec& out){
     auto reg=registry();if(!reg||!def)return false;
-    const auto& rows=*reinterpret_cast<const Span<Item>*>(reg+layout.itemsOffset);
-    if(!rows.begin||rows.end<rows.begin||rows.end-rows.begin>4096)return false;
+    auto rows=*reinterpret_cast<const Span<Item>*>(reg+layout.itemsOffset);
+    if(!game::NormalizeArray(rows,layout.counted,sizeof(Item))||!rows.begin||rows.end<rows.begin||rows.end-rows.begin>4096)return false;
     std::lock_guard lock(mutex);
     for(auto i=rows.begin;i!=rows.end;++i)if(i->definition==def){
         for(const auto& entry:specs){const auto& s=entry.second.spec;
             if(!matches(i->id,s.vehicleClass)||!matches(i->mod,s.modId))continue;
             auto bodies=field<Span<char>>(def,0x20);
-            if(!bodies.begin||size_t(bodies.end-bodies.begin)!=s.bodyCount*layout.definitionBody||!matches(field<String>(bodies.begin,0),s.rootName))return false;
+            if(!game::NormalizeArray(bodies,layout.counted,layout.definitionBody)||!bodies.begin||size_t(bodies.end-bodies.begin)!=s.bodyCount*layout.definitionBody||!matches(field<String>(bodies.begin,0),s.rootName))return false;
             for(const auto& w:s.wheels)if(!matches(field<String>(bodies.begin+w.body*layout.definitionBody,0),w.bodyName))return false;
             out=s;return true;
         }
@@ -62,11 +63,15 @@ inline bool identify(char* def,DirtyRunningGearSpec& out){
 }
 struct Pending {char* machine;char* definition;uint32_t root;DirtyRunningGearSpec spec;};
 inline thread_local std::vector<Pending> pending;
+inline bool fourCenters(Span<Center> centers){
+    return game::NormalizeArray(centers,layout.counted,sizeof(Center)) && centers.begin &&
+        uintptr_t(centers.end)-uintptr_t(centers.begin)==4*sizeof(Center);
+}
 inline void rear(char* machine,void* world,uint32_t root,Span<Center>* a,Span<Center>* b,void* tune){
     auto def=field<char*>(machine,layout.definitionOffset);
     for(auto it=pending.begin();it!=pending.end();++it)if(it->machine==machine){pending.erase(it);break;}
     DirtyRunningGearSpec s{};
-    if(identify(def,s)&&a&&b&&a->begin&&b->begin&&a->end-a->begin==4&&b->end-b->begin==4&&tune==def+layout.tune){
+    if(identify(def,s)&&a&&b&&fourCenters(*a)&&fourCenters(*b)&&tune==def+layout.tune){
         auto spring=def+layout.spring;
         field<float>(spring,0)=0;field<float>(spring,4)=s.travel;field<float>(spring,8)=s.hz;field<float>(spring,12)=s.damping;
         field<uint8_t>(spring,16)=field<uint8_t>(spring,17)=0;
@@ -81,7 +86,8 @@ inline void finish(char* machine,Span<uint32_t>* ids){
     for(auto it=pending.begin();it!=pending.end();++it)if(it->machine==machine){
         const auto row=*it;pending.erase(it);
         auto bodies=field<Span<char>>(machine,layout.bodiesOffset),contacts=field<Span<char>>(machine,layout.contactsOffset);
-        if(field<char*>(machine,layout.definitionOffset)!=row.definition||!bodies.begin||size_t(bodies.end-bodies.begin)!=row.spec.bodyCount*layout.body||
+        if(!game::NormalizeArray(bodies,layout.counted,layout.body)||!game::NormalizeArray(contacts,layout.counted,0x1a0)||
+           field<char*>(machine,layout.definitionOffset)!=row.definition||!bodies.begin||size_t(bodies.end-bodies.begin)!=row.spec.bodyCount*layout.body||
            field<uint32_t>(bodies.begin,0)!=row.root||!contacts.begin||contacts.end-contacts.begin!=8*0x1a0)break;
         for(int i=0;i<8;++i){
             const auto body=field<uint32_t>(bodies.begin,row.spec.wheels[i].body*layout.body);

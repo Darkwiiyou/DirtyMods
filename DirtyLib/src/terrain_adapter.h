@@ -21,7 +21,7 @@ struct NativeGrid {
         if(!game::MapRect(x,z,x1,z1)||!game::ReadAt(ground+fields.width,width)||!game::ReadAt(ground+fields.depth,depth)||
            !width||!depth||width>16384||depth>16384||!game::ReadAt(ground+fields.blocks_per_row,blockWidth)||
            blockWidth!=(width+31)/32||!game::ReadAt(ground+fields.levels,levels)||
-           !game::Read(build.materials,rows)||!game::Read(build.tally,ledger)||
+           !game::ReadArray(build.materials,rows,build.material_stride)||!game::ReadArray(build.tally,ledger,8)||
            !rows[0]||rows[1]<=rows[0]||(rows[1]-rows[0])%build.material_stride||
            !ledger[0]||ledger[1]<=ledger[0]||(ledger[1]-ledger[0])%8)return false;
         const double dx=(x1-x)/width,dz=(z1-z)/depth;

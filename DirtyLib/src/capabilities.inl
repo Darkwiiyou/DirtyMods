@@ -136,8 +136,8 @@ extern "C" __declspec(dllexport) int DirtyLib_GetWheelOwnerV1(DirtyVehicle handl
     uint32_t owner=0;
     if(!dirtyvehicles::span(row->machine,dirtyvehicles::contactOffset(),0x1a0,wheel,contact)||
        !game::ReadAt(contact,owner))return 0;
-    const int selected=dirtywheels::bodyIndex(row->machine+dirtyvehicles::bodyOffset(),224,owner,
-        [](uintptr_t at,auto& value){return game::ReadAt(at,value);},entry);
+    const int selected=dirtywheels::bodyIndex(row->machine+dirtyvehicles::bodyOffset(),dirtyvehicles::bodyStride(),owner,
+        [](uintptr_t at,auto& value){return game::ReadAt(at,value);},entry,game::B().counted_arrays);
     if(selected<0)return 0;
     *body=selected;return 1;
 }
