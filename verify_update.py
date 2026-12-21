@@ -99,6 +99,49 @@ def verify(game, build, work):
             "zip_sha256": {name: digest(path) for name, path in packages.items()}}
 
 
+def bundle(game, report, work):
+    """Ship the two verified archives unchanged, then exercise the player entry point."""
+    build = report["build"]
+    manifest = RELEASES / f"verified-packages-{build}.json"
+    require(json.loads(manifest.read_bytes()) == report, "Review and refresh the package report first")
+    output = work / f"DirtyMods-{build}.zip"
+    installer = work / "combined installer"
+    with ZipFile(output, "w") as archive:
+        for path in (ROOT / "Install.cmd", RELEASES / "Install-Both.ps1", manifest,
+                     RELEASES / f"DirtyLib-v1-{build}.zip", RELEASES / f"DirtyTools-{build}.zip"):
+            archive.write(path, path.relative_to(ROOT))
+    with ZipFile(output) as archive:
+        archive.extractall(installer)
+
+    stage = work / "combined game"
+    stage.mkdir()
+    for name in report["game"]:
+        shutil.copyfile(game / name, stage / name)
+    command = ("cmd.exe", "/d", "/c", r".\Install.cmd", "-GameDirectory", str(stage))
+    tools = stage / "mods/DirtyTools/DirtyTools.dll"
+    tools.parent.mkdir(parents=True)
+    tools.write_bytes(b"unrecognized mod")
+    conflict = subprocess.run(command, cwd=installer, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    require(conflict.returncode and b"Restoring the previous DirtyLib files" in conflict.stdout,
+            "Expected DirtyTools to reject an unknown DLL after DirtyLib installed")
+    require(tools.read_bytes() == b"unrecognized mod" and
+            all(not (stage / path).exists() for path in report["runtime"]["DirtyLib"]),
+            "Failed combined install left a partial installation")
+    tools.unlink()
+    settings = tools.with_suffix(".ini")
+    settings.write_bytes(b"keep settings")
+    for attempt in ("install", "reinstall"):
+        run(installer, *command)
+        for group in report["runtime"].values():
+            for path, expected in group.items():
+                require(digest(stage / path) == expected, f"Combined {attempt} mismatch for {path}")
+        require(settings.read_bytes() == b"keep settings", "Existing settings changed")
+    destination = RELEASES / output.name
+    shutil.copyfile(output, destination)
+    print("PASS combined install, rollback and reinstall", destination)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path)
@@ -106,6 +149,7 @@ def main():
     parser.add_argument("--previous", type=Path, help="Earlier successful package report")
     parser.add_argument("--examples", type=Path, default=ROOT.parent / "dirt-town-official-format2/examples")
     parser.add_argument("--fleet", type=Path, help="Directory of installed Format 2 mod profiles")
+    parser.add_argument("--bundle", action="store_true", help="Test and package the root installer for both mods")
     args = parser.parse_args()
     build = str(args.build)
     TEMP.mkdir(exist_ok=True)
@@ -133,6 +177,8 @@ def main():
                                stdout=subprocess.DEVNULL, check=True)
             print(f"PASS {len(mods)} fleet profiles", flush=True)
         result = verify(args.game.resolve(), build, work)
+        if args.bundle:
+            bundle(args.game.resolve(), result, work)
     if prior:
         print(compare(result, prior))
     report = TEMP / f"verified-packages-{build}.json"

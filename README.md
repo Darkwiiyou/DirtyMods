@@ -2,12 +2,12 @@
 
 ## Steam staging3 27535554
 
-[Download DirtyLib v1](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyLib-v1-27535554.zip) · [Download DirtyTools](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyTools-27535554.zip) · [Test results](TESTING-27535554.md)
+**[Download both mods](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyMods-27535554.zip)** · [Download DirtyLib v1](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyLib-v1-27535554.zip) · [Download DirtyTools](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyTools-27535554.zip)
 
 - **DirtyLib** now reads the updated station, vehicle and material data. This restores modded offers and deliveries, wheel and suspension readings, and vehicle handling after reloading a solo site.
 - **DirtyTools** now recognizes build 27535554 and uses its updated data for flight, Earthworks, Creative placement and shop prices. Earlier supported build profiles remain available.
 
-Both mods were tested together on a disposable Valley site on Windows x64. Back up your saves and close Dirt Town. Extract each ZIP separately and run its **Install.cmd**. Install either mod alone or both in any order. Each ZIP includes the shared `version.dll` loader.
+Both mods were tested together on a disposable Valley site on Windows x64. To install both, extract **DirtyMods-27535554.zip** and double-click **Install.cmd** once. The combined download includes both mods and the shared loader.
 
 | Mod | What it adds | Default key | Steam staging builds |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Both mods were tested together on a disposable Valley site on Windows x64. Back 
 
 ## Steam staging3 27427751
 
-Use the [DirtyLib](Releases/DirtyLib-v1-27427751.zip) and [DirtyTools](Releases/DirtyTools-27427751.zip) test packages with a copy of your site. See the [manual checks](TESTING-27427751.md) before using them on a regular save.
+Use the [DirtyLib](Releases/DirtyLib-v1-27427751.zip) and [DirtyTools](Releases/DirtyTools-27427751.zip) test packages with a copy of your site.
 
 ## Steam staging3 27397682
 
@@ -30,7 +30,7 @@ Run the native build checks, [the session scan test](tests/check_session.cmd) an
 python -B .\verify_update.py "$game" "$build" --previous .\Releases\verified-packages-27397682.json
 ~~~
 
-The script checks the game files, both ZIPs, official profiles, SDK tests and both install orders in a temporary folder. Use `--fleet <directory>` to include the test yard's mod profiles. It never starts the game. Keep the previous report until the new packages pass.
+Place both individual release ZIPs in the Releases folder before verifying. The script checks the game files, both ZIPs, official profiles, SDK tests and both install orders in a temporary folder. For 27535554, add `--bundle` to test rollback and repeat installations and build the combined ZIP from the verified packages. Use `--fleet <directory>` to include the test yard's mod profiles. It never starts the game. Keep the previous report until the new packages pass.
 
 Compare the installed files and the game separately from the ZIPs. Group affected controls, machines and one save and reload in a single yard visit. A change to a document or an offline checker alone needs no drive. A different game build still needs a compatibility review. The strict release report stays tied to the exact tested ZIP.
 
@@ -42,9 +42,11 @@ Older builds still have matching ZIPs under Releases. **27290801** DirtyLib cove
 
 ## Install
 
-1. Close Dirt Town. Under **Assets**, download the DirtyLib and DirtyTools ZIPs matching your build from [DirtyMods Releases](https://github.com/Darkwiiyou/DirtyMods/releases/latest).
-2. Right-click the ZIP, choose **Extract All**, open the extracted folder and double-click **Install.cmd**. The installer finds your Steam library and checks the game build. If you want both mods, extract each ZIP into its own folder and run both installers.
-3. Start Dirt Town through Steam and use the key shown above.
+1. Close Dirt Town and back up your saves. For staging3 27535554, download [DirtyMods-27535554.zip](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyMods-27535554.zip) for both mods. To install just one mod, choose its individual ZIP from [Releases](https://github.com/Darkwiiyou/DirtyMods/releases).
+2. Right-click the download, choose **Extract All**, then run **Install.cmd** in the top folder. For the combined download, leave the Releases folder beside it. The combined installer checks both packages and installs them in order.
+3. Start Dirt Town through Steam. Press **F6** to open DirtyTools.
+
+The combined ZIP works offline. If you downloaded the repository instead, its root **Install.cmd** uses the individual ZIPs in Releases or downloads missing ones from GitHub. It verifies both SHA-256 hashes before installation.
 
 If the installer asks for the game folder, right-click Dirt Town in Steam and select **Manage → Browse local files**. Open PowerShell in the extracted mod folder and supply the path Steam opened.
 
