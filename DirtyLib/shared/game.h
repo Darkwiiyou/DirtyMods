@@ -46,6 +46,17 @@ namespace game {
     template <class T> bool WriteAt(uintptr_t addr, const T& v) { return addr && CopyOut(addr, &v, sizeof v); }
     template <class T> bool Read(uintptr_t offset, T& v) { return Session() && ReadAt(Session() + offset, v); }
     template <class T> bool Write(uintptr_t offset, const T& v) { return Session() && WriteAt(Session() + offset, v); }
+    // Staging4 stores a terminated path pointer. The next word belongs to a separate field.
+    inline bool SitePath(uintptr_t (&path)[2]) {
+        if (!B().site_path_cstr) return Read(B().site_path, path);
+        if (!Read(B().site_path, path[0]) || !path[0] || path[0] > UINTPTR_MAX - 1024) return false;
+        for (path[1] = 0; path[1] < 1024; ++path[1]) {
+            char ch;
+            if (!ReadAt(path[0] + path[1], ch)) return false;
+            if (!ch) return path[1] != 0;
+        }
+        return false;
+    }
     template<size_t N> bool ReadArrayAt(uintptr_t at, uintptr_t (&bounds)[N], size_t stride) {
         static_assert(N == 2 || N == 3);
         if (!ReadAt(at, bounds)) return false;
@@ -54,6 +65,30 @@ namespace game {
     }
     template<size_t N> bool ReadArray(uintptr_t offset, uintptr_t (&bounds)[N], size_t stride) {
         return Session() && ReadArrayAt(Session()+offset, bounds, stride);
+    }
+    // Each slot points at a placement record. On staging4 its first word is
+    // a terminated ID and the next word contains unrelated placement fields.
+    inline bool ReadMachineClass(size_t slot, char* out, size_t n) {
+        uintptr_t rows[3]{}, record{}, text{};
+        if (!out || !n || !ReadArray(B().classes, rows, sizeof(uintptr_t)) ||
+            !rows[0] || rows[1] < rows[0] || rows[2] < rows[1] ||
+            slot >= (rows[1]-rows[0])/sizeof(uintptr_t) ||
+            !ReadAt(rows[0]+slot*sizeof(uintptr_t), record) || !record ||
+            !ReadAt(record, text) || !text) return false;
+        if (B().class_id_cstr) {
+            if (text > UINTPTR_MAX - (n-1)) return false;
+            for (size_t i=0; i<n; ++i) {
+                if (!ReadAt(text+i, out[i])) break;
+                if (!out[i]) return true;
+            }
+            out[0] = 0;
+            return false;
+        }
+        size_t len{};
+        if (record > UINTPTR_MAX-sizeof(uintptr_t) || !ReadAt(record+sizeof(uintptr_t), len) ||
+            len >= n || !CopyIn(text, out, len)) return false;
+        out[len] = 0;
+        return true;
     }
     inline bool ReadDouble(uintptr_t offset, double& v) { return Read(offset, v); }
     inline bool WriteDouble(uintptr_t offset, double v) { return Write(offset, v); }

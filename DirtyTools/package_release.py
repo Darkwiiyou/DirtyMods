@@ -12,7 +12,7 @@ payload.parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(here / "source/build/DirtyTools.dll", payload)
 names = ["Install.cmd", "Install-DirtyTools.ps1", "README.txt", "version.dll",
          "LICENSE-imgui.txt", "LICENSE-trainer.txt", "mods/DirtyTools/DirtyTools.dll",
-         "source/tests/staging-27535554.md"]
+         "source/tests/staging-27535554.md", "source/tests/staging-27601761.md"]
 for profile in ("expanded", "free", "expanded-free"):
     names.append(f"mods/DirtyTools/catalogues/{profile}.toml")
 hashes = {name: hashlib.sha256((here / name).read_bytes()).hexdigest()
@@ -20,7 +20,7 @@ hashes = {name: hashlib.sha256((here / name).read_bytes()).hexdigest()
 if hashes["version.dll"] != "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa":
     raise ValueError("Use the matching version.dll from the DirtyTools release.")
 (here / "release.json").write_text(json.dumps(hashes, indent=2) + "\n")
-archive = here.parent / "Releases/DirtyTools-27535554.zip"
+archive = here.parent / "Releases/DirtyTools-27601761.zip"
 archive.parent.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory(dir=archive.parent) as temp:
     staged = Path(temp) / archive.name

@@ -128,15 +128,15 @@ static_assert(sizeof(HubPose)==96);
 uint32_t hubCount(uintptr_t m){
     // Same three arrays must describe the same number of wheels. The separate
     // per-wheel owner query resolves the ID in the current body vector.
-    const auto n=count(m,dirtyvehicles::contactOffset(),0x1a0,64);
-    return n && count(m,0xf8,sizeof(HubPose),64)==n && count(m,0x128,sizeof(float),64)==n ? n : 0;
+    const auto n=count(m,dirtyvehicles::contactOffset(),dirtyvehicles::contactStride(),64);
+    return n && count(m,0xf8,sizeof(HubPose),64)==n && count(m,dirtyvehicles::loadOffset(),sizeof(float),64)==n ? n : 0;
 }
 bool hubSample(uintptr_t m,int index,DirtySimHub& result){
     if(index<0 || unsigned(index)>=hubCount(m))return false;
     uintptr_t hub=0,load=0;
     HubPose pose{};
     if(!dirtyvehicles::span(m,0xf8,sizeof(HubPose),index,hub) ||
-       !dirtyvehicles::span(m,0x128,sizeof(float),index,load) ||
+       !dirtyvehicles::span(m,dirtyvehicles::loadOffset(),sizeof(float),index,load) ||
        !game::ReadAt(hub,pose) || !game::ReadAt(load,result.normalLoadN) ||
        !std::isfinite(result.normalLoadN) || result.normalLoadN<0 || result.normalLoadN>1.e7f)return false;
     for(int i=0;i<3;++i)for(int j=0;j<=i;++j){

@@ -15,7 +15,7 @@ int wheelMotion(DirtyVehicle handle,int32_t index,DirtyWheelMotion* out){
     auto row=dirtyvehicles::resolve(handle);if(!row||!row->definition)return 0;
     const auto layout=dirtyvehicles::currentProfile()
         ? dirtywheels::Layout{site3::contacts,site3::bodies,site3::bodyStride,game::B().counted_arrays,
-                              site3::springArray,site3::damperArray,site3::touchArray} : dirtywheels::legacy;
+                              site3::springArray,site3::damperArray,site3::touchArray,site3::contactStride,site3::loadArray} : dirtywheels::legacy;
     return dirtywheels::sample(row->machine,index,dirtyvehicles::world.tick,
         [](uintptr_t at,auto& value){return game::ReadAt(at,value);},*out,layout)?1:0;
 }

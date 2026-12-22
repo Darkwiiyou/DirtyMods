@@ -29,7 +29,7 @@ inline bool sameTree(const Tree& a,const Tree& b) {
 struct TreeList {
     uintptr_t first{};
     size_t count{};
-    static constexpr size_t stride=0x2e0;
+    size_t stride=game::B().tree_stride;
     bool read() {
         uintptr_t span[3]{};
         if (!game::ReadArray(game::B().trees,span,stride) || span[0]>span[1] || span[1]>span[2] ||
@@ -39,11 +39,11 @@ struct TreeList {
     bool at(size_t i,Tree& t,bool& standing) const {
         auto row=first+i*stride;
         unsigned char flag=0;
-        if (i>=count || !game::ReadAt(row+0xe0,flag) || flag>1) return false;
+        if (i>=count || !game::ReadAt(row+game::B().tree_standing,flag) || flag>1) return false;
         standing=flag!=0;
         return !standing || (game::ReadAt(row,t.speciesIndex) && game::ReadAt(row+4,t.scale) &&
             game::ReadAt(row+8,t.seed) && game::ReadAt(row+0x10,t.rotation) &&
-            game::ReadAt(row+0xc0,t.root) && rocks::finite(t.root) && std::isfinite(t.scale));
+            game::ReadAt(row+game::B().tree_root,t.root) && rocks::finite(t.root) && std::isfinite(t.scale));
     }
     bool locate(const Tree& wanted,size_t& index) const {
         bool found=false;
@@ -97,7 +97,7 @@ inline TreeRemoval eraseTree(const Tree& wanted) {
     size_t index;
     if (!remove || !editReady() || !trees.read() || !trees.locate(wanted,index)) return TreeRemoval::Refused;
     int body=-1;
-    if (!game::ReadAt(trees.first+index*TreeList::stride+0x2c4,body)) return TreeRemoval::Refused;
+    if (!game::ReadAt(trees.first+index*trees.stride+game::B().tree_body,body)) return TreeRemoval::Refused;
     if (body!=-1) {
         auto held=placement::bodyAttachmentCheck();
         if (!held || held(game::Session(),body)) return TreeRemoval::Refused;

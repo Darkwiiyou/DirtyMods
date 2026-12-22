@@ -41,7 +41,7 @@ SharedSpec* findSpec(SharedSpec* out, void* site, SharedSpec* cache, const char*
     const bool current = game::staging3::siteEnabled;
     const bool latest = !current && latestExecutable();
     auto allocateSpec = reinterpret_cast<void* (*)(size_t)>(gameBase + (current ? site3::allocator : latest ? 0x1c0dc40 : 0x1ba5b40));
-    auto owner = static_cast<unsigned char*>(allocateSpec(current && game::staging3::profile.counted_arrays ? 0x9e0 : 0x9d0));
+    auto owner = static_cast<unsigned char*>(allocateSpec(current && game::staging3::steamBuild == 27535554 ? 0x9e0 : 0x9d0));
     *reinterpret_cast<uintptr_t*>(owner) = gameBase + (current ? site3::hookliftOwner : latest ? 0x1e51100 : 0x1de1690);
     *reinterpret_cast<uint64_t*>(owner + 8) = 0x100000001ULL;
     auto object = owner + 0x10;

@@ -1,10 +1,6 @@
 [CmdletBinding()]
-param([string]$GameDirectory)
+param([string]$GameDirectory, [switch]$UseBundledLoader, [switch]$RestoreKeemm4)
 $ErrorActionPreference = 'Stop'
-$build = '27535554'
-$release = "https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-$build-r2"
-$report = Get-Content -LiteralPath (Join-Path $PSScriptRoot "verified-packages-$build.json") -Raw | ConvertFrom-Json
-
 function Find-Game {
     $steam = @(
         foreach ($key in 'HKCU:\Software\Valve\Steam', 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam') {
@@ -33,6 +29,25 @@ function Find-Game {
 
 if (!$GameDirectory) { $GameDirectory = Find-Game }
 $game = (Resolve-Path -LiteralPath $GameDirectory).ProviderPath
+$exeHash = (Get-FileHash -LiteralPath (Join-Path $game 'dirttown.exe')).Hash
+$toolsTag = 'staging-27601761-r1'
+switch ($exeHash) {
+    '9F02CD8C62056B51927AFB3ED1F094F2FFA8D0E5589C74083D604A2231CC906C' {
+        $build = '27535554'
+        $libraryTag = 'staging-27535554-r2'
+    }
+    '6161434FDF27273DC8DF018DA12A4FA0EE2C0E48658223E863AA693CC386D0C6' {
+        $build = '27601761'
+        $libraryTag = $toolsTag
+    }
+    default { throw 'Install requires public build 27535554 or staging4 build 27601761.' }
+}
+$release = "https://github.com/Darkwiiyou/DirtyMods/releases/download"
+$manifest = Join-Path $PSScriptRoot "verified-packages-$build.json"
+if (!(Test-Path -LiteralPath $manifest -PathType Leaf)) {
+    throw "This bundle does not include build $build. Use the matching DirtyMods bundle."
+}
+$report = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
 foreach ($file in 'dirttown.exe', 'data.pack') {
     $path = Join-Path $game $file
     if (!(Test-Path -LiteralPath $path -PathType Leaf) -or
@@ -41,11 +56,41 @@ foreach ($file in 'dirttown.exe', 'data.pack') {
     }
 }
 
+$loader = Join-Path $game 'version.dll'
+$backup = "$loader.keemm4-4.1.1.bak"
+$keemm4 = '3AD0BB31947B55F476C6EABCD5F6602EFF4C67BF9755DE553E7D7DF5FFC9A6E2'
+$bundled = $report.runtime.DirtyLib.'version.dll'
+$current = if ([IO.File]::Exists($loader)) { (Get-FileHash -LiteralPath $loader).Hash }
+if ($UseBundledLoader -and $build -ne '27601761') { throw '-UseBundledLoader is only for staging4.' }
+if ($RestoreKeemm4 -and $build -ne '27535554') { throw 'Switch to public in Steam before using -RestoreKeemm4.' }
+if ($build -eq '27601761' -and $current -eq $keemm4 -and !$UseBundledLoader) {
+    throw 'Keemm4 4.1.1 disables native mods on staging4. Run Install.cmd -UseBundledLoader to back up version.dll and use the bundled loader. Keemm4 features will be unavailable.'
+}
+if ($RestoreKeemm4 -and $current -ne $keemm4 -and
+    ($current -ne $bundled -or ![IO.File]::Exists($backup) -or (Get-FileHash -LiteralPath $backup).Hash -ne $keemm4)) {
+    throw "Expected the bundled loader and an intact Keemm4 backup at $backup."
+}
+$switched = $false
+$installed = $false
+
+# Select the same dual-build DirtyTools in a source checkout and an offline bundle.
+$toolsBuild = '27601761'
+$toolsManifest = Join-Path $PSScriptRoot "verified-packages-$toolsBuild.json"
+if ($build -eq '27535554' -and !(Test-Path -LiteralPath $toolsManifest -PathType Leaf)) {
+    # Older public-only bundles have just the public manifest.
+    $toolsBuild = $build
+    $toolsTag = $libraryTag
+    $toolsManifest = $manifest
+}
+$toolsReport = Get-Content -LiteralPath $toolsManifest -Raw | ConvertFrom-Json
+if ($report.build -ne $build -or $toolsReport.build -ne $toolsBuild) {
+    throw 'Unexpected package manifest. Extract a fresh copy of the bundle.'
+}
 $work = Join-Path ([IO.Path]::GetTempPath()) "DirtyMods-$([guid]::NewGuid())"
 [void][IO.Directory]::CreateDirectory($work)
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $packages = [ordered]@{ DirtyLib = "DirtyLib-v1-$build.zip"; DirtyTools = "DirtyTools-$build.zip" }
+    $packages = [ordered]@{ DirtyLib = "DirtyLib-v1-$build.zip"; DirtyTools = "DirtyTools-$toolsBuild.zip" }
     foreach ($name in $packages.Keys) {
         $file = $packages[$name]
         $archive = Join-Path $work $file
@@ -55,12 +100,26 @@ try {
         } else {
             Write-Host "Downloading $file from GitHub..."
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            Invoke-WebRequest -UseBasicParsing -Uri "$release/$file" -OutFile $archive
+            $tag = if ($name -eq 'DirtyTools') { $toolsTag } else { $libraryTag }
+            Invoke-WebRequest -UseBasicParsing -Uri "$release/$tag/$file" -OutFile $archive
         }
-        if ((Get-FileHash -LiteralPath $archive).Hash -ne $report.zip_sha256.$name) {
+        $expected = if ($name -eq 'DirtyTools') { $toolsReport.zip_sha256.DirtyTools } else { $report.zip_sha256.DirtyLib }
+        if ((Get-FileHash -LiteralPath $archive).Hash -ne $expected) {
             throw "SHA-256 mismatch for $file. Download a fresh copy from GitHub."
         }
         [IO.Compression.ZipFile]::ExtractToDirectory($archive, (Join-Path $work $name))
+    }
+
+    if ($UseBundledLoader -and $current -eq $keemm4) {
+        $exe = Join-Path $game 'dirttown.exe'
+        if (Get-Process dirttown -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq $exe }) {
+            throw 'Close Dirt Town before switching loaders.'
+        }
+        if ((Get-FileHash -LiteralPath $loader).Hash -ne $keemm4) { throw 'version.dll changed. Run the installer again.' }
+        # Move never overwrites an existing backup. DirtyLib supplies the verified replacement.
+        [IO.File]::Move($loader, $backup)
+        $switched = $true
+        Write-Host "Keemm4 saved to $backup. After switching to public, run Install.cmd -RestoreKeemm4."
     }
 
     # Both packages are verified before either runs. Each installer handles its own
@@ -96,7 +155,20 @@ try {
         }
         throw
     }
+    if ($RestoreKeemm4 -and $current -ne $keemm4) {
+        if ((Get-FileHash -LiteralPath $loader).Hash -ne $bundled -or
+            (Get-FileHash -LiteralPath $backup).Hash -ne $keemm4) { throw 'Loader files changed. Restore stopped.' }
+        $previous = "$loader.$([guid]::NewGuid()).tmp"
+        [IO.File]::Replace($backup, $loader, $previous)
+        [IO.File]::Delete($previous)
+        Write-Host 'Restored Keemm4 4.1.1 for public.'
+    }
+    $installed = $true
     Write-Host "DirtyLib and DirtyTools installed for build $build."
 } finally {
+    if ($switched -and !$installed) {
+        if (![IO.File]::Exists($loader)) { [IO.File]::Move($backup,$loader) }
+        else { Write-Warning "Loader changed. Keemm4 remains at $backup." }
+    }
     Remove-Item -LiteralPath $work -Recurse -Force
 }

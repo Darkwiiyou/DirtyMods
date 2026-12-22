@@ -77,6 +77,8 @@ namespace {
     #include "layout_27397682.h"
     #include "staging_27427751.h"
     #include "layout_27427751.h"
+    #include "staging_27601761.h"
+    #include "layout_27601761.h"
     #include "staging_27535554.h"
     #include "layout_27535554.h"
 
@@ -87,6 +89,7 @@ namespace {
         uintptr_t boardGuard, boardRows;
     };
     constexpr StagingRelease staging[] = {
+        {&kStaging27601761, "27601761", 1797955046, 0x2227000, 0x1fb6380, 0x1fb63a0},
         {&kStaging27535554, "27535554", 1797708350, 0x2305000, 0x20952C0, 0x20952E0},
         {&kStaging27427751, "27427751", 1797379799, 0x22E9000, 0x20792C0, 0x20792E0},
         {&kStaging27397682, "27397682", 1797296088, 0x22C2000, 0x2052280, 0x20522A0},
@@ -164,6 +167,8 @@ namespace {
             const auto pointerBase = g_exe;
 #endif
             if (release && Same(b.place_at) && Same(b.ground_height) && Same(b.cell_at) && Same(b.discharge) &&
+                (&b != &kStaging27601761 || (Same(b.creative_reader) && Same(b.creative_pipe_setter) &&
+                 Same(b.catalogue) && Same(b.ship_list) && Matches27601761(b, g_exe, pointerBase))) &&
                 (&b != &kStaging27535554 || (Same(b.creative_reader) && Same(b.creative_pipe_setter) &&
                  Same(b.catalogue) && Same(b.ship_list) && Matches27535554(b, g_exe, pointerBase))) &&
                 (&b != &kStaging27427751 || (Same(b.creative_reader) && Same(b.creative_pipe_setter) &&

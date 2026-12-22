@@ -70,6 +70,8 @@ namespace game {
         bool core_only = false; // Identify the image without enabling native access.
         uintptr_t material_stride = 0x170;
         bool counted_arrays = false; // data, element count, capacity
+        bool site_path_cstr = false;
+        bool class_id_cstr = false;
     };
 
     const Build& B();                   // the game's build (the public one's table until it is known)

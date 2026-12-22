@@ -19,7 +19,7 @@ namespace {
     // checks them, so after a game update the call is switched off instead of crashing the game):
     //   B().can_spawn  const char*(session, int player, const string& cls): why not, or null
     //   B().spawn      int(session, const string& cls): out of the depot
-    //   B().classes    session: vector<const string*>, the class of each machine
+    //   B().classes    session: placement pointers indexed by machine slot
 
     // libstdc++ std::string and std::vector<std::string>, as the game's code expects them
     struct GStr { const char* p; size_t len; union { char buf[16]; size_t cap; }; };
@@ -368,12 +368,7 @@ namespace game {
     }
 
     bool MachineClass(size_t i, char* out, size_t n) {
-        uintptr_t be[2], sp, p; size_t len;
-        if (!ReadArray(B().classes, be, 8) || be[1] < be[0] || i >= (be[1] - be[0]) / 8) return false;
-        if (!ReadAt(be[0] + i * 8, sp) || !sp || !ReadAt(sp, p) || !ReadAt(sp + 8, len) || len >= n) return false;
-        if (!CopyIn(p, out, len)) return false;
-        out[len] = 0;
-        return true;
+        return ReadMachineClass(i, out, n);
     }
 
     const char* CanBringOut(const char* cls) {

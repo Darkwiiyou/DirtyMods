@@ -9,6 +9,11 @@ if not exist build mkdir build
 rem Source paths otherwise change anonymous symbols when the ZIP is rebuilt elsewhere.
 set "DIRTY_GAME_SRC=shared"
 set "DIRTY_CORE=core_27427751"
+if not defined DIRTYLIB_STAGING_BUILD if exist compatibility-27601761.json set "DIRTYLIB_STAGING_BUILD=27601761"
+if "%DIRTYLIB_STAGING_BUILD%"=="27601761" (
+    set "DIRTY_CORE=core_27601761"
+    set "CL=%CL% /DDIRTYLIB_27601761"
+)
 if not defined DIRTYLIB_STAGING_BUILD if exist compatibility-27535554.json set "DIRTYLIB_STAGING_BUILD=27535554"
 if "%DIRTYLIB_STAGING_BUILD%"=="27535554" (
     set "DIRTY_CORE=core_27535554"

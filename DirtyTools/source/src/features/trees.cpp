@@ -1,8 +1,5 @@
 // Fallen trees: takes every felled tree and log off the site at once.
-// The session keeps every tree of the site, standing or not, in one std::vector (B().trees), 0x2E0 bytes a tree
-// in both builds:
-//   +0x00 int species, +0xE0 byte standing (0 once it has gone over), +0xE1 byte a log (its crown shed, or a cut
-//   piece), +0x144 byte awake in the physics, +0x2C4 int its physics body (-1: none)
+// The standing and log flags are adjacent. Their location and the record size depend on the build.
 // B().remove_tree (session, index) is the game's own. It runs when a log is crushed to dust, when a charge splinters a
 // felled tree, and when a felled tree goes off the map. It takes the body out of the physics, unhooks any chain on it,
 // tells the other players, and erases the tree from the vector (the ones after it move down one, so this goes from
@@ -17,17 +14,16 @@
 #include <cstdio>
 
 namespace {
-    constexpr uintptr_t kTree = 0x2E0, kStanding = 0xE0, kLog = 0xE1;
     constexpr size_t kMaxTrees = 200000;
 
     // the vector's start and how many trees it holds; false when it does not look like one
     bool List(uintptr_t& begin, size_t& n) {
         uintptr_t b = 0, e = 0;
         if (!game::Read(game::B().trees, b) || !game::Read(game::B().trees + 8, e)) return false;
-        if (!game::ArrayEnd(game::B().counted_arrays,b,e,kTree)) return false;
+        if (!game::ArrayEnd(game::B().counted_arrays,b,e,game::B().tree_stride)) return false;
         if (b == 0 && e == 0) { begin = 0; n = 0; return true; }
-        if (!b || e < b || (e - b) % kTree || (e - b) / kTree > kMaxTrees) return false;
-        begin = b; n = (e - b) / kTree;
+        if (!b || e < b || (e - b) % game::B().tree_stride || (e - b) / game::B().tree_stride > kMaxTrees) return false;
+        begin = b; n = (e - b) / game::B().tree_stride;
         return true;
     }
 
@@ -37,7 +33,7 @@ namespace {
         if (!List(b, n)) return false;
         for (size_t i = 0; i < n; ++i) {
             unsigned char f[2];
-            if (!game::CopyIn(b + i * kTree + kStanding, f, 2)) return false;
+            if (!game::CopyIn(b + i * game::B().tree_stride + game::B().tree_standing, f, 2)) return false;
             if (f[0]) ++c.standing; else if (f[1]) ++c.logs; else ++c.felled;
         }
         return true;
@@ -52,13 +48,13 @@ namespace {
             const auto rows = reinterpret_cast<const uintptr_t*>(at);
             const bool counted = game::B().counted_arrays;
             size_t i;
-            if (!game::ArraySize(counted,rows,kTree,kMaxTrees,i)) return -1;
+            if (!game::ArraySize(counted,rows,game::B().tree_stride,kMaxTrees,i)) return -1;
             while (i-- > 0) {
                 size_t remaining;
-                if (!game::ArraySize(counted,rows,kTree,kMaxTrees,remaining)) return -1;
+                if (!game::ArraySize(counted,rows,game::B().tree_stride,kMaxTrees,remaining)) return -1;
                 if (i >= remaining) continue;
                 const uintptr_t b = rows[0];
-                if (*reinterpret_cast<unsigned char*>(b + i * kTree + kStanding)) continue;
+                if (*reinterpret_cast<unsigned char*>(b + i * game::B().tree_stride + game::B().tree_standing)) continue;
                 reinterpret_cast<Remove>(fn)(session, i);
                 ++gone;
             }

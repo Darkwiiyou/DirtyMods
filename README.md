@@ -1,18 +1,27 @@
 # DirtyMods
 
-## Steam staging3 27535554
+## Dirt Town staging4 27601761 and public 27535554
 
-**[Download both mods](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r2/DirtyMods-27535554.zip)** · [Download DirtyLib v1](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r2/DirtyLib-v1-27535554.zip) · [Download DirtyTools](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r2/DirtyTools-27535554.zip)
+**[Download both mods](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27601761-r1/DirtyMods-27601761.zip)** for Windows x64. Extract the ZIP, close Dirt Town and run **Install.cmd**. Run it again after switching Steam branches.
 
-- **DirtyLib** now reads the updated station, vehicle and material data. This restores modded offers and deliveries, wheel and suspension readings, and vehicle handling after reloading a solo site.
-- **DirtyTools** now recognizes build 27535554 and uses its updated data for flight, Earthworks, Creative placement and shop prices. Earlier supported build profiles remain available.
+- **DirtyTools** supports staging4 and public in one DLL. New Creative pipes land at the preview location, including rotated placements.
+- **DirtyLib** adds staging4 support for stations and vehicles, restores vehicle detection after reloading and corrects wheel-load readings.
+- **Installation** selects the matching DirtyLib for either branch. The public DirtyLib is unchanged.
 
-Both mods were tested together on a disposable Valley site on Windows x64. To install both, extract **DirtyMods-27535554.zip** and double-click **Install.cmd** once. The combined download includes both mods and the shared loader.
+| Individual download | Steam build |
+| --- | --- |
+| [DirtyLib v1 for staging4](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27601761-r1/DirtyLib-v1-27601761.zip) | 27601761 |
+| [DirtyLib v1 for public](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r2/DirtyLib-v1-27535554.zip) | 27535554 |
+| [DirtyTools](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27601761-r1/DirtyTools-27601761.zip) | Both |
 
-| Mod | What it adds | Default key | Steam staging builds |
+Flower Hill solo testing covered pipe placement, hauler delivery, driving, wheel readings and save reload. The wider fleet, material workflows and live replacement scenarios still need testing. See [DirtyLib verification](DirtyLib/VERIFICATION.md) and [DirtyTools checks](DirtyTools/source/tests/staging-27601761.md).
+
+## Supported builds
+
+| Mod | What it adds | Default key | Steam builds |
 | --- | --- | --- | --- |
-| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **F6** | 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
-| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
+| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **F6** | 27601761 (staging4, solo tested), 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
+| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27601761 (staging4, solo tested), 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
 
 ## Steam staging3 27427751
 
@@ -27,10 +36,10 @@ Use the tested [DirtyLib](Releases/DirtyLib-v1-27397682.zip) and [DirtyTools](Re
 Run the native build checks, [the session scan test](tests/check_session.cmd) and UpdateAnalyzer first. The session test checks that both mods skip invalid vehicle lists during menu previews. Before asking for a drive, run [verify_update.py](verify_update.py) on the new local packages with Python 3.11 or later. Supply the game folder and build number.
 
 ~~~powershell
-python -B .\verify_update.py "$game" "$build" --previous .\Releases\verified-packages-27397682.json
+python -B .\verify_update.py "$game" "$build" --previous .\Releases\verified-packages-27535554.json
 ~~~
 
-Place both individual release ZIPs in the Releases folder before verifying. The script checks the game files, both ZIPs, official profiles, SDK tests and both install orders in a temporary folder. For 27535554, add `--bundle` to test rollback and repeat installations and build the combined ZIP from the verified packages. Add `--keemm4-loader "path/to/version.dll"` to test an existing 4.1.1 loader and rejection of a modified copy in disposable game folders. Use `--fleet <directory>` to include the test yard's mod profiles. It never starts the game. Keep the previous report until the new packages pass.
+Place both individual release ZIPs in the Releases folder before verifying. The script checks the game files, both ZIPs, official profiles, SDK tests and both install orders in a temporary folder. For 27601761, keep the published public DirtyLib archive and its verification report in Releases. The branch switch test also needs the original DirtyTools-27535554.zip from the [public r2 release](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27535554-r2). Add `--bundle --public-game "<public game folder>"` to test rollback and repeat installations and build the combined ZIP from the verified packages. Add `--keemm4-loader "path/to/version.dll"` to test an existing 4.1.1 loader and rejection of a modified copy in disposable game folders. Use `--fleet <directory>` to include the test yard's mod profiles. It never starts the game. Keep the previous report until the new packages pass.
 
 Compare the installed files and the game separately from the ZIPs. Group affected controls, machines and one save and reload in a single yard visit. A change to a document or an offline checker alone needs no drive. A different game build still needs a compatibility review. The strict release report stays tied to the exact tested ZIP.
 
@@ -42,7 +51,7 @@ Older builds still have matching ZIPs under Releases. **27290801** DirtyLib cove
 
 ## Install
 
-1. Close Dirt Town and back up your saves. For staging3 27535554, download [DirtyMods-27535554.zip](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r2/DirtyMods-27535554.zip) for both mods. To install just one mod, choose its individual ZIP from [Releases](https://github.com/Darkwiiyou/DirtyMods/releases).
+1. Close Dirt Town and back up your saves. Download [DirtyMods-27601761.zip](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27601761-r1/DirtyMods-27601761.zip) for staging4 or public. Use a separate solo site when trying staging4.
 2. Right-click the download, choose **Extract All**, then run **Install.cmd** in the top folder. For the combined download, leave the Releases folder beside it. The combined installer checks both packages and installs them in order.
 3. Start Dirt Town through Steam. Press **F6** to open DirtyTools.
 
@@ -54,7 +63,16 @@ If the installer asks for the game folder, right-click Dirt Town in Steam and se
 .\Install.cmd -GameDirectory "D:\SteamLibrary\steamapps\common\Dirt Town"
 ```
 
-**Already using Keemm4's Dirt Town Mod Loader 4.1.1?** The r2 installers recognize the tested version.dll by its SHA-256 hash and leave it in place. Both mods loaded with this version on build 27535554. If no loader is present, the installers supply the bundled loader. An unknown loader stops installation before files are copied. Keep your existing loader in place if that happens and report its version and SHA-256.
+### Keemm4's Dirt Town Mod Loader 4.1.1
+
+The installer keeps the recognized Keemm4 loader on public. Keemm4 4.1.1 disables native mods on staging4, so the installer stops before changing anything. To switch loaders, open PowerShell in the extracted combined bundle and run the command for your branch.
+
+| When | Command | Result |
+| --- | --- | --- |
+| On staging4 | `.\Install.cmd -UseBundledLoader` | Backs up Keemm4's `version.dll` and installs the bundled loader. Keemm4 features become unavailable. |
+| After returning to public in Steam | `.\Install.cmd -RestoreKeemm4` | Restores the verified backup and installs the public DirtyLib. |
+
+If there is no loader, the installer supplies one. An unknown loader stops installation. Leave it in place and report its version and SHA-256.
 
 ## DirtyTools
 
@@ -146,6 +164,7 @@ Install Visual Studio with Desktop development with C++ and Python 3.11+. From t
 ```powershell
 python source/tools/prepare_shop.py "D:\SteamLibrary\steamapps\common\Dirt Town\data.pack" mods/DirtyTools/catalogues
 .\source\build.bat
+.\source\tests\run.bat
 python package_release.py
 ```
 
@@ -159,11 +178,12 @@ The ZIP is written under `Releases/`. Run `source\tests\run.bat` with the local 
 Install Visual Studio with Desktop development with C++ and Python 3. From the `DirtyLib/` source folder, copy `version.dll` and `src/dt10_rig.inc` from the matching DirtyLib release ZIP to the same relative paths. The latter is the generated DT10 track geometry table. Run the following commands.
 
 ```powershell
+$env:DIRTYLIB_STAGING_BUILD = "27601761"
 .\Build.cmd
-python package_release.py
+python package_release.py --station-27601761 --game "D:\SteamLibrary\steamapps\common\Dirt Town"
 ```
 
-Run `python package_release.py --station-27290801` to package the station edition. The build also checks simulation events, machinery, material transfers and diagnostics. Packaging writes the installable ZIP under `Releases/`. [SDK guide](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/DEVELOPING.md) · [Vehicle SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/VEHICLES.md) · [Terrain SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/TERRAIN.md)
+For public, use 27535554 in both commands and point `--game` at the matching game folder. The build also checks simulation events, machinery, material transfers and diagnostics. Packaging writes the installable ZIP under `Releases/`. [SDK guide](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/DEVELOPING.md) · [Vehicle SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/VEHICLES.md) · [Terrain SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/TERRAIN.md)
 
 </details>
 

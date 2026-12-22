@@ -1,5 +1,7 @@
 """Create a separate local game/profile and an on-demand launcher for the player test."""
 import argparse
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -12,6 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def prepare(source, hauler, work):
+    digest = hashlib.sha256((source/"dirttown.exe").read_bytes()).hexdigest()
+    builds = [b for b in ("27535554","27601761")
+              if json.loads((ROOT/f"DirtyLib/compatibility-{b}.json").read_bytes())["exe_sha256"] == digest]
+    if len(builds) != 1:
+        raise ValueError("Expected a supported public or staging4 game")
+    build = builds[0]
     work.mkdir(parents=True, exist_ok=False)
     stage = work/"game"
     stage.mkdir()
@@ -22,7 +30,7 @@ def prepare(source, hauler, work):
     (stage/"disposable-site.fixture").touch()
     for name in ("DirtyLib-v1", "DirtyTools"):
         package = work/name
-        with ZipFile(ROOT/f"Releases/{name}-27535554.zip") as archive:
+        with ZipFile(ROOT/f"Releases/{name}-{build}.zip") as archive:
             archive.extractall(package)
         subprocess.run(["cmd", "/d", "/c", r".\Install.cmd", "-GameDirectory", stage],
                        cwd=package, stdin=subprocess.DEVNULL, check=True)

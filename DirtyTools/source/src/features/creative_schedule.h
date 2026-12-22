@@ -7,18 +7,18 @@ namespace creative {
 // handler waits for unfinished rebuilds before applying a nonzero-tick row.
 struct Schedule {
     uintptr_t begin, end, capacity;
-    bool valid() const {
-        return begin <= end && end <= capacity && (begin || !capacity) &&
-               (end-begin) % sizeof(Operation) == 0 &&
-               (capacity-begin) % sizeof(Operation) == 0 &&
-               (capacity-begin)/sizeof(Operation) <= 65536;
+    bool valid(size_t stride=sizeof(Operation)) const {
+        return (stride == editStride(false) || stride == editStride(true)) && begin <= end && end <= capacity && (begin || !capacity) &&
+               (end-begin) % stride == 0 &&
+               (capacity-begin) % stride == 0 &&
+               (capacity-begin)/stride <= 65536;
     }
 };
 inline int nextTick(int tick) {
     return tick >= 0 && tick < std::numeric_limits<int>::max()-1 ? tick+1 : 0;
 }
-inline bool ownsTail(const Schedule& rows, uintptr_t row) {
-    return rows.valid() && row && row >= rows.begin && rows.end-row == sizeof(Operation) && row < rows.end;
+inline bool ownsTail(const Schedule& rows, uintptr_t row, size_t stride=sizeof(Operation)) {
+    return rows.valid(stride) && row && row >= rows.begin && row < rows.end && rows.end-row == stride;
 }
 struct ShopItem { const char* id; const char* label; };
 inline constexpr ShopItem shopItems[] = {

@@ -36,6 +36,8 @@ bool currentProfile(){return stationLayout==&stationStaging3;}
 size_t definitionOffset(){return currentProfile()?site3::definition:staging?0x1068:0x1048;}
 size_t bodyOffset(){return currentProfile()?site3::bodies:0x1078;}
 size_t bodyStride(){return currentProfile()?site3::bodyStride:224;}
+size_t contactStride(){return currentProfile()?site3::contactStride:0x1a0;}
+size_t loadOffset(){return currentProfile()?site3::loadArray:0x128;}
 size_t contactOffset(){return currentProfile()?site3::contacts:0xf18;}
 uintptr_t profileTable(){return image+(currentProfile()?site3::vehicleTable:0x1dd2b20);}
 bool revisionMatches() {
@@ -58,7 +60,7 @@ bool currentWorld(World& next) {
     char bytes[1024]{};
     if(!game::Read(game::B().networked,network) || network || !game::Read(game::B().guest,guest) || guest ||
        !game::Read(game::B().local_player,player) || player!=0 || !game::Read(game::B().creative_tick,next.tick) ||
-       next.tick<0 || !game::Read(game::B().site_path,path) || !path[0] || path[1]==0 || path[1]>=sizeof(bytes) ||
+       next.tick<0 || !game::SitePath(path) || !path[0] || path[1]==0 || path[1]>=sizeof(bytes) ||
        !game::CopyIn(path[0],bytes,path[1]) || memchr(bytes,0,path[1])) return false;
     next.session=game::Session();
     next.walker=game::Walker();
@@ -288,7 +290,7 @@ int velocity(DirtyVehicle id,DirtyVehicleVec* out) {
 bool readWheel(uintptr_t machine,int index,DirtyWheelContact& out) {
     uintptr_t contact=0,normal=0;
     uint8_t touching=0;float load=0;
-    if(!span(machine,currentProfile()?site3::touchArray:0x418,1,index,contact) || !span(machine,0x128,sizeof(float),index,normal) ||
+    if(!span(machine,currentProfile()?site3::touchArray:0x418,1,index,contact) || !span(machine,loadOffset(),sizeof(float),index,normal) ||
        !game::ReadAt(contact,touching) || !game::ReadAt(normal,load) || !std::isfinite(load)) return false;
     if(currentProfile() && (touching>1 || load<0))return false;
     out={touching!=0,load};

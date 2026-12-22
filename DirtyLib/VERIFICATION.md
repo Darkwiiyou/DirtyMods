@@ -1,6 +1,16 @@
 # DirtyLib v1 verification
 
-## Steam staging3 27535554 (8bc760ee0dcf)
+## Steam staging4 27601761 (c0b48cb517ec)
+
+Run Build.cmd for the preview, then run Build.cmd --check-core with the matching game folder. Set DIRTYLIB_STAGING_BUILD=27535554 before building for public. Use the matching --station-27601761 or --station-27535554 option and --game when packaging.
+
+The offline suite covers both profiles, including wheel ownership and counted arrays. Staging4 uses terminated class IDs and a terminated site path, a 448-byte wheel contact, a changed attachment parent, revised gear and control offsets and updated native readers. An isolated staging4 game accepted station offer and price changes, rejected a conflicting owner and accepted family, loader, hooklift, rig, pose and gear registrations. The first Yard test confirmed purchase, driving and reload but reported an empty SDK roster. After the class reader fix, Flower Hill reported 13–19 entries as the player added and removed pipes. The test hauler was drivable and retained its identity when the save reloaded into a different slot. Body pose, wheel pose and terrain reads succeeded.
+
+The staging4 game export reads the wheel load from the float array at +0x290 (0x10F8699) and the contact byte from +0x448 (0x10F86D8). The SDK previously sampled +0x128 and recorded zero load. The updated diagnostics, vehicle and simulation fixtures distinguish these fields. The 22 December Flower Hill retest confirmed the corrected load on wheel 0 of the test hauler. The vehicle and diagnostics APIs agreed on contact and load for all 101 samples with the hauler present. At ticks 9470 and 9485 both read 56,137.8 N with ground contact. The game exported 56,138 N at tick 9472, consistent with its whole-newton precision. This comparison covers one wheel and one stopped capture.
+
+The player drove the test hauler, returned it and received another. The roster dropped from 16 to 15 entries on removal and returned to 16 on delivery. The first hauler occupied slot 19 and the new one occupied slot 24. The only zero-load sample occurred at delivery before contact. The game exited normally. These solo checks cover the tested hauler and site. They leave the wider fleet, materials and live replacement scenarios unverified.
+
+## Steam public 27535554 (8bc760ee0dcf)
 
 Run `Build.cmd`, then `python package_release.py --station-27535554 --game "<game folder>"` in DirtyLib. Select an older profile explicitly with DIRTYLIB_STAGING_BUILD when rebuilding it. The [core test](tests/core_27535554.cpp) verifies both hashes, tests altered instructions and exercises counted station, trailer and draw arrays. The [vehicle fixture](tests/vehicle_instances.cpp) covers the 256-byte body, 464-byte body definition, 248-byte cab record, wheel ownership, suspension and independent commands. The [material fixture](tests/material_api.cpp) covers counted grains, the outlet, partial acceptance and recovery. Those tests use local data and test doubles.
 

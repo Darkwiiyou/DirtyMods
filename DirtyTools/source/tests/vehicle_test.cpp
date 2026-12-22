@@ -4,6 +4,7 @@
 #define REGISTER_FEATURE(T)
 #include "../src/features/vehicle.cpp"
 #include "../src/staging_27427751.h"
+#include "../src/staging_27601761.h"
 #include <cassert>
 
 namespace game {
@@ -20,8 +21,8 @@ namespace game {
 }
 
 struct Fixture {
-    uintptr_t machine[0x1B00 / 8]{};
-    alignas(8) float spec[0xD00 / 4]{};
+    uintptr_t machine[0x1E00 / 8]{};
+    alignas(8) float spec[0x1100 / 4]{};
     uintptr_t addr() { return uintptr_t(machine); }
     float& at(size_t off) { return spec[off / 4]; }
     void hauler() {
@@ -87,7 +88,37 @@ static bool checkShortRecord() {
     return ok;
 }
 
+static void checkStaging4() {
+    game::profile = kStaging27601761;
+    Fixture bike, truck, imported;
+    bike.machine[0] = game::Exe();
+    bike.machine[0x1200/8] = uintptr_t(bike.spec);
+    bike.at(0x350)=160; bike.at(0x354)=1.5f; bike.at(0x358)=500; bike.at(0x35c)=800;
+    bike.at(0x3b4)=1234; bike.at(0x3cc)=8000;
+    truck.machine[0] = game::Exe()+0x1e6af80;
+    truck.machine[0x1068/8] = uintptr_t(truck.spec);
+    truck.at(0x180)=2000; truck.at(0x404)=35; truck.at(0x40c)=9000; truck.at(0x410)=22;
+    imported.machine[0] = game::Exe()+0x1e672d0;
+    imported.machine[0x1d70/8] = uintptr_t(imported.spec);
+    reinterpret_cast<unsigned char*>(imported.spec)[0x1078]=1;
+    imported.at(0x144)=150000; imported.at(0x148)=170000; imported.at(0x14c)=14; imported.at(0x158)=0.1f;
+    float scale[]={2,2,2};
+    std::vector<uintptr_t> taken;
+    for (auto fixture : {&bike,&truck,&imported}) {
+        Drive drive;
+        Find(fixture->addr(),drive,taken);
+        assert(drive.fields.size()==(fixture==&imported ? 4 : 3));
+        ApplyDrive(drive,scale,1,false);
+    }
+    assert(bike.at(0x3cc)==16000 && bike.at(0x3b4)==1234 && bike.at(0x35c)==1600);
+    assert(truck.at(0x180)==4000 && truck.at(0x410)==44 && truck.at(0x40c)==18000);
+    assert(imported.at(0x144)==300000 && imported.at(0x148)==340000 && imported.at(0x158)==0.05f);
+    game::profile = kStaging27427751;
+    puts("PASS staging4 bike, geared truck and Format 2 drive");
+}
+
 int main() {
+    checkStaging4();
     if (!checkShortRecord()) { puts("FAIL scan ran past short attachment"); return 1; }
     puts("PASS short attachment scan");
     if (!checkProbe()) { puts("FAIL vehicle scan read an inaccessible page"); return 1; }

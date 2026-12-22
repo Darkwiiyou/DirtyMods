@@ -1,4 +1,6 @@
 #include "../src/features/creative_objects.h"
+#include "../src/staging_27535554.h"
+#include "../src/staging_27601761.h"
 #include <cassert>
 #include <cstdio>
 #include <string>
@@ -12,6 +14,7 @@ struct Site {
     uintptr_t worker=0;
     unsigned char busy=0;
     uintptr_t* slots=nullptr;
+    uintptr_t classes[3]{};
     uintptr_t speciesTable[2]{};
 } site;
 creative::Operation rows[4]{};
@@ -50,7 +53,14 @@ int Seat(){return -1;}
 int Owner(size_t){return 0;}
 size_t MachineCount(){return 4;}
 uintptr_t Machine(size_t i){return slots[i];}
-bool MachineClass(size_t,char* out,size_t n){return strcpy_s(out,n,stockClass.c_str())==0;}
+bool MachineClass(size_t i,char* out,size_t n){
+    // On staging4 the flags after the pointer must never be used as a length.
+    Name record{stockClass.c_str(),B().class_id_cstr ? SIZE_MAX : stockClass.size()};
+    Name* records[]{nullptr,&record,&record,nullptr};
+    site.classes[0]=uintptr_t(records);
+    site.classes[1]=site.classes[2]=B().counted_arrays ? 4 : uintptr_t(records+4);
+    return ReadMachineClass(i,out,n);
+}
 bool MapRect(double& x0,double& z0,double& x1,double& z1) {
     x0=z0=-20; x1=z1=20; return true;
 }
@@ -88,7 +98,7 @@ static void testPipeOrientation() {
     std::puts("Pipe selection, rolled heading and terrain-edge clearance passed for both sizes.");
 }
 namespace {
-using TreeRow=std::array<unsigned char,creative::TreeList::stride>;
+using TreeRow=std::array<unsigned char,0x2e0>;
 TreeRow grove[4]{};
 void grow(size_t index,int seed,game::Vec3 root) {
     TreeRow& row=grove[index];
@@ -202,7 +212,37 @@ void testExistingObjects() {
     std::puts("Standing tree selection, replant, reordered roster, deletion and selected-slot shop removal passed.");
 }
 }
+void compactRecords() {
+    using namespace creative;
+    Operation op{};
+    init(&op);
+    std::memset(op.data+0x600,0x5a,sizeof(op.data)-0x600);
+    assert(op.configure(Object::Tree,1,1.5f,4,5,10,0,0,true));
+    const char* name=nullptr;
+    std::memcpy(&name,op.data+0xb0,sizeof name);
+    assert(!std::strcmp(name,"birch"));
+    auto number=[&](size_t at){ float n; std::memcpy(&n,op.data+at,4);return n; };
+    assert(number(0x38)==4 && number(0x3c)==5 && number(0xb8)==1.5f);
+    assert(op.configure(Object::Rock,0,2,4,5,10,0,3,true));
+    assert(number(0x3c4)==3 && number(0x3d8)==1 && number(0x28c)==1);
+    assert(number(0xa4)==2 && number(0xa8)==2 && number(0xac)==2);
+    for(size_t i=0x600;i<sizeof(op.data);++i) assert(op.data[i]==std::byte{0x5a});
+    Schedule s{0x1000,0x1c00,0x2200};
+    assert(ownsTail(s,0x1600,editStride(true)) && !ownsTail(s,0x1000,editStride(true)));
+    assert(!s.valid() && !s.valid(0));
+    b.tree_stride=0x300; b.tree_root=0xe0; b.tree_standing=0x100;
+    unsigned char forest[0x600]{};
+    game::Vec3 root{1,2,3};
+    std::memcpy(forest+0x3e0,&root,sizeof root);
+    forest[0x400]=1;
+    TreeList list{uintptr_t(forest),2}; Tree tree{}; bool standing=false;
+    assert(list.at(1,tree,standing) && standing && tree.root.z==3);
+    b={};
+    std::puts("Compact edit boundary, species, rock, schedule tail and staging4 tree records passed.");
+}
+
 int main(){
+    compactRecords();
     testPipeOrientation();
     b.creative_init.rva=uintptr_t(init); b.creative_destroy.rva=uintptr_t(destroy);
     b.creative_append.rva=uintptr_t(append); b.creative_reader.rva=1;
@@ -235,13 +275,23 @@ int main(){
     assert(!creative::nextTick(INT_MAX));
 
     b.machines=offsetof(Site,slots);site.slots=slots;
+    b.classes=offsetof(Site,classes);
     b.can_spawn.rva=uintptr_t(can);b.creative_deliver.rva=uintptr_t(deliver);b.place_at.rva=1;
-    for(int i=0;i<int(std::size(creative::shopItems));++i){
-        const std::string wanted=creative::shopItems[i].id;
-        slots[1]=0;
-        stockClass=wanted=="pipe_small" ? "pipe" : wanted;
-        assert(std::string(creative::deliver(i,hit,0.5f))=="Shop item placed.");
-        assert(requestedId==wanted && position.x==hit.x && position.z==hit.z && position.y==hit.y);
+    for (const auto& build : {kStaging27535554,kStaging27601761}) {
+        b.counted_arrays=build.counted_arrays;
+        b.class_id_cstr=build.class_id_cstr;
+        stockClass="pipe";
+        char id[5]{};
+        assert(game::MachineClass(1,id,sizeof id) && !std::strcmp(id,"pipe"));
+        assert(!game::MachineClass(1,id,4) && !game::MachineClass(0,id,sizeof id));
+        assert(!game::MachineClass(4,id,sizeof id));
+        for(int i=0;i<int(std::size(creative::shopItems));++i){
+            const std::string wanted=creative::shopItems[i].id;
+            slots[1]=0;
+            stockClass=wanted=="pipe_small" ? "pipe" : wanted;
+            assert(std::string(creative::deliver(i,hit,0.5f))=="Shop item placed.");
+            assert(requestedId==wanted && position.x==hit.x && position.z==hit.z && position.y==hit.y);
+        }
     }
     auto count=moved;
     creative::deliver(0,hit,0.5f); // station returned an existing slot
@@ -256,6 +306,8 @@ int main(){
     assert(moved==count);
     returned=1;stockClass="pipe";refuseMove=true;
     assert(std::string(creative::deliver(0,hit,0.5f)).starts_with("Move refused"));
+    b.counted_arrays=false;
+    b.class_id_cstr=false;
     testExistingObjects();
-    std::puts("Simulated Creative: scheduled 2x tree, busy site, tick lifecycle, foreign rows, 9 shop items, fresh/reused slots, wrong class, refusal and delivery fallback passed.");
+    std::puts("Simulated Creative: scheduled 2x tree, busy site, tick lifecycle, foreign rows, 9 shop items on public and staging4, fresh/reused slots, wrong class, refusal and delivery fallback passed.");
 }

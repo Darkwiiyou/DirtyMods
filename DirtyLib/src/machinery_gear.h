@@ -25,7 +25,7 @@ inline bool installed=false;
 inline bool conflict=false;
 // Imported format-2 definitions and instantiated bodies have separate strides.
 struct Layout { size_t definitionBody, body, spring, tune;
-    size_t definitionOffset=0x1048, bodiesOffset=0x1058, contactsOffset=0xef8, itemsOffset=0x18; bool counted=false; };
+    size_t definitionOffset=0x1048, bodiesOffset=0x1058, contactsOffset=0xef8, itemsOffset=0x18; bool counted=false; size_t contactStride=0x1a0; };
 inline Layout layout{0x130,128,0x84,0x564};
 inline bool valid(const DirtyRunningGearSpec& s){
     if(s.size!=sizeof(s)||!s.bodyCount||s.bodyCount>128||!dirtymachinery::name(s.vehicleClass)||
@@ -86,12 +86,12 @@ inline void finish(char* machine,Span<uint32_t>* ids){
     for(auto it=pending.begin();it!=pending.end();++it)if(it->machine==machine){
         const auto row=*it;pending.erase(it);
         auto bodies=field<Span<char>>(machine,layout.bodiesOffset),contacts=field<Span<char>>(machine,layout.contactsOffset);
-        if(!game::NormalizeArray(bodies,layout.counted,layout.body)||!game::NormalizeArray(contacts,layout.counted,0x1a0)||
+        if(!game::NormalizeArray(bodies,layout.counted,layout.body)||!game::NormalizeArray(contacts,layout.counted,layout.contactStride)||
            field<char*>(machine,layout.definitionOffset)!=row.definition||!bodies.begin||size_t(bodies.end-bodies.begin)!=row.spec.bodyCount*layout.body||
-           field<uint32_t>(bodies.begin,0)!=row.root||!contacts.begin||contacts.end-contacts.begin!=8*0x1a0)break;
+           field<uint32_t>(bodies.begin,0)!=row.root||!contacts.begin||contacts.end-contacts.begin!=8*layout.contactStride)break;
         for(int i=0;i<8;++i){
             const auto body=field<uint32_t>(bodies.begin,row.spec.wheels[i].body*layout.body);
-            if(body!=UINT32_MAX&&field<uint32_t>(contacts.begin,i*0x1a0)==row.root)field<uint32_t>(contacts.begin,i*0x1a0)=body;
+            if(body!=UINT32_MAX&&field<uint32_t>(contacts.begin,i*layout.contactStride)==row.root)field<uint32_t>(contacts.begin,i*layout.contactStride)=body;
         }
         break;
     }

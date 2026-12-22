@@ -49,7 +49,7 @@ namespace game {
         // a hit must stay under to keep the rider on), and where its mass, wheelbase, thrust, brake ... power row starts
         uintptr_t bike_tuning, bike_crash, bike_hold, bike_row;
         // the site's trees: the game's own "this felled tree is gone" (session, index), and where the session keeps
-        // its std::vector of every tree, standing or felled (0x2E0 bytes a tree in both builds)
+        // its std::vector of every tree, standing or felled
         Code remove_tree;
         uintptr_t trees;
         Code discharge{};               // active material from a machine outlet
@@ -78,6 +78,11 @@ namespace game {
         HookliftLayout hooklift{};
         uintptr_t material_stride = 0x170;
         bool counted_arrays = false; // data, element count, capacity (27535554+)
+        bool site_path_cstr = false;
+        bool class_id_cstr = false;
+        uintptr_t bike_power = 0; // Absolute offset within the tuning record when power moved.
+        bool compact_edits = false;
+        uintptr_t tree_stride = 0x2e0, tree_root = 0xc0, tree_standing = 0xe0, tree_body = 0x2c4;
     };
 
     // Normalize native array lengths at the boundary. Never infer the layout from pointer values.

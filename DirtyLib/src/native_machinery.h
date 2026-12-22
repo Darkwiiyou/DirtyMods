@@ -13,7 +13,11 @@ __declspec(noinline) void finishProfile(char* m,dirtygear::Span<uint32_t>* bodie
 }
 bool installProfileGear(){
     if(!game::staging3::siteEnabled || !dirtyvehicles::currentProfile() ||
-#ifdef DIRTYLIB_27535554
+#ifdef DIRTYLIB_27601761
+       !site3::bytes(image,0x20f6f4,"\xe8\x37\x56\x1d\x00") ||
+       !site3::bytes(image,0x2118fd,"\x49\x8d\x84\x24\x50\x0d\x00\x00") ||
+       !site3::bytes(image,0x21192b,"\xe8\xe0\xc5\x16\x00"))return false;
+#elif defined(DIRTYLIB_27535554)
        !site3::bytes(image,0x218d4b,"\xe8\xa0\xe1\x1b\x00") ||
        !site3::bytes(image,0x21adbe,"\x49\x8d\x85\x60\x0d\x00\x00") ||
        !site3::bytes(image,0x21adea,"\xe8\xd1\x8f\x15\x00"))return false;
@@ -28,7 +32,7 @@ bool installProfileGear(){
 #endif
     constexpr unsigned char finish[]={0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83,0xec,0x20,0x48,0x8b,game::staging3::profile.counted_arrays?0x42:0x6a,0x08};
     constexpr unsigned char assemble[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,game::staging3::profile.counted_arrays?0xa8:0x98};
-    dirtygear::layout={site3::bodySpecStride,site3::bodyStride,0xb4,site3::gearTune,site3::definition,site3::bodies,site3::contacts,stationStaging3.itemsOffset,stationStaging3.counted};
+    dirtygear::layout={site3::bodySpecStride,site3::bodyStride,0xb4,site3::gearTune,site3::definition,site3::bodies,site3::contacts,stationStaging3.itemsOffset,stationStaging3.counted,site3::contactStride};
     dirtygear::registry=reinterpret_cast<dirtygear::Registry>(image+stationStaging3.items);
     static const bool active=dirtyrelay::install(image,site3::gearFinish,finish,10,finishProfile,dirtygear::nativeFinish) &&
                              dirtyrelay::install(image,site3::gearAssemble,assemble,8,assembleProfile,dirtygear::nativeAssemble);

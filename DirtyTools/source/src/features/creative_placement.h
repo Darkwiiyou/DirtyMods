@@ -7,12 +7,13 @@
 namespace creative {
 // Compare occupied bytes so vector reallocation alone cannot report a placement.
 inline bool readSchedule(uintptr_t offset, Schedule& rows) {
+    const auto& b=game::B();
     return game::Read(offset,rows) && game::ArrayBounds(game::B().counted_arrays,
-        rows.begin,rows.end,rows.capacity,sizeof(Operation)) && rows.valid();
+        rows.begin,rows.end,rows.capacity,editStride(b.compact_edits)) && rows.valid(editStride(b.compact_edits));
 }
 inline bool rosterBytes(uintptr_t offset, size_t& bytes) {
     uintptr_t bounds[3]{};
-    if (!game::ReadArray(offset,bounds,offset==game::B().trees ? 0x2e0 : 0x480) || bounds[0] > bounds[1] || bounds[1] > bounds[2]) return false;
+    if (!game::ReadArray(offset,bounds,offset==game::B().trees ? game::B().tree_stride : 0x480) || bounds[0] > bounds[1] || bounds[1] > bounds[2]) return false;
     bytes = bounds[1] - bounds[0];
     return true;
 }
@@ -42,7 +43,7 @@ inline const char* scheduleEdit(Edit& pending, Object object, int kind, float si
     if (!game::Read(b.creative_rebuild, worker) || worker || !game::Read(b.creative_busy, busy) || busy)
         return "Site rebuild in progress.";
     if (!readSchedule(b.creative_schedule, rows) ||
-        (rows.end-rows.begin)/sizeof(Operation) >= 65536) return "Site edit schedule unavailable.";
+        (rows.end-rows.begin)/editStride(b.compact_edits) >= 65536) return "Site edit schedule unavailable.";
     Edit edit{};
     edit.session = game::Session();
     edit.site = tp::SiteKey();
@@ -51,16 +52,16 @@ inline const char* scheduleEdit(Edit& pending, Object object, int kind, float si
     if (!edit.site || !rosterBytes(edit.roster, edit.before)) return "Site objects unavailable.";
     Operation op{};
     init(&op);
-    const bool valid = op.configure(object, kind, size, float(hit.x), float(hit.z), edit.tick, heading, float(hit.y));
+    const bool valid = op.configure(object, kind, size, float(hit.x), float(hit.z), edit.tick, heading, float(hit.y), b.compact_edits);
     if (valid && object==Object::Tree && treeRotation)
-        std::memcpy(op.data+0x5f4,treeRotation,4*sizeof(float));
+        std::memcpy(op.data+rotationOffset(b.compact_edits),treeRotation,4*sizeof(float));
     if (valid) append(edit.session + b.creative_schedule, &op);
     destroy(&op);
     if (!valid) return "Invalid placement.";
     Schedule after{};
     if (!readSchedule(b.creative_schedule, after) ||
-        after.end-after.begin != rows.end-rows.begin+sizeof(Operation)) return "Could not confirm the queued edit.";
-    edit.row = after.end-sizeof(Operation);
+        after.end-after.begin != rows.end-rows.begin+editStride(b.compact_edits)) return "Could not confirm the queued edit.";
+    edit.row = after.end-editStride(b.compact_edits);
     pending = edit;
     return "Queued for the next simulation tick.";
 }
@@ -95,11 +96,17 @@ inline const char* deliver(int item, game::Vec3 hit, float heading) {
     if (size_t(slot) >= game::MachineCount() || (size_t(slot) < n && occupied[slot]) || !game::Machine(slot))
         return "No fresh delivery slot confirmed. Nothing moved.";
     char actual[64]{};
-    if (!game::MachineClass(slot, actual, sizeof actual) || !matchesDelivery(id, actual))
+    const bool identified = game::MachineClass(slot, actual, sizeof actual);
+    if (!identified || !matchesDelivery(id, actual)) {
+        Log("Creative delivery %s slot %d: class %s",id,slot,identified ? actual : "<unreadable>");
         return "Delivery class unconfirmed. Item left at the delivery spot.";
+    }
     if (!game::Place(slot, hit, heading)) return "Move refused. Item left at the delivery spot.";
     game::Vec3 at{};
-    if (!game::MachinePos(slot, at) || !(std::hypot(at.x-hit.x, at.z-hit.z) < 2.0))
+    if (!game::MachinePos(slot, at)) return "Delivered. Target position unconfirmed.";
+    Log("Creative delivery %s slot %d: target X %.2f Z %.2f, actual X %.2f Z %.2f, yaw %.3f",
+        id,slot,hit.x,hit.z,at.x,at.z,heading);
+    if (!(std::hypot(at.x-hit.x, at.z-hit.z) < 2.0))
         return "Delivered. Target position unconfirmed.";
     return "Shop item placed.";
 }
@@ -112,12 +119,12 @@ inline void finishEdit(Edit& edit, const char*& status, bool cancel = false) {
     if (!game::Read(b.creative_tick,now) || (!cancel && now>=edit.tick-1 && now<=edit.tick)) return;
     Schedule rows{};
     int tick=-1;
-    if (readSchedule(b.creative_schedule,rows) && ownsTail(rows,edit.row) &&
+    if (readSchedule(b.creative_schedule,rows) && ownsTail(rows,edit.row,editStride(b.compact_edits)) &&
         game::ReadAt(edit.row,tick) && tick==edit.tick) {
         // Drop only our own last element; vector capacity stays game-owned.
         using Destroy = void(*)(uintptr_t);
         auto destroy = reinterpret_cast<Destroy>(game::Fn(b.creative_destroy));
-        const auto end = b.counted_arrays ? (edit.row-rows.begin)/sizeof(Operation) : edit.row;
+        const auto end = b.counted_arrays ? (edit.row-rows.begin)/editStride(b.compact_edits) : edit.row;
         if (destroy && game::Write(b.creative_schedule+sizeof(uintptr_t),end)) destroy(edit.row);
     }
     size_t after=0;

@@ -18,13 +18,14 @@ namespace tp {
     namespace {
         std::vector<game::Vec3> g_back;                  // where each teleport started, newest last
         long long g_backSite = 0;                        // the site those are on
-        // B().site_path: session std::string, the site's .toml (".../sites/valley/valley.toml")
+        // Site identity follows the filename across launches.
     }
 
     long long SiteKey() {
-        uintptr_t p = 0; size_t len = 0; char path[512];
-        if (!game::Session() || !game::Read(game::B().site_path, p) || !game::Read(game::B().site_path + 8, len) || len < 6 || len >= sizeof path
-            || !game::CopyIn(p, path, len)) return 0;
+        uintptr_t parts[2]{}; char path[512];
+        if (!game::SitePath(parts) || parts[1] < 6 || parts[1] >= sizeof path ||
+            !game::CopyIn(parts[0],path,parts[1])) return 0;
+        const size_t len = parts[1];
         path[len] = 0;
         if (strcmp(path + len - 5, ".toml")) return 0;
         const char* name = path;

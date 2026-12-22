@@ -21,6 +21,7 @@ FindBucketSpec originalBucketSpec{};
 // attachment pass. Keep the bucket in the same build and pin it once the
 // game has registered the collision groups for both machines.
 bool onStaging3(){ return familyBuild==&stationStaging3; }
+bool previewSite(){return onStaging3() && game::staging3::steamBuild==27601761;}
 bool countedSite(){return onStaging3() && stationStaging3.counted;}
 void* loaderPool(void* site){
     if(countedSite())return site;
@@ -33,7 +34,7 @@ struct LoaderDelivery {
     void* bucket{};
 
     void create(char* machine) {
-        if (!machine || !placement || loader || *reinterpret_cast<void**>(machine + (countedSite()?0x10a0:onStaging3()?0x1040:0x1028))) return;
+        if (!machine || !placement || loader || *reinterpret_cast<void**>(machine + (previewSite()?0x10c0:countedSite()?0x10a0:onStaging3()?0x1040:0x1028))) return;
         const auto& attachment = *reinterpret_cast<NativeString*>(static_cast<char*>(placement) + 0x130);
         // The internal "bucket" uses the loader's own spec. "large_bucket"
         // is the external item name and would read the stock model here.
@@ -44,11 +45,11 @@ struct LoaderDelivery {
 
     void finish() {
         if (!placement) return;
-        if (bucket && !*reinterpret_cast<void**>(loader + (countedSite()?0x10a0:onStaging3()?0x1040:0x1028))) {
+        if (bucket && !*reinterpret_cast<void**>(loader + (previewSite()?0x10c0:countedSite()?0x10a0:onStaging3()?0x1040:0x1028))) {
             auto pin = reinterpret_cast<void (*)(void*, void*, void*)>(moduleBase + (onStaging3()?site3::pinBucket:0x338f10));
             pin(loader, static_cast<char*>(site) + (onStaging3()?game::staging3::profile.physics:0x4a20), bucket);
         }
-        Log("Large loader delivery: %s", bucket && *reinterpret_cast<void**>(loader + (countedSite()?0x10a0:onStaging3()?0x1040:0x1028)) == bucket
+        Log("Large loader delivery: %s", bucket && *reinterpret_cast<void**>(loader + (previewSite()?0x10c0:countedSite()?0x10a0:onStaging3()?0x1040:0x1028)) == bucket
             ? "loader bucket pinned" : "no starting bucket pinned");
         if (logFile) fflush(logFile);
     }
@@ -99,9 +100,14 @@ SharedSpec* bucketOwner(void* site, Request* request) {
         if (!machine || !placement) continue;
         auto& label = *reinterpret_cast<NativeString*>(machine + 8);
         if (!label.data || std::string_view(label.data, label.size) != parent) continue;
-        if (!aliases.belongsTo(*placement, "large_loader") ||
-            originalFindLoader(loaderPool(site), machine) != machine) return nullptr;
-        auto spec = reinterpret_cast<SharedSpec*>(machine + (countedSite()?0x1210:onStaging3()?0x11b0:0x10f0));
+        if (previewSite()) {
+            char id[Aliases::maxId+1]{};
+            if (game::Session()!=uintptr_t(site) || !game::MachineClass(i,id,sizeof id)) return nullptr;
+            auto alias=aliases.lookup(id);
+            if (!alias || alias->family!="large_loader") return nullptr;
+        } else if (!aliases.belongsTo(*placement, "large_loader")) return nullptr;
+        if (originalFindLoader(loaderPool(site), machine) != machine) return nullptr;
+        auto spec = reinterpret_cast<SharedSpec*>(machine + (previewSite()?0x1230:countedSite()?0x1210:onStaging3()?0x11b0:0x10f0));
         return spec->object && spec->owner ? spec : nullptr;
     }
     return nullptr;
@@ -122,6 +128,9 @@ SharedSpec* findBucketSpec(SharedSpec* out, void* site, const NativeString* item
 // Both writers copy the first string of the head placement (27314317 at
 // 0x1033e3c, 27397682 at 0x1112000). The variant at +0x150 stays local.
 void replaceSpawnItem(void* site, void* result, std::string_view expected, const char* saved) {
+    // Staging4 class records can be shared. Their first word is a borrowed
+    // ID, so assigning a NativeString here would overwrite adjacent fields.
+    if (previewSite()) return;
     auto slots = *static_cast<Vector<size_t>*>(result);
     if (!game::NormalizeArray(slots,countedSite(),8) || !slots.begin || slots.begin >= slots.end) return;
     const auto head = *slots.begin;
@@ -301,7 +310,7 @@ bool prepareTrailers() {
     auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
     if (nt->FileHeader.TimeDateStamp == stationStaging3.timestamp) {
         if(!ready() || familyBuild!=&stationStaging3)return false;
-        constexpr unsigned char profile3[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,site3::profileStack,0x02,0,0};
+        constexpr unsigned char profile3[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,site3::profileStack,game::staging3::steamBuild==27601761?0x03:0x02,0,0};
 #ifdef DIRTYLIB_27397682
         static const bool active=relay(site3::profileFactory,profile3,8,spawnProfile,originalProfile);
 #else
@@ -324,20 +333,29 @@ bool prepareTrailers() {
 bool loaderReady() {
     // 27345207 still lacks a verified bucket reader.
     if (!ready() || (!onStaging3() && familyBuild != &station14317)) return false;
-    constexpr unsigned char signature[] = {0x41,0x57,0xb8,0xf8,0x13,0x00,0x00,0x41,0x56,
+    unsigned char signature[] = {0x41,0x57,0xb8,0xf8,0x13,0x00,0x00,0x41,0x56,
         0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
     constexpr unsigned char lookup[] = {0x56,0x53,0x48,0x83,0xec,0x28,0x48,0x89,0xce,0x48,0x8b,0x89,0xb8,0x1c,0x01,0};
     unsigned char bucket[] = {0x41,0x57,0xb8,0x28,0x14,0x00,0x00,0x41,0x56,
         0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
     if(onStaging3()){
-#ifdef DIRTYLIB_27535554
+#ifdef DIRTYLIB_27601761
+        signature[3]=0x68; signature[4]=0x16;
+        bucket[3]=0x48;
+        constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0x58,0x03,0x01,0x00};
+#elif defined(DIRTYLIB_27535554)
         bucket[3]=0x48;
         constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0xd8,0x1b,0x01,0x00};
 #else
         constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x4c,0x8b,0x01,0x4c,0x8b,0x49,0x08,0x4d,0x29,0xc1};
 #endif
         static const bool active =
-#ifdef DIRTYLIB_27535554
+#ifdef DIRTYLIB_27601761
+            site3::bytes(moduleBase,0x1036e78,"\xe8\x73\x68\xc6\xff") &&
+            site3::bytes(moduleBase,0xc9d6f0,"\x57\x56\x53\x48\x8b\x81\x58\x03\x01\x00") &&
+            site3::bytes(moduleBase,0xf01baa,"\xe8\x61\x9a\xfd\xff") &&
+            site3::bytes(moduleBase,0x3c2968,"\x4c\x39\x81\xc0\x10\x00\x00") &&
+#elif defined(DIRTYLIB_27535554)
             site3::bytes(moduleBase,0x10b024f,"\xe8\x1c\xcd\xc5\xff") &&
             site3::bytes(moduleBase,0xd0cf70,"\x57\x56\x53\x48\x8b\x81\xd8\x1b\x01\x00") &&
             site3::bytes(moduleBase,0xf810aa,"\xe8\xd1\xbe\xfd\xff") &&

@@ -83,7 +83,7 @@ int current(uint64_t expected=0){
        !game::Read(game::B().guest,guest)||guest||
        !game::Read(game::B().creative_tick,tick)||tick<0){context.lastTick=-1;return DTERR_UNAVAILABLE;}
     uintptr_t path[2]{};
-    if(!game::Read(game::B().site_path,path)||!path[0]||!path[1]||path[1]>=context.sitePath.size())return DTERR_UNAVAILABLE;
+    if(!game::SitePath(path)||!path[0]||!path[1]||path[1]>=context.sitePath.size())return DTERR_UNAVAILABLE;
     auto walker=game::Walker();
     if(!walker){context.lastTick=-1;return DTERR_UNAVAILABLE;}
     if(!context.site||walker!=context.walker||path[0]!=context.path||game::Session()!=context.grid.session||tick!=context.lastTick){
@@ -106,7 +106,7 @@ int siteName(uint64_t site,char* out,uint32_t capacity){
     int status=current(site);if(status!=DTERR_OK)return status;
     char path[1024];
     uintptr_t parts[2]{};
-    if(!game::Read(game::B().site_path,parts)||parts[1]<=5||parts[1]>=sizeof(path)||
+    if(!game::SitePath(parts)||parts[1]<=5||parts[1]>=sizeof(path)||
        !game::CopyIn(parts[0],path,parts[1]))return DTERR_IO;
     auto end=path+parts[1]-5;
     if(memchr(path,0,parts[1])||memcmp(end,".toml",5))return DTERR_UNAVAILABLE;

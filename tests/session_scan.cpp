@@ -6,7 +6,9 @@
 #include "../DirtyLib/shared/game.cpp"
 #else
 #include "../DirtyTools/source/src/game.cpp"
-#ifdef TEST_COUNTED
+#ifdef TEST_PREVIEW
+#include "../DirtyTools/source/src/staging_27601761.h"
+#elif defined(TEST_COUNTED)
 #include "../DirtyTools/source/src/staging_27535554.h"
 #else
 #include "../DirtyTools/source/src/staging_27427751.h"
@@ -17,6 +19,8 @@ namespace game {
  const Build& B(){
 #ifdef TEST_LIB
     return staging3::profile;
+#elif defined(TEST_PREVIEW)
+    return kStaging27601761;
 #elif defined(TEST_COUNTED)
     return kStaging27535554;
 #else
@@ -82,6 +86,26 @@ int main(){
     assert(!Sane(s));
     walker[1]=uintptr_t("walker0");
     assert(Sane(s));
+    // Exercise the exported reader on the same counted roster as Creative.
+    // The word after the staging4 class pointer contains flags, not a length.
+    g_session=s;
+#if defined(TEST_PREVIEW) || defined(DIRTYLIB_27601761)
+    assert(b.class_id_cstr);
+#else
+    assert(!b.class_id_cstr);
+#endif
+    struct Record { const char* id; size_t lengthOrFlags; };
+    Record pipe{"pipe",b.class_id_cstr ? SIZE_MAX : 4};
+    Record* classes[]{nullptr,&pipe};
+    field(b.classes)=uintptr_t(classes);
+    field(b.classes+8)=field(b.classes+16)=counted ? 2 : uintptr_t(classes+2);
+    char id[5]{};
+    assert(game::MachineClass(1,id,sizeof id) && !strcmp(id,"pipe"));
+    assert(!game::MachineClass(0,id,sizeof id) && !game::MachineClass(2,id,sizeof id));
+    assert(!game::MachineClass(1,id,4) && !game::MachineClass(1,id,0));
+    field(b.classes+16)=counted ? 1 : uintptr_t(classes+1);
+    assert(!game::MachineClass(1,id,sizeof id));
+    g_session=0;
     field(b.machines+16)=counted ? 1 : uintptr_t(slots+1);
     assert(!Sane(s));
     list(uintptr_t(slots));

@@ -19,7 +19,7 @@ bool layout(const dirtyvehicles::Instance& row,const DirtyMachinerySpec& spec,ui
     uintptr_t wheels=0;
     return vectorData(row.definition+0x20,spec.bodyCount*site3::bodySpecStride,site3::bodySpecStride,defs) &&
            vectorData(row.machine+site3::bodies,spec.bodyCount*site3::bodyStride,site3::bodyStride,bodies) &&
-           vectorData(row.machine+site3::contacts,spec.wheelCount*0x1a0,0x1a0,wheels);
+           vectorData(row.machine+site3::contacts,spec.wheelCount*site3::contactStride,site3::contactStride,wheels);
 }
 bool carrier(uintptr_t def,const char* name){
     GameString id{};

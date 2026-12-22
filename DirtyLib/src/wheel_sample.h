@@ -8,7 +8,7 @@ struct Span {uintptr_t begin,end,capacity;};
 struct Pose {float axes[4][4];double pos[4];};
 static_assert(sizeof(Pose)==96);
 struct Layout {size_t contacts,bodies,bodyStride;bool counted=false;
-    size_t springs=0x278,dampers=0x290,flags=0x418;};
+    size_t springs=0x278,dampers=0x290,flags=0x418,contactStride=0x1a0,loads=0x128;};
 constexpr Layout legacy{0xef8,0x1058,128};
 
 // A wheel carries a physics ID. Only a unique match identifies a vehicle body.
@@ -51,7 +51,7 @@ template<class Read> bool sample(uintptr_t machine,int index,int tick,Read read,
         return true;
     };
     uintptr_t contact=0,poseAt=0,loadAt=0,springAt=0,damperAt=0,flagAt=0;
-    if(!at(layout.contacts,0x1a0,contact)||!at(0xf8,sizeof(Pose),poseAt)||!at(0x128,4,loadAt)||
+    if(!at(layout.contacts,layout.contactStride,contact)||!at(0xf8,sizeof(Pose),poseAt)||!at(layout.loads,4,loadAt)||
        !at(layout.springs,4,springAt)||!at(layout.dampers,4,damperAt)||!at(layout.flags,1,flagAt))return false;
     DirtyWheelMotion next{};next.size=sizeof(next);next.tick=tick;Pose wheel{},body{};uint8_t touching=0;
     if(!read(contact,next.bodyId)||!read(poseAt,wheel)||!read(loadAt,next.normalLoad)||!read(springAt,next.springNPerM)||

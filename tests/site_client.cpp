@@ -13,7 +13,8 @@ static void observe(const DirtyRuntimeEvent* e,void*) {
     static int64_t next=0;
     if(!(e->flags & (DIRTY_RUNTIME_ENTER|DIRTY_RUNTIME_LEAVE|DIRTY_RUNTIME_REWIND|
                      DIRTY_RUNTIME_ROSTER|DIRTY_RUNTIME_SEAT)) && e->tick<next)return;
-    next=e->tick+300;
+    // Four samples per second also cover short drives between seat changes.
+    next=e->tick+15;
     FILE* log=nullptr;
     if(fopen_s(&log,"site-check.txt","a"))return;
     fprintf(log,"epoch %llu tick %lld flags %x active %d",e->epoch,e->tick,e->flags,e->active);
@@ -36,6 +37,12 @@ static void observe(const DirtyRuntimeEvent* e,void*) {
             fprintf(log," hauler slot %d seated %d pose %d wheel %d",list[i].slot,e->seat==h,pose,motion);
             if(motion==1)fprintf(log," contact %d load %.1f spring %.1f damping %.1f",
                 wheel.touching,wheel.normalLoad,wheel.springNPerM,wheel.damperNsPerM);
+            if(motion==1){
+                DirtyWheelContact contact{};
+                const int ok=vehicles->wheel(h,0,&contact);
+                fprintf(log," wheelAgreement %d",ok==1 && contact.normalLoad==wheel.normalLoad &&
+                    contact.touching==wheel.touching);
+            }
             if(vehicles->velocity(h,&v)==1)fprintf(log," velocity %.2f %.2f %.2f",v.x,v.y,v.z);
         }
     }
