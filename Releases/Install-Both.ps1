@@ -2,7 +2,7 @@
 param([string]$GameDirectory)
 $ErrorActionPreference = 'Stop'
 $build = '27535554'
-$release = "https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-$build-r1"
+$release = "https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-$build-r2"
 $report = Get-Content -LiteralPath (Join-Path $PSScriptRoot "verified-packages-$build.json") -Raw | ConvertFrom-Json
 
 function Find-Game {
@@ -68,9 +68,10 @@ try {
     $before = @{}
     foreach ($file in 'version.dll', 'mods/DirtyLib/DirtyLib.dll', 'mods/DirtyLib/compatibility.json') {
         $path = Join-Path $game $file
+        # DirtyLib never replaces an existing loader, so rollback must leave it alone.
         if (![IO.File]::Exists($path)) {
             $before[$file] = $null
-        } elseif ((Get-FileHash -LiteralPath $path).Hash -ne $report.runtime.DirtyLib.$file) {
+        } elseif ($file -ne 'version.dll' -and (Get-FileHash -LiteralPath $path).Hash -ne $report.runtime.DirtyLib.$file) {
             $before[$file] = Join-Path $work ([IO.Path]::GetFileName($path))
             [IO.File]::Copy($path, $before[$file])
         }

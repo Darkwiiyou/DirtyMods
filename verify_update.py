@@ -15,6 +15,7 @@ RELEASES = ROOT / "Releases"
 TEMP = ROOT.parent / "temp"
 LIB = ROOT / "DirtyLib"
 LOADER = "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa"
+KEEMM4_411 = "3ad0bb31947b55f476c6eabcd5f6602eff4c67bf9755de553e7d7df5ffc9a6e2"
 
 
 def digest(path):
@@ -99,6 +100,44 @@ def verify(game, build, work):
             "zip_sha256": {name: digest(path) for name, path in packages.items()}}
 
 
+def check_existing_loader(game, report, work, loader, combined):
+    require(digest(loader) == KEEMM4_411, "Expected Keemm4's Dirt Town Mod Loader 4.1.1")
+    stage = work / "existing loader"
+    stage.mkdir()
+    for name in report["game"]:
+        shutil.copyfile(game / name, stage / name)
+    installed = stage / "version.dll"
+    command = ("cmd.exe", "/d", "/c", r".\Install.cmd", "-GameDirectory", str(stage))
+    cases = {work / name: [name] for name in report["runtime"]}
+    if combined:
+        cases[work / "combined installer"] = list(report["runtime"])
+    for installer, mods in cases.items():
+        # Same product/version resources, different hash. Never execute this file.
+        shutil.copyfile(loader, installed)
+        with installed.open("ab") as stream:
+            stream.write(b"altered")
+        altered = digest(installed)
+        rejected = subprocess.run(command, cwd=installer, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        require(rejected.returncode and b"version.dll" in rejected.stdout and
+                digest(installed) == altered and not (stage / "mods").exists(),
+                f"{installer.name} failed to reject an unknown loader before writing")
+
+        shutil.copyfile(loader, installed)
+        os.utime(installed, (1000000000, 1000000000))
+        stamp = installed.stat().st_mtime_ns
+        run(installer, *command)
+        require(digest(installed) == KEEMM4_411 and installed.stat().st_mtime_ns == stamp
+                and not list(stage.glob("version.dll.*")), "Existing loader was modified or backed up")
+        for mod in mods:
+            for path, expected in report["runtime"][mod].items():
+                if path != "version.dll":
+                    require(digest(stage / path) == expected, f"Missing or changed {path}")
+        require((stage / "mods").resolve().is_relative_to(work), "Unexpected test directory")
+        shutil.rmtree(stage / "mods")
+        print("PASS preserved Keemm4 4.1.1 and rejected modified loader:", installer.name)
+
+
 def bundle(game, report, work):
     """Ship the two verified archives unchanged, then exercise the player entry point."""
     build = report["build"]
@@ -150,6 +189,7 @@ def main():
     parser.add_argument("--examples", type=Path, default=ROOT.parent / "dirt-town-official-format2/examples")
     parser.add_argument("--fleet", type=Path, help="Directory of installed Format 2 mod profiles")
     parser.add_argument("--bundle", action="store_true", help="Test and package the root installer for both mods")
+    parser.add_argument("--keemm4-loader", type=Path, help="Test preservation using a copy of version.dll 4.1.1")
     args = parser.parse_args()
     build = str(args.build)
     TEMP.mkdir(exist_ok=True)
@@ -179,6 +219,8 @@ def main():
         result = verify(args.game.resolve(), build, work)
         if args.bundle:
             bundle(args.game.resolve(), result, work)
+        if args.keemm4_loader:
+            check_existing_loader(args.game.resolve(), result, work, args.keemm4_loader.resolve(), args.bundle)
     if prior:
         print(compare(result, prior))
     report = TEMP / f"verified-packages-{build}.json"

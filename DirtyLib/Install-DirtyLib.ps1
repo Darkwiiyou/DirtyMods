@@ -63,14 +63,20 @@ $names=@($manifest.PSObject.Properties.Name)
 if ($names.Count -ne $payloads.Count -or @($names | Where-Object {$_ -cnotin $payloads}).Count) {
     throw 'Unexpected DirtyLib release manifest. Extract a complete matching release.'
 }
+$keemm4Loader411 = '3AD0BB31947B55F476C6EABCD5F6602EFF4C67BF9755DE553E7D7DF5FFC9A6E2'
 $pending=@()
 foreach ($file in $manifest.PSObject.Properties) {
     $src=Join-Path $payloadRoot $file.Name
     $dst=Join-Path $game $file.Name
     if ((Get-FileHash -LiteralPath $src).Hash -ne $file.Value) {throw "Package verification failed for $src."}
     if (Test-Path -LiteralPath $dst) {
-        if ((Get-FileHash -LiteralPath $dst).Hash -eq $file.Value) {continue}
-        if ($file.Name -eq 'version.dll') {throw "A different loader is installed at $dst."}
+        $current = (Get-FileHash -LiteralPath $dst).Hash
+        if ($current -eq $file.Value) {continue}
+        if ($file.Name -eq 'version.dll') {
+            if ($current -ne $keemm4Loader411) {throw "Unrecognized loader at $dst. No files were changed."}
+            Write-Output "Keeping Keemm4's Dirt Town Mod Loader 4.1.1 at $dst."
+            continue
+        }
     }
     $pending+= [pscustomobject]@{src=$src; dst=$dst; stage="$dst.$([guid]::NewGuid()).new"; backup=$null; done=$false; hash=$file.Value}
 }
@@ -82,6 +88,7 @@ try {
     }
     foreach ($job in $pending) {
         if ([IO.File]::Exists($job.dst)) {
+            if ($job.dst -eq (Join-Path $game 'version.dll')) {throw 'A loader appeared during installation. Run Install.cmd again.'}
             $job.backup="$($job.dst).$([guid]::NewGuid()).bak"
             [IO.File]::Replace($job.stage,$job.dst,$job.backup)
         } else { [IO.File]::Move($job.stage,$job.dst) }

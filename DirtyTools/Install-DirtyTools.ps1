@@ -178,6 +178,13 @@ foreach ($relative in $relativeFiles) {
         throw "Package verification failed for $name. Extract a fresh copy of the release ZIP."
     }
 }
+# This loader can host DirtyTools. Keep it out of the replacement and backup lists.
+$keemm4Loader411 = '3AD0BB31947B55F476C6EABCD5F6602EFF4C67BF9755DE553E7D7DF5FFC9A6E2'
+$loaderPath = Join-Path $root 'version.dll'
+if ([IO.File]::Exists($loaderPath) -and (Get-FileHash -LiteralPath $loaderPath).Hash -eq $keemm4Loader411) {
+    Write-Output "Keeping Keemm4's Dirt Town Mod Loader 4.1.1 at $loaderPath."
+    $relativeFiles = @($relativeFiles | Where-Object { $_ -ne 'version.dll' })
+}
 # Only an exact previously shipped profile qualifies for migration. Preserve a custom active catalogue.
 $active = 'mods\DirtyTools\override\shop.toml'
 $activePath = Join-Path $root $active

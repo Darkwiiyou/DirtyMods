@@ -1,4 +1,4 @@
-Test build for staging3 27535554 (retains 27427751, 27397682, 27345207, 27314317, 27290801, 27267753 and 27236198). Close Dirt Town and rerun Install.cmd. The installer backs up the earlier DLL and keeps your settings.
+Test build for staging3 27535554 (retains 27427751, 27397682, 27345207, 27314317, 27290801, 27267753 and 27236198). Close Dirt Town and rerun Install.cmd. The installer backs up the earlier DLL and keeps your settings. It leaves Keemm4's tested Dirt Town Mod Loader 4.1.1 in place, installs the bundled loader when version.dll is missing and stops for an unknown loader.
 
 On 27535554 use a disposable site. Two Valley sessions with DirtyLib covered driving after reload, flight, pipe placement and movement, and restoring shop prices after Free purchases.
 

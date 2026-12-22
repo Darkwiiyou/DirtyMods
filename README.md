@@ -2,7 +2,7 @@
 
 ## Steam staging3 27535554
 
-**[Download both mods](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyMods-27535554.zip)** · [Download DirtyLib v1](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyLib-v1-27535554.zip) · [Download DirtyTools](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyTools-27535554.zip)
+**[Download both mods](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r2/DirtyMods-27535554.zip)** · [Download DirtyLib v1](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r2/DirtyLib-v1-27535554.zip) · [Download DirtyTools](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r2/DirtyTools-27535554.zip)
 
 - **DirtyLib** now reads the updated station, vehicle and material data. This restores modded offers and deliveries, wheel and suspension readings, and vehicle handling after reloading a solo site.
 - **DirtyTools** now recognizes build 27535554 and uses its updated data for flight, Earthworks, Creative placement and shop prices. Earlier supported build profiles remain available.
@@ -30,7 +30,7 @@ Run the native build checks, [the session scan test](tests/check_session.cmd) an
 python -B .\verify_update.py "$game" "$build" --previous .\Releases\verified-packages-27397682.json
 ~~~
 
-Place both individual release ZIPs in the Releases folder before verifying. The script checks the game files, both ZIPs, official profiles, SDK tests and both install orders in a temporary folder. For 27535554, add `--bundle` to test rollback and repeat installations and build the combined ZIP from the verified packages. Use `--fleet <directory>` to include the test yard's mod profiles. It never starts the game. Keep the previous report until the new packages pass.
+Place both individual release ZIPs in the Releases folder before verifying. The script checks the game files, both ZIPs, official profiles, SDK tests and both install orders in a temporary folder. For 27535554, add `--bundle` to test rollback and repeat installations and build the combined ZIP from the verified packages. Add `--keemm4-loader "path/to/version.dll"` to test an existing 4.1.1 loader and rejection of a modified copy in disposable game folders. Use `--fleet <directory>` to include the test yard's mod profiles. It never starts the game. Keep the previous report until the new packages pass.
 
 Compare the installed files and the game separately from the ZIPs. Group affected controls, machines and one save and reload in a single yard visit. A change to a document or an offline checker alone needs no drive. A different game build still needs a compatibility review. The strict release report stays tied to the exact tested ZIP.
 
@@ -42,7 +42,7 @@ Older builds still have matching ZIPs under Releases. **27290801** DirtyLib cove
 
 ## Install
 
-1. Close Dirt Town and back up your saves. For staging3 27535554, download [DirtyMods-27535554.zip](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r1/DirtyMods-27535554.zip) for both mods. To install just one mod, choose its individual ZIP from [Releases](https://github.com/Darkwiiyou/DirtyMods/releases).
+1. Close Dirt Town and back up your saves. For staging3 27535554, download [DirtyMods-27535554.zip](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27535554-r2/DirtyMods-27535554.zip) for both mods. To install just one mod, choose its individual ZIP from [Releases](https://github.com/Darkwiiyou/DirtyMods/releases).
 2. Right-click the download, choose **Extract All**, then run **Install.cmd** in the top folder. For the combined download, leave the Releases folder beside it. The combined installer checks both packages and installs them in order.
 3. Start Dirt Town through Steam. Press **F6** to open DirtyTools.
 
@@ -54,7 +54,7 @@ If the installer asks for the game folder, right-click Dirt Town in Steam and se
 .\Install.cmd -GameDirectory "D:\SteamLibrary\steamapps\common\Dirt Town"
 ```
 
-Both packages use the same `version.dll` beside `dirttown.exe`. If a different loader already occupies that path, the installer stops before copying. Check which existing mods depend on that loader before replacing it.
+**Already using Keemm4's Dirt Town Mod Loader 4.1.1?** The r2 installers recognize the tested version.dll by its SHA-256 hash and leave it in place. Both mods loaded with this version on build 27535554. If no loader is present, the installers supply the bundled loader. An unknown loader stops installation before files are copied. Keep your existing loader in place if that happens and report its version and SHA-256.
 
 ## DirtyTools
 
