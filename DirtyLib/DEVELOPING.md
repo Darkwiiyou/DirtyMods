@@ -1,5 +1,7 @@
 # Developing a DirtyLib client
 
+[Controller input and rumble](sdk/CONTROLLERS.md) exposes four XInput slots, raw and normalized controls and timed two-motor pulses. The optional example turns wheel-load changes into feedback. Existing clients keep their current ABI.
+
 The [Native Simulation SDK](sdk/SIMULATION.md) combines machine registration and per-instance soil observations on 27314317. See the [compiled example](sdk/simulation_example.cpp), [profile inspector](sdk/SIMULATION_PROFILES.md) and [cab controller](sdk/SIMULATION_CONTROLLERS.md).
 
 The optional [physics diagnostics API](sdk/DIAGNOSTICS.md) exposes read-only wheel

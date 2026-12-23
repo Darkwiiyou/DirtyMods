@@ -39,7 +39,10 @@ void stagingIntake(const DirtyMaterialApi* api){
     using namespace dirtymaterials;
     const auto base=game::Session();
     const auto mapped=grainProfile(0x140000000,true);
-#ifdef DIRTYLIB_27601761
+#ifdef DIRTYLIB_27634278
+    assert(mapped.pool==0x2db8&&mapped.pending==0x14288&&
+        uintptr_t(mapped.sync)==0x140e93400&&uintptr_t(mapped.owner)==0x1411a2910&&uintptr_t(mapped.remove)==0x141382830);
+#elif defined(DIRTYLIB_27601761)
     assert(mapped.pool==0x4308&&mapped.pending==0x227e8&&
         uintptr_t(mapped.sync)==0x140ead800&&uintptr_t(mapped.owner)==0x141174d90&&uintptr_t(mapped.remove)==0x1413607f0);
 #elif defined(DIRTYLIB_27535554)

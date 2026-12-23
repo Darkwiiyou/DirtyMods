@@ -15,6 +15,7 @@ namespace {
 #include "../src/staging_27314317.h"
 #include "../src/staging_27397682.h"
 #include "../src/staging_27427751.h"
+#include "../src/staging_27634278.h"
 #include "../src/staging_27601761.h"
 }
 
@@ -22,18 +23,24 @@ DWORD WINAPI probe(void*) {
     const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
     auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(image + dos->e_lfanew);
-    const bool preview = nt->FileHeader.TimeDateStamp == 1797955046 && nt->OptionalHeader.SizeOfImage == 0x2227000;
+    const bool dec23 = nt->FileHeader.TimeDateStamp == 1798058623 && nt->OptionalHeader.SizeOfImage == 0x224f000;
+    const bool preview = dec23 || nt->FileHeader.TimeDateStamp == 1797955046 && nt->OptionalHeader.SizeOfImage == 0x2227000;
     const bool updated = nt->FileHeader.TimeDateStamp == 1797379799 && nt->OptionalHeader.SizeOfImage == 0x22E9000;
     const bool staging3 = updated || nt->FileHeader.TimeDateStamp == 1797296088 && nt->OptionalHeader.SizeOfImage == 0x22C2000;
     const bool latest = nt->FileHeader.TimeDateStamp == 1796986490 && nt->OptionalHeader.SizeOfImage == 0x2184000;
     const bool current = nt->FileHeader.TimeDateStamp == 1796913938 && nt->OptionalHeader.SizeOfImage == 0x2173000;
     if (!preview && !staging3 && !latest && !current && (nt->FileHeader.TimeDateStamp != 1796746653 || nt->OptionalHeader.SizeOfImage != 0x2116000))
         return 3;
-    const auto& build = preview ? kStaging27601761 : updated ? kStaging27427751 : staging3 ? kStaging27397682 : latest ? kStaging27314317 : current ? kStaging27290801 : kStaging27236198;
+    const auto& build = dec23 ? kStaging27634278 : preview ? kStaging27601761 : updated ? kStaging27427751 : staging3 ? kStaging27397682 : latest ? kStaging27314317 : current ? kStaging27290801 : kStaging27236198;
     if (preview || staging3) {
         for (auto entry : {&build.creative_init, &build.creative_destroy, &build.creative_append})
             if (memcmp(reinterpret_cast<void*>(image+entry->rva), entry->head, sizeof entry->head)) return 12;
-        if (preview) {
+        if (dec23) {
+            if (memcmp(reinterpret_cast<void*>(image+0x775980),"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x81\xec\xf8",16) ||
+                memcmp(reinterpret_cast<void*>(image+0x4dcdf0),"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x81\xec\xd8",16) ||
+                memcmp(reinterpret_cast<void*>(image+0x4e5f80),"\x48\x83\xec\x48\xc5\xf8\x11\x34\x24",9) ||
+                memcmp(reinterpret_cast<void*>(image+0x1c97450),"\xe9\x8b\x81\xce\xff",5)) return 13;
+        } else         if (preview) {
             if (memcmp(reinterpret_cast<void*>(image+0x76dec0),"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x81\xec\xf8",16) ||
                 memcmp(reinterpret_cast<void*>(image+0x4d68b0),"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x81\xec\xd8",16) ||
                 memcmp(reinterpret_cast<void*>(image+0x4dfa40),"\x48\x83\xec\x48\xc5\xf8\x11\x34\x24",9) ||
@@ -48,9 +55,9 @@ DWORD WINAPI probe(void*) {
     using Serialize = Text*(*)(Text*, const creative::Operation*);
     auto init = reinterpret_cast<Init>(image + build.creative_init.rva);
     auto destroy = reinterpret_cast<Init>(image + build.creative_destroy.rva);
-    auto serialize = reinterpret_cast<Serialize>(image + (preview ? 0x76dec0 : updated ? 0x775ec0 : staging3 ? 0x768680 : latest ? 0x6d1ac0 : current ? 0x6ba980 : 0x650380));
+    auto serialize = reinterpret_cast<Serialize>(image + (dec23 ? 0x775980 : preview ? 0x76dec0 : updated ? 0x775ec0 : staging3 ? 0x768680 : latest ? 0x6d1ac0 : current ? 0x6ba980 : 0x650380));
     // All allocated output strings use the game's sized deallocator.
-    auto release = reinterpret_cast<void(*)(void*,size_t)>(image + (preview ? 0x1c73d90 : updated ? 0x1ce59a0 : staging3 ? 0x1cc2aa0 : latest ? 0x1ba5ae0 : current ? 0x1b95ce0 : 0x1b444e0));
+    auto release = reinterpret_cast<void(*)(void*,size_t)>(image + (dec23 ? 0x1c97450 : preview ? 0x1c73d90 : updated ? 0x1ce59a0 : staging3 ? 0x1cc2aa0 : latest ? 0x1ba5ae0 : current ? 0x1b95ce0 : 0x1b444e0));
     using Append = void(*)(creative::Schedule*,const creative::Operation*);
     auto append = reinterpret_cast<Append>(image + build.creative_append.rva);
     creative::Schedule rows{};
@@ -72,7 +79,7 @@ DWORD WINAPI probe(void*) {
     if (fopen_s(&report,"creative-pipe.txt","w") || !report) return 10;
     for (auto size : placement::stockPipe) {
         Eyes eyes{};
-        reinterpret_cast<void(*)(Eyes*,float,float)>(image+(preview ? 0x4d68b0 : updated ? 0x49be60 : staging3 ? 0x490320 : latest ? 0x41f3a0 : current ? 0x4108a0 : 0x3a7a60))(&eyes,size.bore,size.length);
+        reinterpret_cast<void(*)(Eyes*,float,float)>(image+(dec23 ? 0x4dcdf0 : preview ? 0x4d68b0 : updated ? 0x49be60 : staging3 ? 0x490320 : latest ? 0x41f3a0 : current ? 0x4108a0 : 0x3a7a60))(&eyes,size.bore,size.length);
         if (preview) {
             auto count = uintptr_t(eyes.end), capacity = uintptr_t(eyes.capacity);
             if (!eyes.begin || count > capacity || capacity > 1024) return 14;
@@ -82,7 +89,7 @@ DWORD WINAPI probe(void*) {
         for (float yaw : {0.f,0.6f,-0.8f,1.5707963f,3.1415926f}) {
             rocks::Pose native{};
             reinterpret_cast<void(*)(rocks::Pose*,const placement::PipeSize*,const double*,float)>(
-                image+(preview ? 0x4dfa40 : updated ? 0x49e750 : staging3 ? 0x492c10 : latest ? 0x421be0 : current ? 0x4130e0 : 0x3aa2a0))(&native,&size,spot,yaw);
+                image+(dec23 ? 0x4e5f80 : preview ? 0x4dfa40 : updated ? 0x49e750 : staging3 ? 0x492c10 : latest ? 0x421be0 : current ? 0x4130e0 : 0x3aa2a0))(&native,&size,spot,yaw);
             auto preview=placement::upright({spot[0],spot[1]+size.radius()+0.01,spot[2]},yaw);
             int ends=0;
             for (auto eye=eyes.begin;eye!=eyes.end;++eye) {
@@ -125,7 +132,7 @@ DWORD WINAPI probe(void*) {
         // key from the game dispatch table indexed by the operation's tool ID.
         auto id = std::to_integer<unsigned>(queued->data[0x28]);
         if (id >= 111) return 4;
-        const char* key = *reinterpret_cast<const char* const*>(image + (preview ? 0x1e789a8 : updated ? 0x1f387e8 : staging3 ? 0x1f13968 : latest ? 0x1de3388 : current ? 0x1dd1fe8 : 0x1d797c8) + 24*id);
+        const char* key = *reinterpret_cast<const char* const*>(image + (dec23 ? 0x1e9fe88 : preview ? 0x1e789a8 : updated ? 0x1f387e8 : staging3 ? 0x1f13968 : latest ? 0x1de3388 : current ? 0x1dd1fe8 : 0x1d797c8) + 24*id);
         if (std::strcmp(key,reinterpret_cast<const char*>(queued->data+0x18))!=0) return 5;
         fprintf(out,"{ tool = \"%s\"",key);
         fwrite(line.data,1,line.size,out);
@@ -143,7 +150,7 @@ DWORD WINAPI probe(void*) {
     // materials. Verify both pipe IDs and all the individual attachments.
     struct Kind { const char* id; const char* title; const char* heading; unsigned char category, pad[7]; };
     struct Board { const Kind* kinds; size_t count; } board{};
-    reinterpret_cast<void(*)(Board*)>(image+(preview ? 0x58b7b0 : updated ? 0x5509f0 : staging3 ? 0x543ab0 : latest ? 0x4d1850 : current ? 0x4c2d50 : 0x459ce0))(&board);
+    reinterpret_cast<void(*)(Board*)>(image+(dec23 ? 0x591cf0 : preview ? 0x58b7b0 : updated ? 0x5509f0 : staging3 ? 0x543ab0 : latest ? 0x4d1850 : current ? 0x4c2d50 : 0x459ce0))(&board);
     if (!board.kinds || board.count>1024) return 8;
     for (const auto& item : creative::shopItems) {
         const Kind* found=nullptr;

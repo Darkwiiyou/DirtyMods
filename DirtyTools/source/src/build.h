@@ -83,7 +83,15 @@ namespace game {
         uintptr_t bike_power = 0; // Absolute offset within the tuning record when power moved.
         bool compact_edits = false;
         uintptr_t tree_stride = 0x2e0, tree_root = 0xc0, tree_standing = 0xe0, tree_body = 0x2c4;
+        bool player_interlock = false;
+        uintptr_t rain = 0; // Separate weather object on 27634278.
     };
+
+    // A direct site offset has a zero high word. For a separately owned
+    // object the high word locates its pointer and the low word its field.
+    constexpr uintptr_t Indirect(uintptr_t owner, uint32_t field) {
+        return (owner << 32) | field;
+    }
 
     // Normalize native array lengths at the boundary. Never infer the layout from pointer values.
     inline bool ArrayEnd(bool counted, uintptr_t begin, uintptr_t& end, size_t stride) {

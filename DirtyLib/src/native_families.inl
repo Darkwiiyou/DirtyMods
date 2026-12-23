@@ -21,7 +21,7 @@ FindBucketSpec originalBucketSpec{};
 // attachment pass. Keep the bucket in the same build and pin it once the
 // game has registered the collision groups for both machines.
 bool onStaging3(){ return familyBuild==&stationStaging3; }
-bool previewSite(){return onStaging3() && game::staging3::steamBuild==27601761;}
+bool previewSite(){return onStaging3() && site3::staging4;}
 bool countedSite(){return onStaging3() && stationStaging3.counted;}
 void* loaderPool(void* site){
     if(countedSite())return site;
@@ -310,7 +310,7 @@ bool prepareTrailers() {
     auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
     if (nt->FileHeader.TimeDateStamp == stationStaging3.timestamp) {
         if(!ready() || familyBuild!=&stationStaging3)return false;
-        constexpr unsigned char profile3[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,site3::profileStack,game::staging3::steamBuild==27601761?0x03:0x02,0,0};
+        constexpr unsigned char profile3[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,site3::profileStack,site3::staging4?0x03:0x02,0,0};
 #ifdef DIRTYLIB_27397682
         static const bool active=relay(site3::profileFactory,profile3,8,spawnProfile,originalProfile);
 #else
@@ -339,7 +339,11 @@ bool loaderReady() {
     unsigned char bucket[] = {0x41,0x57,0xb8,0x28,0x14,0x00,0x00,0x41,0x56,
         0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
     if(onStaging3()){
-#ifdef DIRTYLIB_27601761
+#ifdef DIRTYLIB_27634278
+        signature[3]=0x68; signature[4]=0x16;
+        bucket[3]=0x48;
+        constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0x20,0xe6,0x00,0x00};
+#elif defined(DIRTYLIB_27601761)
         signature[3]=0x68; signature[4]=0x16;
         bucket[3]=0x48;
         constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0x58,0x03,0x01,0x00};
@@ -350,7 +354,12 @@ bool loaderReady() {
         constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x4c,0x8b,0x01,0x4c,0x8b,0x49,0x08,0x4d,0x29,0xc1};
 #endif
         static const bool active =
-#ifdef DIRTYLIB_27601761
+#ifdef DIRTYLIB_27634278
+            site3::bytes(moduleBase,0x103c612,"\xe8\xb9\xd7\xc5\xff") &&
+            site3::bytes(moduleBase,0xc99dd0,"\x57\x56\x53\x48\x8b\x81\x20\xe6\x00\x00") &&
+            site3::bytes(moduleBase,0xed32aa,"\xe8\x41\x76\xfe\xff") &&
+            site3::bytes(moduleBase,0x3c8c28,"\x4c\x39\x81\xc0\x10\x00\x00") &&
+#elif defined(DIRTYLIB_27601761)
             site3::bytes(moduleBase,0x1036e78,"\xe8\x73\x68\xc6\xff") &&
             site3::bytes(moduleBase,0xc9d6f0,"\x57\x56\x53\x48\x8b\x81\x58\x03\x01\x00") &&
             site3::bytes(moduleBase,0xf01baa,"\xe8\x61\x9a\xfd\xff") &&

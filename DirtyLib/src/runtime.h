@@ -139,6 +139,8 @@ void service() {
     if(!staging3 && board.rows && !defer) publishProfileOffers(board);
 }
 LRESULT CALLBACK onMessage(int code,WPARAM w,LPARAM l) {
+    if(code==HC_ACTION && w==PM_REMOVE && l && reinterpret_cast<MSG*>(l)->message==WM_QUIT)
+        dirtycontroller::quit();
     if(code==HC_ACTION && w==PM_REMOVE && !running) {
         dirtyvehicles::messageThread=GetCurrentThreadId();
         running=true;

@@ -14,9 +14,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 LOADER = "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa"
 MARKERS = {"27345207": "latestHash", "27314317": "staging14317Hash", "27290801": "stationOnlyHash", None: "expected"}
-STAGING3 = ("27397682", "27427751", "27535554", "27601761")
+STAGING3 = ("27397682", "27427751", "27535554", "27601761", "27634278")
 EXPORTS = {"DirtyLib_" + name for name in (
-    "GetAPI", "GetCapabilityAPI", "GetSimulationAPI", "GetVehicleAPI", "GetTerrainAPI", "GetMaterialAPI", "GetMachineryAPI",
+    "GetAPI", "GetControllerAPI", "GetCapabilityAPI", "GetSimulationAPI", "GetVehicleAPI", "GetTerrainAPI", "GetMaterialAPI", "GetMachineryAPI",
     "GetRuntimeAPI", "GetObservedRuntimeAPI", "GetOutletAPI", "GetWheelOwnerV1", "RegisterMachineOfferV1",
     "RegisterLargeLoaderV1", "RegisterHaulerV1", "RegisterHookliftV1", "RegisterTrailerOfferV1",
     "GetDiagnosticsAPI", "NativeFamilyVariantV1", "RequestDeliveryV1",
@@ -43,7 +43,7 @@ def validate_target(source, station, support):
             raise ValueError("Adapter and compatibility manifest disagree")
 
 
-def package(source, station, loader, game):
+def package(source, station, loader, game, output_dir=ROOT/"Releases"):
     compatibility = f"compatibility-{station}.json" if station else "compatibility.json"
     files = {}
     for name in ("Build.cmd", "Install.cmd", "Install-DirtyLib.ps1", "Fleet.ps1", "fleet_package.py", "README.md", "DEVELOPING.md",
@@ -85,8 +85,8 @@ def package(source, station, loader, game):
     files.update(payload)
     files["release.json"] = source/"release.json"
     files["release.json"].write_text(json.dumps(hashes, indent=2)+"\n")
-    release = ROOT/f"Releases/DirtyLib-v1-{build}.zip"
-    release.parent.mkdir(exist_ok=True)
+    release = output_dir/f"DirtyLib-v1-{build}.zip"
+    release.parent.mkdir(exist_ok=True, parents=True)
     stage = HERE/"build"/(f"package-{station}" if station else "package")
     with tempfile.TemporaryDirectory(dir=release.parent) as tmp:
         pending = Path(tmp)/release.name
@@ -110,6 +110,7 @@ if __name__ == "__main__":
     parser.add_argument("--loader", type=Path, help="Reviewed version.dll, defaults to DirtyTools or the selected game")
     for number in ("27290801", "27314317", "27345207", *STAGING3):
         targets.add_argument("--station-"+number, dest="station", action="store_const", const=number)
+    parser.add_argument("--output-dir", type=Path, default=ROOT/"Releases", help="Write a standalone ZIP without replacing pinned release archives")
     args = parser.parse_args()
     if args.station in STAGING3 and not args.game:
         parser.error(f"--station-{args.station} requires --game <folder>")
@@ -119,4 +120,4 @@ if __name__ == "__main__":
     if not loader.is_file():
         parser.error("Supply the reviewed loader with --loader <path to version.dll>")
     with tempfile.TemporaryDirectory(prefix="DirtyLib-build-") as tmp:
-        package(Path(tmp), args.station, loader, args.game)
+        package(Path(tmp), args.station, loader, args.game, args.output_dir)

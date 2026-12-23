@@ -1,5 +1,7 @@
 # Check a DirtyLib service before use
 
+[Controller input and rumble](CONTROLLERS.md) exposes four XInput slots, raw and normalized controls and timed two-motor pulses. The optional example turns wheel-load changes into feedback. Existing clients keep their current ABI.
+
 Resolve `DirtyLib_GetCapabilityAPI(1)` using [dirtycapabilities.h](dirtycapabilities.h). A returned table describes the API. Each query reports the selected executable build, service version, current state and reason. Check the package's EXE and pack hashes separately during release testing.
 
 ```cpp

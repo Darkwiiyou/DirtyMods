@@ -434,7 +434,7 @@ int main(){
     for(auto m:{first.data(),second.data()}){
         writeAt(m,0,image+site3::vehicleTable);
         vectorAt(m,0xf8,hubs,2);
-        if constexpr (game::staging3::steamBuild==27601761) {
+        if constexpr (site3::staging4) {
             vectorAt(m,0x128,unrelated.data(),2);
             vectorAt(m,0x290,loads.data(),2);
         } else vectorAt(m,0x128,loads.data(),2);

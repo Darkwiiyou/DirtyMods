@@ -13,7 +13,11 @@ __declspec(noinline) void finishProfile(char* m,dirtygear::Span<uint32_t>* bodie
 }
 bool installProfileGear(){
     if(!game::staging3::siteEnabled || !dirtyvehicles::currentProfile() ||
-#ifdef DIRTYLIB_27601761
+#ifdef DIRTYLIB_27634278
+       !site3::bytes(image,0x211174,"\xe8\xb7\x9e\x1d\x00") ||
+       !site3::bytes(image,0x21337d,"\x49\x8d\x84\x24\x50\x0d\x00\x00") ||
+       !site3::bytes(image,0x2133ab,"\xe8\x20\x0b\x17\x00"))return false;
+#elif defined(DIRTYLIB_27601761)
        !site3::bytes(image,0x20f6f4,"\xe8\x37\x56\x1d\x00") ||
        !site3::bytes(image,0x2118fd,"\x49\x8d\x84\x24\x50\x0d\x00\x00") ||
        !site3::bytes(image,0x21192b,"\xe8\xe0\xc5\x16\x00"))return false;

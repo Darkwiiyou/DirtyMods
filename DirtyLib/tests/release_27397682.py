@@ -59,7 +59,7 @@ def test_install(root, package, game, previous):
     shutil.copyfile(game/pack.name, pack)
     require(not loader.exists() and not target.exists(), "Wrong game modified")
     loader.write_bytes(b"other loader")
-    install(package, stage, "different loader")
+    install(package, stage, "Unrecognized loader at")
     require(loader.read_bytes() == b"other loader" and not target.exists(), "Foreign loader replaced")
     loader.unlink()
     source = package/"mods/DirtyLib/DirtyLib.dll"

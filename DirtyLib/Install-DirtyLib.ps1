@@ -36,14 +36,14 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'package_release.py') -PathT
     $manifestName='compatibility.json'
     $packageCommand='python package_release.py'
     $gameHash=(Get-FileHash -LiteralPath $exe).Hash
-    foreach ($build in '27601761','27535554','27427751','27397682','27345207','27314317','27290801') {
+    foreach ($build in '27634278','27601761','27535554','27427751','27397682','27345207','27314317','27290801') {
         $name="compatibility-$build.json"
         $stationManifest=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $name) | ConvertFrom-Json
         if ($gameHash -ne $stationManifest.exe_sha256) { continue }
         $payloadRoot=Join-Path $PSScriptRoot "build/package-$build"
         $manifestName=$name
         $packageCommand+=" --station-$build"
-        if ($build -in '27397682','27427751','27601761','27535554') { $packageCommand+=' --game "' + $game + '"' }
+        if ($build -in '27397682','27427751','27634278','27601761','27535554') { $packageCommand+=' --game "' + $game + '"' }
         break
     }
     $staged=Join-Path $payloadRoot $compatibility
@@ -64,6 +64,7 @@ if ($names.Count -ne $payloads.Count -or @($names | Where-Object {$_ -cnotin $pa
     throw 'Unexpected DirtyLib release manifest. Extract a complete matching release.'
 }
 $keemm4Loader411 = '3AD0BB31947B55F476C6EABCD5F6602EFF4C67BF9755DE553E7D7DF5FFC9A6E2'
+$keemm4Loader413 = '8644110B2C2BF70017FF7FBDC14AA35725B72333F4FE1A57089BB5D1DDF0A838'
 $keemm4Loader412 = @(
     '6A347E93665B48F16BFAE26BA46E0CFB2F7F35E6EAA847ACC364A769122E3F79' # Official player ZIP
     '62F6C7E598644D4EC80FC8B1BBC006FEE50A61DF194917F8F6A9968BCAB6863B' # Tested local build
@@ -77,12 +78,17 @@ foreach ($file in $manifest.PSObject.Properties) {
         $current = (Get-FileHash -LiteralPath $dst).Hash
         if ($current -eq $file.Value) {continue}
         if ($file.Name -eq 'version.dll') {
+            if ($current -eq $keemm4Loader413 -and $support.build -in '27535554','27601761','27634278') {
+                Write-Output "Keeping Keemm4 4.1.3 at $dst."
+                continue
+            }
+            if ($current -in $keemm4Loader412 -and $support.build -eq '27634278') { throw 'Keemm4 4.1.2 does not support staging4 build 27634278. Install Keemm4 4.1.3 first or run the combined Install.cmd -UseBundledLoader to back up version.dll and switch loaders.' }
             if ($current -in $keemm4Loader412 -and $support.build -in '27535554','27601761') {
                 Write-Output "Keeping Keemm4's Dirt Town Mod Loader 4.1.2 at $dst."
                 continue
             }
             if ($current -ne $keemm4Loader411) {throw "Unrecognized loader at $dst (SHA-256 $current). No files were changed."}
-            if ($support.build -eq '27601761') { throw 'Keemm4 4.1.1 disables native mods on staging4. Upgrade to 4.1.2 or close Dirt Town and run the combined Install.cmd -UseBundledLoader to back up version.dll and use the bundled loader.' }
+            if ($support.build -in '27601761','27634278') { throw 'Keemm4 4.1.1 disables native mods on staging4. Upgrade to 4.1.3 or close Dirt Town and run the combined Install.cmd -UseBundledLoader to back up version.dll and use the bundled loader.' }
             Write-Output "Keeping Keemm4's Dirt Town Mod Loader 4.1.1 at $dst."
             continue
         }
@@ -112,7 +118,7 @@ try {
     foreach ($job in $pending) { if([IO.File]::Exists($job.stage)){[IO.File]::Delete($job.stage)} }
 }
 Write-Output "DirtyLib verified at $game\mods\DirtyLib\DirtyLib.dll"
-if ($support.build -in '27397682','27427751','27601761','27535554') {
+if ($support.build -in '27397682','27427751','27634278','27601761','27535554') {
     Write-Output "Dirt Town $($support.build) ($($support.branch)). Keep both revisions and saved-revisions under mods/DirtyLib with saves that use live imports. See VERIFICATION.md for test limits."
 } elseif ($support.build -eq '27314317') {
     $drops=Join-Path $game 'mods/DirtyLib/drops'

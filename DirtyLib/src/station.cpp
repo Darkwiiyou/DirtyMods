@@ -54,6 +54,7 @@ namespace nativefamilies { namespace { Aliases aliases; bool prepareTrailers(); 
 #include <cstdarg>
 #include "runtime_events.h"
 #include "runtime_hook.h"
+#include "native_controller.h"
 #include "machinery_payload.h"
 #include "machinery_gear.h"
 #include "timing.h"
@@ -351,6 +352,7 @@ BOOL CALLBACK gameWindow(HWND wnd,LPARAM data) {
     wchar_t title[128]{},cls[128]{};
     GetWindowTextW(wnd,title,128); GetClassNameW(wnd,cls,128);
     if(wcscmp(cls,L"SDL_app") || !wcsstr(title,L"Dirt Town")) return TRUE;
+    dirtycontroller::gameWindow=wnd;
     *reinterpret_cast<DWORD*>(data)=thread;return FALSE;
 }
 #include "terrain_adapter.h"

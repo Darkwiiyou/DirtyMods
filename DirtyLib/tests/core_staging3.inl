@@ -4,9 +4,9 @@ void checkSelection(uintptr_t base) {
     game::SetOfflineGameImage(base);
     assert(dirtycore::matchesImage(base) && game::Known());
     const auto& b = game::B();
-#ifdef DIRTYLIB_27601761
+#if defined(DIRTYLIB_27601761) || defined(DIRTYLIB_27634278)
     assert(b.core_only && !strcmp(b.id, expectedRevision) && !strcmp(b.branch, "staging4"));
-    assert(b.position_slot == 31 && b.ground == 0x3198 && b.machines == expectedMachines && b.material_stride == expectedStride);
+    assert(b.position_slot == 31 && b.ground == (steamBuild == 27634278 ? 0x1c48 : 0x3198) && b.machines == expectedMachines && b.material_stride == expectedStride);
 #else
     assert(b.core_only && !strcmp(b.id, expectedRevision) && !strcmp(b.branch, "staging3"));
     assert(b.position_slot == 30 && b.ground == (b.counted_arrays?0x3978:0x39D0) && b.machines == expectedMachines && b.material_stride == expectedStride);
@@ -176,7 +176,8 @@ void checkServices() {
     assert(!DirtyLib_GetActionAPI(1)->queue("Test", "press"));
     dirtyvehicles::messageThread = GetCurrentThreadId();
     for (uint32_t id = 1; id <= caps->lastService; ++id) {
-        const bool ready = id == DIRTY_SERVICE_SETTINGS || id == DIRTY_SERVICE_TIMING || id == DIRTY_SERVICE_ACTIONS;
+        const bool ready = id == DIRTY_SERVICE_SETTINGS || id == DIRTY_SERVICE_TIMING || id == DIRTY_SERVICE_ACTIONS ||
+            (id==DIRTY_SERVICE_CONTROLLER && dirtycontroller::service().available());
         assert(state(id) == (ready ? DIRTY_CAP_READY : DIRTY_CAP_UNSUPPORTED));
         assert(cap.build == steamBuild && cap.version == 1);
     }
@@ -202,13 +203,14 @@ void checkServices() {
     dirtyvehicles::messageThread = GetCurrentThreadId();
     for (uint32_t id = 1; id <= caps->lastService; ++id) {
         const bool ready = id == DIRTY_SERVICE_SETTINGS || id == DIRTY_SERVICE_TIMING ||
-            id == DIRTY_SERVICE_ACTIONS || id == DIRTY_SERVICE_STATION;
+            id == DIRTY_SERVICE_ACTIONS || id == DIRTY_SERVICE_STATION ||
+            (id==DIRTY_SERVICE_CONTROLLER && dirtycontroller::service().available());
         assert(state(id) == (ready ? DIRTY_CAP_READY : DIRTY_CAP_UNSUPPORTED) && cap.build == steamBuild);
     }
     assert(!api->axis("Test", "rover", "lift", 1));
     assert(DirtyLib_GetSimulationAPI(1)->publish(&spec) == DSIM_UNSUPPORTED);
     assert(!nativeReady && !dirtyvehicles::staging && !runningGearReady && !drops::enabled());
-#if defined(DIRTYLIB_27535554) || defined(DIRTYLIB_27601761)
+#if defined(DIRTYLIB_27535554) || defined(DIRTYLIB_27601761) || defined(DIRTYLIB_27634278)
     stationTest::countedService(api);
     stationLayout=&stationStaging3;
 #endif

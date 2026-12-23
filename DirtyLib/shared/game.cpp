@@ -100,8 +100,10 @@ namespace {
             int lp = *reinterpret_cast<int*>(s + L.local_player);
             if (lp < 0 || lp > 15 || wb >= n || size_t(lp) >= n - wb) return false;
             if (!Vec(s + L.crew_pay, b, e, 4, L.counted_arrays) || !b || e == b || (e - b) % 4 || e - b > 64) return false;
-            if (!Vec(s + L.recovery_list, b, e, 8, L.counted_arrays) || (e - b) % 8) return false;
-            double bal = *reinterpret_cast<double*>(s + L.balance);
+            const auto recovery = game::FieldAddress(s, L.recovery_list);
+            const auto balance = game::FieldAddress(s, L.balance);
+            if (!recovery || !balance || !Vec(recovery, b, e, 8, L.counted_arrays) || (e - b) % 8) return false;
+            double bal = *reinterpret_cast<double*>(balance);
             if (!std::isfinite(bal) || std::fabs(bal) > 1e12) return false;
             uintptr_t walker;
             if (!Probe(machines + (wb + lp) * sizeof(uintptr_t), walker) ||

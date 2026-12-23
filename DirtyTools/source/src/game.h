@@ -44,8 +44,15 @@ namespace game {
     bool CopyOut(uintptr_t addr, const void* src, size_t n);
     template <class T> bool ReadAt(uintptr_t addr, T& v) { return addr && CopyIn(addr, &v, sizeof v); }
     template <class T> bool WriteAt(uintptr_t addr, const T& v) { return addr && CopyOut(addr, &v, sizeof v); }
-    template <class T> bool Read(uintptr_t offset, T& v) { return Session() && ReadAt(Session() + offset, v); }
-    template <class T> bool Write(uintptr_t offset, const T& v) { return Session() && WriteAt(Session() + offset, v); }
+    inline uintptr_t FieldAddress(uintptr_t site, uintptr_t offset) {
+        if (!site) return 0;
+        const uintptr_t owner = offset >> 32;
+        if (owner && (!ReadAt(site + owner, site) || site < 0x10000 ||
+                      site > 0x7fffffff0000ull || site % alignof(uintptr_t))) return 0;
+        return site + uint32_t(offset);
+    }
+    template <class T> bool Read(uintptr_t offset, T& v) { return ReadAt(FieldAddress(Session(), offset), v); }
+    template <class T> bool Write(uintptr_t offset, const T& v) { return WriteAt(FieldAddress(Session(), offset), v); }
     // Staging4 stores a terminated path pointer. The next word belongs to a separate field.
     inline bool SitePath(uintptr_t (&path)[2]) {
         if (!B().site_path_cstr) return Read(B().site_path, path);
@@ -64,7 +71,7 @@ namespace game {
         return ArrayEnd(B().counted_arrays,bounds[0],bounds[1],stride);
     }
     template<size_t N> bool ReadArray(uintptr_t offset, uintptr_t (&bounds)[N], size_t stride) {
-        return Session() && ReadArrayAt(Session()+offset, bounds, stride);
+        return ReadArrayAt(FieldAddress(Session(), offset), bounds, stride);
     }
     // Each slot points at a placement record. On staging4 its first word is
     // a terminated ID and the next word contains unrelated placement fields.

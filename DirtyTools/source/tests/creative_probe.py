@@ -14,7 +14,7 @@ from quiet_game import launch_game
 
 source = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
-parser.add_argument("game", type=Path, help="Steam staging 27601761, 27427751, 27397682, 27314317, 27290801 or 27236198 game folder")
+parser.add_argument("game", type=Path, help="Steam staging 27634278, 27601761, 27427751, 27397682, 27314317, 27290801 or 27236198 game folder")
 game = parser.parse_args().game
 digest = hashlib.sha256((game/"dirttown.exe").read_bytes()).hexdigest()
 staging3 = "e9b60553eff875a45072db1b701897813184771be79452bdeaaa447c6cc4c5ef"
@@ -23,13 +23,16 @@ if digest == staging3 and hashlib.sha256((game/"data.pack").read_bytes()).hexdig
 updated = "23b81f87b20f689ab21103520d9e616d9dcbd7b0379f2bc5478297323ea14d24"
 if digest == updated and hashlib.sha256((game/"data.pack").read_bytes()).hexdigest() != "6d9c05540d34d9bba3d0c088329add2ef46ff1cf2b46156cf885aabac5c58a8c":
     raise SystemExit("This test requires the matching 27427751 data.pack.")
+dec23 = "d89a27086e3216095316de691b247a2f03c538ccd04f6ec7aaa48a646bdb8876"
+if digest == dec23 and hashlib.sha256((game/"data.pack").read_bytes()).hexdigest() != "cac0a4744a4045a0402d373859f042172f236f2f49f826000e4d6b6bb28b6782":
+    raise SystemExit("This test requires the matching 27634278 data.pack.")
 preview = "6161434fdf27273dc8df018da12a4fa0ee2c0e48658223e863aa693cc386d0c6"
 if digest == preview and hashlib.sha256((game/"data.pack").read_bytes()).hexdigest() != "4e3f0d8235b2edabff4428042efad3ddb6e0b2b81a841d96b35f87382fa3458c":
     raise SystemExit("This test requires the matching 27601761 data.pack.")
-if digest not in {preview, updated, staging3, "8555122314ab4b2a00a3540532561a20bfd71c6757a611952cdb72a008f2fcbd",
+if digest not in {dec23, preview, updated, staging3, "8555122314ab4b2a00a3540532561a20bfd71c6757a611952cdb72a008f2fcbd",
                   "180d7ec06ff178c2ae2adbf7dee3d6d5cfc2d6e60701e0561c5132ae6148423e",
                   "669f09a3627b38e7ca06119b6f39a6220142ea0dd7d417cf2765d531291c73e1"}:
-    raise SystemExit("The creative operation probe requires a reviewed 27601761, 27427751, 27397682, 27314317, 27290801 or 27236198 executable.")
+    raise SystemExit("The creative operation probe requires a reviewed 27634278, 27601761, 27427751, 27397682, 27314317, 27290801 or 27236198 executable.")
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     for name in ("dirttown.exe","data.pack","steam_api64.dll"):

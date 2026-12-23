@@ -1,5 +1,6 @@
 #include "../src/features/creative_objects.h"
 #include "../src/staging_27535554.h"
+#include "../src/staging_27634278.h"
 #include "../src/staging_27601761.h"
 #include <cassert>
 #include <cstdio>
@@ -8,6 +9,7 @@
 namespace {
 struct Site {
     unsigned char mode=0;
+    int player=3;
     int tick=498664;
     creative::Schedule queue{};
     uintptr_t trees[3]{100,200,300}, rocks[3]{100,200,300};
@@ -120,6 +122,10 @@ void removeTree(uintptr_t,size_t i) {
     site.trees[1]-=sizeof(TreeRow);
 }
 const char* interlock(uintptr_t,size_t){return allow ? nullptr : "set it down first";}
+const char* playerInterlock(uintptr_t s,int player,int slot) {
+    assert(s==game::Session() && player==3 && slot==2);
+    return interlock(s,slot);
+}
 void removeSlot(uintptr_t,size_t i){slots[i]=0;}
 bool attached(uintptr_t,int body){assert(body==37); return !allow;}
 void testExistingObjects() {
@@ -169,6 +175,9 @@ void testExistingObjects() {
     b.creative_item_interlock.rva=uintptr_t(interlock);
     b.creative_remove_slot.rva=uintptr_t(removeSlot);
     for (int item=2;item<int(std::size(creative::shopItems));++item) {
+        b.player_interlock=(item%2)==0;
+        b.local_player=offsetof(Site,player);
+        b.creative_item_interlock.rva=b.player_interlock ? uintptr_t(playerInterlock) : uintptr_t(interlock);
         slots[1]=11; slots[2]=22; stockClass=creative::shopItems[item].id;
         creative::ShopTarget target;
         assert(creative::shopAt(2,target) && target.item==item);
@@ -277,7 +286,7 @@ int main(){
     b.machines=offsetof(Site,slots);site.slots=slots;
     b.classes=offsetof(Site,classes);
     b.can_spawn.rva=uintptr_t(can);b.creative_deliver.rva=uintptr_t(deliver);b.place_at.rva=1;
-    for (const auto& build : {kStaging27535554,kStaging27601761}) {
+    for (const auto& build : {kStaging27535554,kStaging27601761,kStaging27634278}) {
         b.counted_arrays=build.counted_arrays;
         b.class_id_cstr=build.class_id_cstr;
         stockClass="pipe";

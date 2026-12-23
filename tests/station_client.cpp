@@ -1,6 +1,10 @@
 // Public SDK probe for an isolated, unsaved game. Never include this client in a release.
 #include <windows.h>
 #include <cstdio>
+#include <cstring>
+#include "../DirtyLib/sdk/actions.h"
+#include "../DirtyLib/sdk/dirtycontroller.h"
+#include "../DirtyLib/sdk/dirtycapabilities.h"
 #include "../DirtyLib/sdk/dirtylib.h"
 #include "../DirtyLib/sdk/dirtyfamilies.h"
 #include "../DirtyLib/sdk/dirtymodelpose.h"
@@ -30,6 +34,30 @@ static const char* registrations() {
     return nullptr;
 }
 
+static const char* controllerCheck(){
+    auto mod=GetModuleHandleW(L"DirtyLib.dll");
+    auto get=reinterpret_cast<DirtyGetControllerApi>(GetProcAddress(mod,"DirtyLib_GetControllerAPI"));
+    auto caps=reinterpret_cast<DirtyGetCapabilityApi>(GetProcAddress(mod,"DirtyLib_GetCapabilityAPI"));
+    auto actions=reinterpret_cast<DirtyGetActionApi>(GetProcAddress(mod,"DirtyLib_GetActionAPI"));
+    auto pad=get ? get(1) : nullptr;
+    if(!pad || pad->version!=1 || pad->size<sizeof(*pad) || get(2))return "controller ABI";
+    DirtyCapability cap{sizeof(cap)};
+    if(!caps || !caps(1) || !caps(1)->query(DIRTY_SERVICE_CONTROLLER,&cap) ||
+       cap.state!=DIRTY_CAP_READY)return "XInput backend";
+    for(unsigned i=0;i<DIRTY_PAD_COUNT;++i){
+        DirtyControllerState s{sizeof(s)};
+        s.buttons=0xffffffff;
+        int result=pad->read(i,&s);
+        if(result!=1 && (result!=0 || s.buttons))return "controller read";
+    }
+    if(!actions || !actions(1))return "action API";
+    bool found=false;
+    actions(1)->visit([](void* context,const char* owner,const char* key,const char*,int){
+        if(!strcmp(owner,"ControllerExample") && !strcmp(key,"pulse"))*static_cast<bool*>(context)=true;
+    },&found);
+    return found ? nullptr : "example action";
+}
+
 static DWORD WINAPI checkStation(void*) {
     if (GetFileAttributesW(L"disposable-station.fixture")==INVALID_FILE_ATTRIBUTES) return 1;
     const DirtyApi* api=nullptr;
@@ -54,6 +82,8 @@ static DWORD WINAPI checkStation(void*) {
         api->price("OtherClient",id,34567.f)) return 3;
     const char* failed=GetFileAttributesW(L"disposable-adapters.fixture")!=INVALID_FILE_ATTRIBUTES
         ? registrations() : nullptr;
+    if(!failed && GetFileAttributesW(L"disposable-controller.fixture")!=INVALID_FILE_ATTRIBUTES)
+        failed=controllerCheck();
     FILE* out=nullptr;
     if (fopen_s(&out,"station-result.txt","w")) return 4;
     if(failed)fprintf(out,"FAILED registration of %s\n",failed);

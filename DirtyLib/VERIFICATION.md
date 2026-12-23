@@ -1,5 +1,23 @@
 # DirtyLib v1 verification
 
+## Staging4 27634278
+
+The December 23 profile uses revision 778e4f870e24. See [the paired game hashes](compatibility-27634278.json). The session fixtures exercise the new pointer owners, account changes, missing accounts and counted rosters. The F8 export still reads wheel load at +0x290. Previous player results apply only to the listed builds.
+
+The official [Keemm4 4.1.3 player ZIP](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.3) has SHA-256 3cebef2497420a968b42e604ee873aac3a937982f2cbe7673efa409f65ede2ab. Its version.dll has SHA-256 8644110b2c2bf70017ff7fbdc14aa35725b72333f4fe1a57089bb5d1ddf0a838.
+
+Isolated startup with 4.1.3 on public 27535554 and staging4 27634278 registered both mods, the controller example, machinery and native family probes. The station applied a dozer offer and a price update and rejected a conflicting owner. Separate disposable installs preserved the loader and rejected modified copies. On 27634278 the combined installer also rolled back a failed switch from each tested 4.1.2 loader and restored each backup on public. The installer also kept 4.1.3, the settings and prior backups intact through a staging4 to public round trip.
+
+### Flower Hill after packaging
+
+The player reported a successful solo test with both mods and Keemm4 4.1.3. The game saved at tick 2723 and restored all 15 machine records. The player resumed in the delivered test hauler, which moved both before and after reload. The vehicle and diagnostics APIs agreed on contact and normal load in all 59 wheel samples. UpdateAnalyzer matched the Ctrl+F8 capture at tick 3175 to 27634278. It showed the player on foot and the delivered hauler in slot 14.
+
+The release ZIPs retain the verification notes written before this session. The analyzer accepted the clean build and vehicle drop tests. Its full SDK checklist still lacks complete evidence for 13 scenarios, including other vehicle families, material transfers, terrain accounting and live vehicle replacement. Physical controller input and rumble remain untested.
+
+## Controller API v1
+
+[Controller tests](tests/controller.cpp) cover raw and filtered input, invalid buffers, mixing, owner isolation, expiry without game ticks, focus loss, disconnects and simulated wheel impacts. The test uses a simulated pad. Isolated launches on public 27535554 and staging4 27601761 with Keemm4 4.1.2 and DirtyTools checked the controller export, XInput backend, slot queries and the example action. No physical pad was connected. Loaded-site feedback remains untested. Use the [hardware checklist](sdk/CONTROLLERS.md#try-the-example) to verify motor response and driving feel.
+
 ## Dirt Town Mod Loader 4.1.2
 
 The official player ZIP from [veilednet v4.1.2](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.2) has SHA-256 `c1dc2856711c362a62fe5fdfcf824f064087a3080eb2c8bc862badc7804cc6d3`. Its version.dll has SHA-256 `6a347e93665b48f16bfae26ba46e0cfb2f7f35e6eaa847acc364a769122e3f79`.

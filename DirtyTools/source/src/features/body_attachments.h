@@ -11,8 +11,8 @@ inline bool bodyAttached(uintptr_t session, int body, const game::Build& build) 
     int beltBody;
     uintptr_t chains[3];
     if (!session || body < 0 || !build.body_belt || !build.body_chains ||
-        !game::ReadAt(session + build.body_belt, beltBody) || beltBody == body ||
-        !game::ReadAt(session + build.body_chains, chains)) return true;
+        !game::ReadAt(game::FieldAddress(session, build.body_belt), beltBody) || beltBody == body ||
+        !game::ReadAt(game::FieldAddress(session, build.body_chains), chains)) return true;
 
     constexpr uintptr_t stride = 0x420;
     if (!game::ArrayBounds(build.counted_arrays,chains[0],chains[1],chains[2],stride)) return true;

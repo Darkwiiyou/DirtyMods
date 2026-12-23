@@ -177,10 +177,18 @@ inline const char* eraseShopItem(const ShopTarget& wanted) {
         live.machine!=wanted.machine || live.item!=wanted.item || game::Owner(live.slot)>0)
         return "Selection changed or unavailable. Nothing deleted.";
     const auto& b=game::B();
-    auto interlock=reinterpret_cast<const char*(*)(uintptr_t,size_t)>(game::Fn(b.creative_item_interlock));
+    auto interlock=game::Fn(b.creative_item_interlock);
     auto remove=reinterpret_cast<void(*)(uintptr_t,size_t)>(game::Fn(b.creative_remove_slot));
     if (!interlock || !remove) return "Item removal unavailable on this build.";
-    if (const char* why=interlock(game::Session(),live.slot)) return why;
+    const char* why;
+    if (b.player_interlock) {
+        int player;
+        if (!game::Read(b.local_player,player) || player<0 || player>15) return "Local player unavailable.";
+        why=reinterpret_cast<const char*(*)(uintptr_t,int,int)>(interlock)(game::Session(),player,int(live.slot));
+    } else {
+        why=reinterpret_cast<const char*(*)(uintptr_t,size_t)>(interlock)(game::Session(),live.slot);
+    }
+    if (why) return why;
     if (live.item<2) {
         placement::Pipe pipe{};
         auto held=placement::bodyAttachmentCheck();

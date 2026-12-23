@@ -6,7 +6,9 @@
 #include "../DirtyLib/shared/game.cpp"
 #else
 #include "../DirtyTools/source/src/game.cpp"
-#ifdef TEST_PREVIEW
+#ifdef TEST_DEC23
+#include "../DirtyTools/source/src/staging_27634278.h"
+#elif defined(TEST_PREVIEW)
 #include "../DirtyTools/source/src/staging_27601761.h"
 #elif defined(TEST_COUNTED)
 #include "../DirtyTools/source/src/staging_27535554.h"
@@ -19,6 +21,8 @@ namespace game {
  const Build& B(){
 #ifdef TEST_LIB
     return staging3::profile;
+#elif defined(TEST_DEC23)
+    return kStaging27634278;
 #elif defined(TEST_PREVIEW)
     return kStaging27601761;
 #elif defined(TEST_COUNTED)
@@ -66,6 +70,15 @@ int main(){
         assert(!game::ArraySize(counted,rows,stride,3,n));
     }
 #endif
+    uintptr_t account[32]{}, rain[8]{}, trucks[12]{}, chains[3]{}, belt[2]{}, grade[34]{};
+    if (b.rain) {
+        field(0xe058)=uintptr_t(account);
+        field(0x808)=uintptr_t(rain);
+        field(0x11a50)=uintptr_t(trucks);
+        field(0xdfa0)=uintptr_t(chains);
+        field(0xdff0)=uintptr_t(belt);
+        field(0x950)=uintptr_t(grade);
+    }
     int crew[1]{};
     field(b.crew_pay)=uintptr_t(crew);
     field(b.crew_pay+8)=field(b.crew_pay+16)=counted ? 1 : uintptr_t(crew+1);
@@ -89,7 +102,26 @@ int main(){
     // Exercise the exported reader on the same counted roster as Creative.
     // The word after the staging4 class pointer contains flags, not a length.
     g_session=s;
-#if defined(TEST_PREVIEW) || defined(DIRTYLIB_27601761)
+    if (b.rain) {
+        assert(game::WriteDouble(b.balance,123.5));
+        double balance=0;
+        assert(game::ReadAt(uintptr_t(account)+0x68,balance) && balance==123.5);
+        assert(game::FieldAddress(s,b.total_sales)==uintptr_t(account)+0xb8);
+        assert(game::FieldAddress(s,b.recovery_paid)==uintptr_t(account)+0xc0);
+        assert(game::FieldAddress(s,b.recovery_list)==uintptr_t(account)+0xd0);
+        assert(game::FieldAddress(s,b.rain+4)==uintptr_t(rain)+4);
+        assert(game::FieldAddress(s,b.loadout_trucks)==uintptr_t(trucks)+0x30);
+        assert(game::FieldAddress(s,b.grade_sticks+7*32)==uintptr_t(grade)+8+7*32);
+        assert(game::FieldAddress(s,b.body_chains)==uintptr_t(chains));
+        assert(game::FieldAddress(s,b.body_belt)==uintptr_t(belt));
+        field(0xe058)=0;
+        assert(!Sane(s) && !game::WriteDouble(b.balance,0));
+        field(0xe058)=3;
+        assert(!Sane(s) && !game::ReadDouble(b.balance,balance));
+        field(0xe058)=uintptr_t(account);
+        assert(Sane(s) && game::ReadDouble(b.balance,balance) && balance==123.5);
+    }
+#if defined(TEST_PREVIEW) || defined(DIRTYLIB_27601761) || defined(TEST_DEC23) || defined(DIRTYLIB_27634278)
     assert(b.class_id_cstr);
 #else
     assert(!b.class_id_cstr);

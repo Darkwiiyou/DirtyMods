@@ -12,6 +12,10 @@ int query(uint32_t service,DirtyCapability* out){
     if(!runtimeadapter::initialized)return result(DIRTY_CAP_STARTING,"Build selection in progress");
     const bool legacy=nativeReady,staging=dirtyvehicles::staging;
     out->build=selectedBuild();
+    if(service==DIRTY_SERVICE_CONTROLLER)
+        return dirtycontroller::service().available()
+            ? result(DIRTY_CAP_READY,"XInput available. Check each slot while focused")
+            : result(DIRTY_CAP_UNSUPPORTED,"XInput unavailable");
     if(service==DIRTY_SERVICE_SETTINGS||service==DIRTY_SERVICE_TIMING)
         return result(DIRTY_CAP_READY,"Process-local service");
     if (dirtycore::candidate && dirtycore::failure)

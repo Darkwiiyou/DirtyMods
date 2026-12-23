@@ -72,7 +72,14 @@ namespace game {
         bool counted_arrays = false; // data, element count, capacity
         bool site_path_cstr = false;
         bool class_id_cstr = false;
+        uintptr_t rain = 0; // Separate weather object on 27634278.
     };
+
+    // A direct site offset has a zero high word. For a separately owned
+    // object the high word locates its pointer and the low word its field.
+    constexpr uintptr_t Indirect(uintptr_t owner, uint32_t field) {
+        return (owner << 32) | field;
+    }
 
     const Build& B();                   // the game's build (the public one's table until it is known)
     bool CurrentMenuBuild();
