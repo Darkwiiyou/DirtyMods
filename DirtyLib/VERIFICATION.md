@@ -1,5 +1,13 @@
 # DirtyLib v1 verification
 
+## Dirt Town Mod Loader 4.1.2
+
+The official player ZIP from [veilednet v4.1.2](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.2) has SHA-256 `c1dc2856711c362a62fe5fdfcf824f064087a3080eb2c8bc862badc7804cc6d3`. Its version.dll has SHA-256 `6a347e93665b48f16bfae26ba46e0cfb2f7f35e6eaa847acc364a769122e3f79`.
+
+A separate local 4.1.2 build has SHA-256 `62f6c7e598644d4ec80fc8b1bbc006fee50a61df194917f8f6a9968bcab6863b`. The installers only preserve these two exact 4.1.2 binaries. Other builds with the same version number require separate verification.
+
+In separate disposable game copies, 4.1.2 loaded the released DirtyLib and DirtyTools DLLs on both 27535554 and 27601761. The station probe confirmed registration, pricing and owner conflict handling. Both games exited normally. This loader check did not exercise F10 or loaded-site play.
+
 ## Steam staging4 27601761 (c0b48cb517ec)
 
 Run Build.cmd for the preview, then run Build.cmd --check-core with the matching game folder. Set DIRTYLIB_STAGING_BUILD=27535554 before building for public. Use the matching --station-27601761 or --station-27535554 option and --game when packaging.

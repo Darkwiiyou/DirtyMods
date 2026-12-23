@@ -64,6 +64,10 @@ if ($names.Count -ne $payloads.Count -or @($names | Where-Object {$_ -cnotin $pa
     throw 'Unexpected DirtyLib release manifest. Extract a complete matching release.'
 }
 $keemm4Loader411 = '3AD0BB31947B55F476C6EABCD5F6602EFF4C67BF9755DE553E7D7DF5FFC9A6E2'
+$keemm4Loader412 = @(
+    '6A347E93665B48F16BFAE26BA46E0CFB2F7F35E6EAA847ACC364A769122E3F79' # Official player ZIP
+    '62F6C7E598644D4EC80FC8B1BBC006FEE50A61DF194917F8F6A9968BCAB6863B' # Tested local build
+)
 $pending=@()
 foreach ($file in $manifest.PSObject.Properties) {
     $src=Join-Path $payloadRoot $file.Name
@@ -73,8 +77,12 @@ foreach ($file in $manifest.PSObject.Properties) {
         $current = (Get-FileHash -LiteralPath $dst).Hash
         if ($current -eq $file.Value) {continue}
         if ($file.Name -eq 'version.dll') {
-            if ($current -ne $keemm4Loader411) {throw "Unrecognized loader at $dst. No files were changed."}
-            if ($support.build -eq '27601761') { throw 'Keemm4 4.1.1 disables native mods on staging4. Close Dirt Town and run the combined Install.cmd -UseBundledLoader to back up version.dll and use the bundled loader.' }
+            if ($current -in $keemm4Loader412 -and $support.build -in '27535554','27601761') {
+                Write-Output "Keeping Keemm4's Dirt Town Mod Loader 4.1.2 at $dst."
+                continue
+            }
+            if ($current -ne $keemm4Loader411) {throw "Unrecognized loader at $dst (SHA-256 $current). No files were changed."}
+            if ($support.build -eq '27601761') { throw 'Keemm4 4.1.1 disables native mods on staging4. Upgrade to 4.1.2 or close Dirt Town and run the combined Install.cmd -UseBundledLoader to back up version.dll and use the bundled loader.' }
             Write-Output "Keeping Keemm4's Dirt Town Mod Loader 4.1.1 at $dst."
             continue
         }

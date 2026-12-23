@@ -1,6 +1,6 @@
 Test build for staging4 27601761 and public 27535554 (retains 27427751, 27397682, 27345207, 27314317, 27290801, 27267753 and 27236198). Close Dirt Town and rerun Install.cmd. The installer backs up the earlier DLL and keeps your settings. It installs the bundled loader when version.dll is missing and stops for an unknown loader.
 
-Keemm4 4.1.1 loads native mods on public and disables them on staging4. For staging4, use the combined installer with -UseBundledLoader to back up its version.dll and use the bundled loader. Keemm4 features will be unavailable. After switching back to public in Steam, run Install.cmd -RestoreKeemm4 from the same bundle.
+The installer preserves two tested builds of Keemm4's Dirt Town Mod Loader 4.1.2 (the official download and one local build) on public 27535554 and staging4 27601761. Run Install.cmd without loader switches. If you have 4.1.1 on staging4, upgrade to 4.1.2 first. Public still accepts 4.1.1. If no loader is installed, the installer supplies the bundled loader.
 
 On 27535554 use a disposable site. Two Valley sessions with DirtyLib covered driving after reload, flight, pipe placement and movement, and restoring shop prices after Free purchases.
 

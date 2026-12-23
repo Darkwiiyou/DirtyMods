@@ -187,10 +187,20 @@ foreach ($relative in $relativeFiles) {
 }
 # This loader can host DirtyTools. Keep it out of the replacement and backup lists.
 $keemm4Loader411 = '3AD0BB31947B55F476C6EABCD5F6602EFF4C67BF9755DE553E7D7DF5FFC9A6E2'
+$keemm4Loader412 = @(
+    '6A347E93665B48F16BFAE26BA46E0CFB2F7F35E6EAA847ACC364A769122E3F79' # Official player ZIP
+    '62F6C7E598644D4EC80FC8B1BBC006FEE50A61DF194917F8F6A9968BCAB6863B' # Tested local build
+)
 $loaderPath = Join-Path $root 'version.dll'
-if ([IO.File]::Exists($loaderPath) -and (Get-FileHash -LiteralPath $loaderPath).Hash -eq $keemm4Loader411) {
-    if ($gameHash -eq $staging27601761) { throw 'Keemm4 4.1.1 disables native mods on staging4. Close Dirt Town and run the combined Install.cmd -UseBundledLoader to back up version.dll and use the bundled loader.' }
-    Write-Output "Keeping Keemm4's Dirt Town Mod Loader 4.1.1 at $loaderPath."
+$loaderHash = if ([IO.File]::Exists($loaderPath)) { (Get-FileHash -LiteralPath $loaderPath).Hash }
+$keepVersion = if ($loaderHash -in $keemm4Loader412 -and $gameHash -in $staging27535554,$staging27601761) {
+    '4.1.2'
+} elseif ($loaderHash -eq $keemm4Loader411) {
+    if ($gameHash -eq $staging27601761) { throw 'Keemm4 4.1.1 disables native mods on staging4. Upgrade to 4.1.2 or close Dirt Town and run the combined Install.cmd -UseBundledLoader to back up version.dll and use the bundled loader.' }
+    '4.1.1'
+}
+if ($keepVersion) {
+    Write-Output "Keeping Keemm4's Dirt Town Mod Loader $keepVersion at $loaderPath."
     $relativeFiles = @($relativeFiles | Where-Object { $_ -ne 'version.dll' })
 }
 # Only an exact previously shipped profile qualifies for migration. Preserve a custom active catalogue.
@@ -211,6 +221,7 @@ foreach ($relative in $relativeFiles) {
     if (!(Test-Path -LiteralPath $target)) { continue }
     $current = (Get-FileHash -LiteralPath $target).Hash
     if ($current -ne $hash -and $current -notin $allowed[$relative]) {
+        if ($relative -eq 'version.dll') { throw "Unrecognized loader at $target (SHA-256 $current). No files were changed." }
         throw "A different file already exists at $target. Installation stopped before copying files."
     }
 }

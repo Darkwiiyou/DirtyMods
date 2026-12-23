@@ -19,7 +19,8 @@
     }
   },
   "zip_sha256": {
-    "DirtyLib": "b6c39e63a95860a39ad487f7b9bfde37117c5ace4172676fbb6af839973e50e1",
-    "DirtyTools": "65e012ca81be026b74d4dd140e3d585189ac08de954ae79f2a2d8e188914d559"
-  }
+    "DirtyLib": "f26c30d53d398fec570fe414d327072bff294656a27d0640aa505adf015e52c8",
+    "DirtyTools": "d99923e9858310cf5bdc1b2be80b4586c774322c56c6e6c0bd86a6f49a1396a6"
+  },
+  "public_dirtylib_sha256": "c1a26e8e2e22ea04b9eb5d47a0fbf9474351aadbc17740d69b3acfeb81fa49d0"
 }

@@ -1,6 +1,7 @@
 """Exercise the public station API in an isolated game, without buying or saving."""
 import argparse
 import ctypes
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -14,7 +15,7 @@ sys.path.insert(0, str(ROOT/"DirtyLib/tests"))
 from quiet_game import launch_game, _game_window
 
 
-def check(game, work, tools, adapters=False):
+def check(game, work, tools, adapters=False, keemm4=None):
     stage = work/"game"
     stage.mkdir()
     for name in ("dirttown.exe","data.pack","steam_api64.dll"):
@@ -26,9 +27,21 @@ def check(game, work, tools, adapters=False):
     for key in ("APPDATA","LOCALAPPDATA","USERPROFILE","TEMP","TMP"):
         (work/key).mkdir()
         env[key] = str(work/key)
+    if keemm4:
+        loader = stage/"version.dll"
+        shutil.copyfile(keemm4,loader)
+        expected = hashlib.sha256(loader.read_bytes()).hexdigest()
+        if expected not in {
+            "6a347e93665b48f16bfae26ba46e0cfb2f7f35e6eaa847acc364a769122e3f79",
+            "62f6c7e598644d4ec80fc8b1bbc006fee50a61df194917f8f6a9968bcab6863b",
+        }:
+            raise ValueError("Expected a tested Keemm4 4.1.2 version.dll")
+        stamp = loader.stat().st_mtime_ns
     for name in (["DirtyLib","DirtyTools"] if tools else ["DirtyLib"]):
         subprocess.run(["cmd","/d","/c",r".\Install.cmd","-GameDirectory",stage],
                        cwd=ROOT/name,env=env,stdin=subprocess.DEVNULL,check=True)
+    if keemm4 and (loader.stat().st_mtime_ns != stamp or hashlib.sha256(loader.read_bytes()).hexdigest() != expected):
+        raise RuntimeError("Installer changed Keemm4 4.1.2")
     client = stage/"mods/Z-StationProbe"
     client.mkdir()
     if adapters:
@@ -72,6 +85,15 @@ def check(game, work, tools, adapters=False):
                     print(log.read_text(errors="replace")[-900:])
     if proc.returncode:
         raise RuntimeError(f"Exit {proc.returncode}")
+    if keemm4:
+        log = (stage/"mods/modloader.log").read_text(errors="replace")
+        required = ["DirtyLib", "DirtyTools"] if tools else ["DirtyLib"]
+        for mod in required:
+            if not any("code mod loaded:" in line and line.endswith(f"/{mod}/{mod}.dll") for line in log.splitlines()):
+                raise RuntimeError(f"Keemm4 did not load {mod}")
+        if tools and "full DirtyTools runtime selected" not in (work/"TMP/DirtyTools.log").read_text(errors="replace"):
+            raise RuntimeError("DirtyTools did not select the full runtime")
+        print("PASS Keemm4 4.1.2 loaded", ", ".join(required))
     if adapters:
         print("PASS native family, loader, hooklift, model pose, rig and running gear registrations")
     print("PASS DirtyLib applied a dozer offer and a price update, and rejected another owner")
@@ -82,6 +104,7 @@ if __name__=="__main__":
     parser.add_argument("game",type=Path)
     parser.add_argument("--with-tools",action="store_true")
     parser.add_argument("--adapters",action="store_true",help="require native and machinery registrations")
+    parser.add_argument("--keemm4-loader",type=Path,help="Start with a verified 4.1.2 version.dll in the isolated game")
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="station-") as folder:
-        check(args.game.resolve(),Path(folder),args.with_tools,args.adapters)
+        check(args.game.resolve(),Path(folder),args.with_tools,args.adapters,args.keemm4_loader)

@@ -30,15 +30,13 @@ function Find-Game {
 if (!$GameDirectory) { $GameDirectory = Find-Game }
 $game = (Resolve-Path -LiteralPath $GameDirectory).ProviderPath
 $exeHash = (Get-FileHash -LiteralPath (Join-Path $game 'dirttown.exe')).Hash
-$toolsTag = 'staging-27601761-r1'
+$tag = 'staging-27601761-r2'
 switch ($exeHash) {
     '9F02CD8C62056B51927AFB3ED1F094F2FFA8D0E5589C74083D604A2231CC906C' {
         $build = '27535554'
-        $libraryTag = 'staging-27535554-r2'
     }
     '6161434FDF27273DC8DF018DA12A4FA0EE2C0E48658223E863AA693CC386D0C6' {
         $build = '27601761'
-        $libraryTag = $toolsTag
     }
     default { throw 'Install requires public build 27535554 or staging4 build 27601761.' }
 }
@@ -59,12 +57,19 @@ foreach ($file in 'dirttown.exe', 'data.pack') {
 $loader = Join-Path $game 'version.dll'
 $backup = "$loader.keemm4-4.1.1.bak"
 $keemm4 = '3AD0BB31947B55F476C6EABCD5F6602EFF4C67BF9755DE553E7D7DF5FFC9A6E2'
+$keemm4Loader412 = @(
+    '6A347E93665B48F16BFAE26BA46E0CFB2F7F35E6EAA847ACC364A769122E3F79' # Official player ZIP
+    '62F6C7E598644D4EC80FC8B1BBC006FEE50A61DF194917F8F6A9968BCAB6863B' # Tested local build
+)
 $bundled = $report.runtime.DirtyLib.'version.dll'
 $current = if ([IO.File]::Exists($loader)) { (Get-FileHash -LiteralPath $loader).Hash }
+if ($current -in $keemm4Loader412 -and ($UseBundledLoader -or $RestoreKeemm4)) {
+    throw 'Keemm4 4.1.2 works on both branches. Run Install.cmd without loader switches to keep it.'
+}
 if ($UseBundledLoader -and $build -ne '27601761') { throw '-UseBundledLoader is only for staging4.' }
 if ($RestoreKeemm4 -and $build -ne '27535554') { throw 'Switch to public in Steam before using -RestoreKeemm4.' }
 if ($build -eq '27601761' -and $current -eq $keemm4 -and !$UseBundledLoader) {
-    throw 'Keemm4 4.1.1 disables native mods on staging4. Run Install.cmd -UseBundledLoader to back up version.dll and use the bundled loader. Keemm4 features will be unavailable.'
+    throw 'Keemm4 4.1.1 disables native mods on staging4. Upgrade to 4.1.2 or run Install.cmd -UseBundledLoader to back up version.dll and use the bundled loader. Keemm4 features will be unavailable.'
 }
 if ($RestoreKeemm4 -and $current -ne $keemm4 -and
     ($current -ne $bundled -or ![IO.File]::Exists($backup) -or (Get-FileHash -LiteralPath $backup).Hash -ne $keemm4)) {
@@ -76,12 +81,6 @@ $installed = $false
 # Select the same dual-build DirtyTools in a source checkout and an offline bundle.
 $toolsBuild = '27601761'
 $toolsManifest = Join-Path $PSScriptRoot "verified-packages-$toolsBuild.json"
-if ($build -eq '27535554' -and !(Test-Path -LiteralPath $toolsManifest -PathType Leaf)) {
-    # Older public-only bundles have just the public manifest.
-    $toolsBuild = $build
-    $toolsTag = $libraryTag
-    $toolsManifest = $manifest
-}
 $toolsReport = Get-Content -LiteralPath $toolsManifest -Raw | ConvertFrom-Json
 if ($report.build -ne $build -or $toolsReport.build -ne $toolsBuild) {
     throw 'Unexpected package manifest. Extract a fresh copy of the bundle.'
@@ -90,7 +89,8 @@ $work = Join-Path ([IO.Path]::GetTempPath()) "DirtyMods-$([guid]::NewGuid())"
 [void][IO.Directory]::CreateDirectory($work)
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $packages = [ordered]@{ DirtyLib = "DirtyLib-v1-$build.zip"; DirtyTools = "DirtyTools-$toolsBuild.zip" }
+    $library = if ($build -eq '27535554') { 'DirtyLib-v1-27535554-412.zip' } else { "DirtyLib-v1-$build.zip" }
+    $packages = [ordered]@{ DirtyLib = $library; DirtyTools = "DirtyTools-$toolsBuild.zip" }
     foreach ($name in $packages.Keys) {
         $file = $packages[$name]
         $archive = Join-Path $work $file
@@ -100,10 +100,9 @@ try {
         } else {
             Write-Host "Downloading $file from GitHub..."
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            $tag = if ($name -eq 'DirtyTools') { $toolsTag } else { $libraryTag }
             Invoke-WebRequest -UseBasicParsing -Uri "$release/$tag/$file" -OutFile $archive
         }
-        $expected = if ($name -eq 'DirtyTools') { $toolsReport.zip_sha256.DirtyTools } else { $report.zip_sha256.DirtyLib }
+        $expected = if ($name -eq 'DirtyTools') { $toolsReport.zip_sha256.DirtyTools } elseif ($build -eq '27535554') { $toolsReport.public_dirtylib_sha256 } else { $report.zip_sha256.DirtyLib }
         if ((Get-FileHash -LiteralPath $archive).Hash -ne $expected) {
             throw "SHA-256 mismatch for $file. Download a fresh copy from GitHub."
         }
