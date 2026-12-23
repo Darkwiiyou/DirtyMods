@@ -27,7 +27,7 @@ Iterate services 1 through `lastService` to build a diagnostics view. A zero ret
 | DISABLED | The player has left an optional service off. |
 | UNSUPPORTED | Do not call this operation on the selected build. |
 
-## Steam staging3 27427751 and 27397682
+## Steam staging3 27489676, 27427751 and 27397682
 
 DirtyLib reports the selected build after it verifies the executable and data pack. A failed file check leaves the build at zero. Settings and timing work locally. Actions and the station wait for the game message thread. The station also needs matching code and an available allocator. Use `offerState` to check each request.
 
@@ -37,12 +37,12 @@ DirtyLib checks the site layout before enabling gameplay. If the check fails, th
 | --- | --- |
 | Native machines | Dozer, hauler, compactor, large loader with bucket, hooklift with initial cargo, and trailers with a matching spec. Each offer needs its own profile item. |
 | Running gear | Register eight wheel stations for a matching vehicle, mod, root and body list. Stock vehicles keep their own settings. |
-| [Road wheels](ROAD.md) | On 27427751, register up to eight steering pivots on a four-axle road drive and an optional fifth fixed, driven axle. |
-| [Tipper cradle](ROAD.md) | On 27427751, register the cradle and folded arm geometry. A seated stock Tipper follows the truck through recovery. |
+| [Road wheels](ROAD.md) | On 27489676 and 27427751, register up to eight steering pivots on a four-axle road drive and an optional fifth fixed, driven axle. |
+| [Tipper cradle](ROAD.md) | On 27489676 and 27427751, register the cradle and folded arm geometry. A seated stock Tipper follows the truck through recovery. |
 | Solo vehicles | [`vehicle-instances-v1`](VEHICLES.md) covers roster, seat, position, velocity, parent and child links including stock tools, format 2 body poses, wheel contact and load. The wheel owner query remains separate. |
 | [Physics diagnostics](DIAGNOSTICS.md) | Query `DIRTY_SERVICE_WHEEL_DIAGNOSTICS` on the solo game thread. Read a format 2 wheel's hub, roll, supporting body, contact, load, spring and damper. Timing works separately. |
-| [Vehicle panel](PACKING.md) | On 27427751 only, publish extra rows for the seated vehicle. The first request attaches the panel helper. |
-| [Drum packing](PACKING.md) | On 27427751 only, submit a named Format 2 body and working box sizes. Read the latest contact status and opt into asphalt smoothing. |
+| [Vehicle panel](PACKING.md) | On 27489676 and 27427751, publish extra rows for the seated vehicle. The first request attaches the panel helper. |
+| [Drum packing](PACKING.md) | On 27489676 and 27427751, submit a named Format 2 body and working box sizes. Read the latest contact status and opt into asphalt smoothing. |
 | [Machinery physics](MACHINERY.md) | Register a wheeled rig, submit per-vehicle lever and payload changes, read cab values and check cutting edge contact. The step provider also serves vehicle axes. |
 | [Model poses](../DEVELOPING.md#per-instance-model-poses) | `DIRTY_SERVICE_MODEL_POSE` reports `REGISTER` until a client attaches the draw provider. Use the owner token inside the callback to change visible parts on one format 2 vehicle. |
 | Cab controls | Use declared lever names on a single format 2 vehicle. Duplicate names and toggles fail. Only a live cab input can receive an override. Seat exit clears that vehicle. Focus loss clears all overrides and blocks new writes. |

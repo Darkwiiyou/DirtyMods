@@ -2,7 +2,7 @@
 // Included by vehicle_instances.cpp with live-shaped twin vehicles and physics IDs.
 namespace rollerTest {
 using namespace dirtypacking;
-static char frame[0x260]{},boxes[10*0xb0]{};
+static char frame[0x270]{},boxes[10*0xb0]{};
 static uint32_t ids[10]{},slots[10]{},mask=0,cells[10][3]{};
 static Vector<uint32_t> lists[10]{};
 static dirtyterrain::Cell ground[64]{};
@@ -11,11 +11,11 @@ static int calls=0,failAt=0;
 static float rate=0,moisture=0;
 void contacts(const DirtyPackingCommand& command){
     auto site=siteMemory.data();
-    vectorAt(site,0x25ef0,boxes,sizeof(boxes));
-    writeAt(site,0x25f20,&mask);
-    writeAt(frame,0x138,&ids[0]);writeAt(frame,0x248,ids+10);
-    writeAt(frame,0x1c8,&slots[0]);writeAt(frame,0x238,slots+10);
-    writeAt(frame,0x1d0,&lists[0]);writeAt(frame,0x258,lists+10);
+    vectorAt(site,roller274::boxesOffset,boxes,sizeof(boxes));
+    writeAt(site,roller274::maskOffset,&mask);
+    writeAt(frame,roller274::idsAt,&ids[0]);writeAt(frame,roller274::idLimitAt,ids+10);
+    writeAt(frame,roller274::slotsAt,&slots[0]);writeAt(frame,roller274::slotLimitAt,slots+10);
+    writeAt(frame,roller274::vectorsAt,&lists[0]);writeAt(frame,roller274::endAt,lists+10);
     DirtyDrumBox bar{1.253f,.099f,.0695f},skid{.0875f,.245f,1.263f};
     for(unsigned i=0;i<10;++i){
         ids[i]=0x800001;slots[i]=1;
@@ -88,10 +88,10 @@ void exercise(char* body,char* live){
     auto site=siteMemory.data();
     auto& build=game::fixture();
     const auto saved=build;
-    build.materials=0x3218;build.tally=game::staging3::profile.tally;
+    build.materials=game::staging3::profile.materials;build.tally=game::staging3::profile.tally;
     build.terrain=game::staging3::profile.terrain;
     constexpr size_t stride=0x178;
-    build.material_stride=stride;build.ground=0x39d0;
+    build.material_stride=stride;build.ground=game::staging3::profile.ground;
     char materials[4*stride]{};double ledger[]={1,2,3,4};
     const char* names[]={"sand","asphalt","ice","concrete"};
     for(unsigned i=0;i<4;++i){
@@ -100,9 +100,9 @@ void exercise(char* body,char* live){
         writeAt(m,0x40,uint8_t(i!=0));writeAt(m,0x12c,.8f);writeAt(m,0x130,1.f);
     }
     vectorAt(site,build.materials,materials,sizeof materials);vectorAt(site,build.tally,ledger,4);
-    writeAt(site,0x327c,.3f);
+    writeAt(site,roller274::wetPackOffset,.3f);
     char block[72]{};
-    writeAt(site,0x16138,block);
+    writeAt(site,roller274::blocksOffset,block);
     writeAt(site,build.ground+0x9c,8u);writeAt(site,build.ground+0xa0,8u);writeAt(site,build.ground+0xa4,1u);
     game::materialGrid=true;
     dirtyterrain::context.lastTick=-1;

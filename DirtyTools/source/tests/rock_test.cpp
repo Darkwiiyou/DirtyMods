@@ -20,6 +20,7 @@ namespace {
 #include "../src/staging_27290801.h"
 #include "../src/staging_27397682.h"
 #include "../src/staging_27427751.h"
+#include "../src/staging_27489676.h"
 
 
 struct Slot { Rock rock{}; unsigned char rest[World::stride-sizeof(Rock)]{}; };
@@ -161,6 +162,7 @@ int main() {
     checkStagingAttachments(kStaging27290801,0x110F0,0x1148C);
     checkStagingAttachments(kStaging27397682,0x10B50,0x10EEC);
     checkStagingAttachments(kStaging27427751,0x10C70,0x1100C);
+    checkStagingAttachments(kStaging27489676,0x10CB0,0x1104C);
     auto w=setup();
     const Pose resting=poses[2];
     auto q=orientation(resting);

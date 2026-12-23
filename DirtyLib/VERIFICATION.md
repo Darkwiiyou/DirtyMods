@@ -1,8 +1,16 @@
 # DirtyLib v1 verification
 
+## Steam staging3 27489676 (6b14b4017d86)
+
+Run `Build.cmd` for the native tests. Run `Build.cmd --check-core "<game folder>"` for the [read-only game checks](tests/core_27489676.cpp). The source tree selects 27489676 by default. Set `DIRTYLIB_STAGING_BUILD` to 27427751 or 27397682 to build an older staging3 profile.
+
+The native suite and the Dec 17 file checks passed. The checks cover control rows and values, driver and wheel data, trailer and loader fields, the Tipper body ID and pose, station entries, material transfers, panel calls and packing lists. The suite tests vehicle behavior with local data. The tester completed an abbreviated solo yard pass on Dec 18 and accepted the remaining checklist. The game reopened all 32 saved machine records. DirtyLib logged six Tipper attachments and six releases. This sign-off covers the staging release. It does not certify every separate UpdateAnalyzer scenario.
+
+The LVSR lost steering when a walking beam moved a wheel more than 1 mm along the frame. DirtyLib now checks the midpoint and spacing of the two mounts on each side. A test with the recorded positions failed before the fix and passed after it. A scripted drive on a copy of the yard then recorded 2,310 consecutive steering updates, including 651 ticks turning in reverse. All ten wheels matched the prior tick's requested angle within 0.01 degrees. The fixed middle pair stayed straight. Only the test copy ran the script.
+
 ## Steam staging3 27427751 (a6b08be93651)
 
-Run `Build.cmd` for the native tests and `Build.cmd --check-core "<game folder>"` for the [game file checks](tests/core_27427751.cpp). Set `DIRTYLIB_STAGING_BUILD=27397682` only to rebuild the previous profile.
+Run `Build.cmd` for the native tests and `Build.cmd --check-core "<game folder>"` for the [game file checks](tests/core_27427751.cpp). Set `DIRTYLIB_STAGING_BUILD=27427751` for these checks.
 
 The offline suite passed for the new station, vehicle, terrain, material and save layouts. It checks the game and pack hashes, rejects altered code and tests the 376-byte material rows. Gameplay still needs a local drive, a station delivery, a terrain edit and a save and reload. Results below cover older builds.
 

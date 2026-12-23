@@ -68,7 +68,7 @@ int query(uint32_t service,DirtyCapability* out){
     }
     if(!legacy&&!staging)return result(DIRTY_CAP_UNSUPPORTED,"Station edition without a solo site adapter");
     if(service==DIRTY_SERVICE_ROAD_WHEELS||service==DIRTY_SERVICE_TIPPER_CRADLE){
-        if(!dirtyroad::supported())return result(DIRTY_CAP_UNSUPPORTED,"Requires the verified 27427751 road adapter");
+        if(!dirtyroad::supported())return result(DIRTY_CAP_UNSUPPORTED,"Requires the verified staging3 road adapter");
         int provider=service==DIRTY_SERVICE_ROAD_WHEELS?dirtyroad::wheels.provider.load():dirtyroad::cradles.provider.load();
         if(provider<0)return result(DIRTY_CAP_CONFLICT,"Road adapter could not attach");
         if(provider>0)return result(DIRTY_CAP_READY,"Provider installed. Check registration for each class");
@@ -77,7 +77,7 @@ int query(uint32_t service,DirtyCapability* out){
     if(service==DIRTY_SERVICE_VEHICLE_PANEL||service==DIRTY_SERVICE_PACKING){
         const bool packing=service==DIRTY_SERVICE_PACKING;
         if(!dirtywork::supported()||(packing&&!site3::machineryEnabled))
-            return result(DIRTY_CAP_UNSUPPORTED,"Needs the matching 27427751 solo adapter");
+            return result(DIRTY_CAP_UNSUPPORTED,"Needs the matching staging3 solo adapter");
         const int provider=packing?dirtypacking::provider.load():dirtypanel::provider.load();
         if(provider<0)return result(DIRTY_CAP_CONFLICT,"Native routine changed or in use");
         if(!provider)return result(DIRTY_CAP_REGISTER,"Submit for the seated vehicle to attach");

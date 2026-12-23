@@ -74,6 +74,26 @@ void exercise(){
     }
     Vector<char> row{tires,tires+4160,tires+4160};
     assert(compatible(w,row));
+    // Independent sides of a rear walking beam during a reverse turn.
+    auto beam=w;
+    beam.axleZ[2]=-2.949f;beam.axleZ[3]=-4.419f;
+    auto mount=[&](int i,float y,float z){
+        writeAt(tires,i*416+20,y);writeAt(tires,i*416+24,z);
+    };
+    mount(4,.868237f,-2.952088f);mount(6,.733628f,-4.415912f);
+    mount(5,.903225f,-2.956153f);mount(7,.698640f,-4.411847f);
+    assert(compatible(beam,row));
+    auto four=beam;four.axleCount=4;
+    assert(compatible(four,{tires,tires+3328,tires+4160}));
+    mount(7,.698640f,-4.399f);assert(!compatible(beam,row));
+    mount(7,.903225f,-4.411847f);assert(!compatible(beam,row));
+    mount(7,NAN,-4.411847f);assert(!compatible(beam,row));
+    mount(7,.698640f,-4.411847f);
+    writeAt(tires,5*416+16,-1.f);assert(!compatible(beam,row));
+    writeAt(tires,5*416+16,1.f);
+    mount(9,1,.004f);assert(!compatible(beam,row));
+    for(int i=4;i<10;i++)mount(i,1,out[i].z);
+    assert(compatible(w,row));
     row.end-=832;assert(!compatible(w,row));
     bad=w;bad.axleCount=4;assert(valid(bad)&&prepare(bad,input,{},out)&&compatible(bad,row));
     writeAt(tires,16,0.f);assert(!compatible(bad,row));

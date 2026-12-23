@@ -5,7 +5,7 @@
 namespace poseTest {
 using namespace dt10tracks;
 template<class T> T& at(char* p,size_t offset){return *reinterpret_cast<T*>(p+offset);}
-alignas(32) char trucks[2][0x1940]{},resource[64]{},nodes[3*80]{};
+alignas(32) char trucks[2][0x1c00]{},resource[64]{},nodes[3*80]{};
 Primitive primitives[4]{{1},{1},{0},{9}};
 Pose hubs[2]{};
 Draw rows[8]{};
@@ -92,7 +92,7 @@ void exercise(){
         auto p=trucks[i];
         hubs[i].position[0]=10+i;
         at<Vector<Pose>>(p,0xf8)={hubs+i,hubs+i+1,hubs+i+1};
-        at<const char*>(p,0x588)=resource;
+        at<const char*>(p,site3::modelResource)=resource;
         at<int>(p,site3::meshId)=17;
         at<int>(p,0x102c)=-1;
     }

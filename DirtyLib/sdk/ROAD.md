@@ -1,6 +1,6 @@
 # Format 2 road wheels and Tipper cradle
 
-Steam staging3 build 27427751 supports two independent registrations for solo sites. Use [dirtyroad.h](dirtyroad.h) from a code mod. The vehicle supplies its own model, collision shapes, controls, hydraulic motion and drive tuning. DirtyLib supplies the wheel and attachment behavior. Both services start inactive.
+Steam staging3 builds 27489676 and 27427751 support two independent registrations for solo sites. Use [dirtyroad.h](dirtyroad.h) from a code mod. The vehicle supplies its own model, collision shapes, controls, hydraulic motion and drive tuning. DirtyLib supplies the wheel and attachment behavior. Both services start inactive.
 
 ## Register before delivery or load
 
@@ -38,6 +38,7 @@ Set target.vehicleClass to the imported item ID, modId to the profile mod ID, ro
 Start with a four-axle Format 2 road drive and eight frame-mounted contacts. Use registerWheels for this road path. The older registerGear uses a different wheel assembly path.
 
 - List axleZ in the same order as the four imported axle pairs. All pairs share halfTrack. Use metres. The first contact of each pair has negative X and the second positive X.
+- Use the axle positions at rest. When a walking beam pitches, DirtyLib checks the two mounts on each side together. Their distance and their midpoint along the frame must stay fixed. The extra axle must stay at its registered position.
 - Set pivots in contact order. Each steering wheel needs its own body. Leave a pivot zeroed for a fixed wheel. Set steeringDegrees to the maximum angle below 90 degrees. The mod moves the pivots. DirtyLib measures their yaw relative to the frame and clamps it to that limit.
 - Use axleCount 4 for eight contacts. For ten, set axleCount 5 and put the extra axle position in axleZ[4]. It copies the last pair, stays straight and can sit between other axles. The game drives and brakes the pair and runs its automatic gearbox.
 - For five axles, supply ten road wheel bindings in the rig and their ten expected mesh node indices in nodes. The last two bindings can use wheel indices 0 and 1 for the eight-wheel importer. DirtyLib validates the full list before assigning indices 8 and 9. Keep all four original pairs in order.

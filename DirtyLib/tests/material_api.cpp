@@ -41,6 +41,9 @@ void stagingIntake(const DirtyMaterialApi* api){
 #ifdef DIRTYLIB_27397682
     assert(mapped.pool==0x4b00&&mapped.pending==0x24398&&
         uintptr_t(mapped.sync)==0x140f3fcf0&&uintptr_t(mapped.owner)==0x141221130&&uintptr_t(mapped.remove)==0x1413f7e00);
+#elif defined(DIRTYLIB_27489676)
+    assert(mapped.pool==0x4b38&&mapped.pending==0x24868&&
+        uintptr_t(mapped.sync)==0x140f60770&&uintptr_t(mapped.owner)==0x141250d30&&uintptr_t(mapped.remove)==0x14142f340);
 #else
     assert(mapped.pool==0x4b18&&mapped.pending==0x247a8&&
         uintptr_t(mapped.sync)==0x140f50830&&uintptr_t(mapped.owner)==0x14123b4b0&&uintptr_t(mapped.remove)==0x141419700);

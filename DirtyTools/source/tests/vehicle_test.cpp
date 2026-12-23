@@ -4,6 +4,7 @@
 #define REGISTER_FEATURE(T)
 #include "../src/features/vehicle.cpp"
 #include "../src/staging_27427751.h"
+#include "../src/staging_27489676.h"
 #include <cassert>
 
 namespace game {
@@ -20,22 +21,25 @@ namespace game {
 }
 
 struct Fixture {
-    uintptr_t machine[0x1B00 / 8]{};
-    alignas(8) float spec[0xD00 / 4]{};
+    uintptr_t machine[0x1C00 / 8]{};
+    alignas(8) float spec[0xE00 / 4]{};
     uintptr_t addr() { return uintptr_t(machine); }
     float& at(size_t off) { return spec[off / 4]; }
     void hauler() {
-        machine[0] = game::Exe() + 0x1F273D0;
-        machine[0x1970 / 8] = uintptr_t(spec);
-        ((unsigned char*)spec)[0xC80] = 1;
-        at(0x100) = 2100; at(0x104) = 700;
-        at(0x108) = 150000; at(0x10C) = 170000; at(0x110) = 14; at(0x11C) = 0.1f;
+        const auto& d = game::B().formatDrive;
+        machine[0] = game::Exe() + d.table;
+        machine[d.definition / 8] = uintptr_t(spec);
+        ((unsigned char*)spec)[d.wheels] = 1;
+        at(d.engine+d.pull) = 150000; at(d.engine+d.power) = 170000;
+        at(d.engine+d.speed) = 14; at(d.engine+d.brakeRise) = 0.1f;
     }
     void paving() {
-        machine[0] = game::Exe() + 0x1F2AE40;
-        machine[0xFF0 / 8] = uintptr_t(spec);
-        at(0x5C) = 2000; at(0x60) = 2100; at(0x64) = 600;
-        at(0x404) = 35; at(0x408) = 1; at(0x40C) = 9000; at(0x410) = 22;
+        const auto& hook = game::B().hooklift;
+        machine[0] = game::Exe() + hook.table;
+        machine[hook.definition / 8] = uintptr_t(spec);
+        at(hook.torque) = 2000; at(hook.torque+4) = 2100; at(hook.torque+8) = 600;
+        at(hook.steering) = 35; at(hook.steering+4) = 1;
+        at(hook.steering+hook.brake) = 9000; at(hook.steering+hook.speed) = 22;
     }
 };
 
@@ -87,7 +91,10 @@ static bool checkShortRecord() {
     return ok;
 }
 
-int main() {
+int checkDrive(const game::Build& profile) {
+    game::profile = profile;
+    const auto& d = profile.formatDrive;
+    const auto& hook = profile.hooklift;
     if (!checkShortRecord()) { puts("FAIL scan ran past short attachment"); return 1; }
     puts("PASS short attachment scan");
     if (!checkProbe()) { puts("FAIL vehicle scan read an inaccessible page"); return 1; }
@@ -104,7 +111,7 @@ int main() {
     float fast[] = {2, 2, 2};
     Fixture another;
     another.hauler();
-    another.machine[0x1970 / 8] = uintptr_t(red.spec);
+    another.machine[d.definition / 8] = uintptr_t(red.spec);
     Drive shared;
     Find(another.addr(), shared, taken);
     assert(shared.fields.empty() && r.SharesSpec(another.addr()) && !r.SharesSpec(blue.addr()));
@@ -112,55 +119,55 @@ int main() {
         ApplyDrive(r, fast, 3, false);
         ApplyDrive(b, fast, 1, false);
         ApplyDrive(t, fast, 3, false);
-        assert(red.at(0x108) == 900000 && red.at(0x10C) == 1020000 && red.at(0x110) == 84);
-        assert(red.at(0x11C) == 0.05f && blue.at(0x11C) == 0.05f);
-        assert(blue.at(0x108) == 300000 && blue.at(0x10C) == 340000 && blue.at(0x110) == 28);
-        assert(truck.at(0x5C) == 12000 && truck.at(0x410) == 132 && truck.at(0x40C) == 18000);
-        assert(truck.at(0x60) == 2100 && truck.at(0x64) == 600);
+        assert(red.at(d.engine+d.pull) == 900000 && red.at(d.engine+d.power) == 1020000 && red.at(d.engine+d.speed) == 84);
+        assert(red.at(d.engine+d.brakeRise) == 0.05f && blue.at(d.engine+d.brakeRise) == 0.05f);
+        assert(blue.at(d.engine+d.pull) == 300000 && blue.at(d.engine+d.power) == 340000 && blue.at(d.engine+d.speed) == 28);
+        assert(truck.at(hook.torque) == 12000 && truck.at(hook.steering+hook.speed) == 132 && truck.at(hook.steering+hook.brake) == 18000);
+        assert(truck.at(hook.torque+4) == 2100 && truck.at(hook.torque+8) == 600);
     }
     ApplyDrive(r, fast, 1, false);
     ApplyDrive(t, fast, 1, false);
-    assert(red.at(0x110) == 28 && truck.at(0x5C) == 4000);
+    assert(red.at(d.engine+d.speed) == 28 && truck.at(hook.torque) == 4000);
     ApplyDrive(r, fast, 1, true);
-    assert(red.at(0x108) == 150000 && red.at(0x10C) == 170000 && red.at(0x110) == 14 && red.at(0x11C) == 0.1f);
-    blue.at(0x110) = 12; // User reloaded a spec while the slider was active.
+    assert(red.at(d.engine+d.pull) == 150000 && red.at(d.engine+d.power) == 170000 && red.at(d.engine+d.speed) == 14 && red.at(d.engine+d.brakeRise) == 0.1f);
+    blue.at(d.engine+d.speed) = 12; // User reloaded a spec while the slider was active.
     ApplyDrive(b, fast, 1, false);
-    assert(blue.at(0x110) == 24);
-    blue.machine[0x1970 / 8] = uintptr_t(red.spec);
+    assert(blue.at(d.engine+d.speed) == 24);
+    blue.machine[d.definition / 8] = uintptr_t(red.spec);
     ApplyDrive(b, fast, 3, false);
-    assert(blue.at(0x110) == 24 && red.at(0x110) == 14);
+    assert(blue.at(d.engine+d.speed) == 24 && red.at(d.engine+d.speed) == 14);
     GiveBack(b);
     GiveBack(t);
-    assert(blue.at(0x110) == 12 && truck.at(0x5C) == 2000 && truck.at(0x410) == 22 && truck.at(0x40C) == 9000);
+    assert(blue.at(d.engine+d.speed) == 12 && truck.at(hook.torque) == 2000 && truck.at(hook.steering+hook.speed) == 22 && truck.at(hook.steering+hook.brake) == 9000);
 
     Fixture other;
     other.hauler();
     // A trailer can hold a reference to a plausible drive. Never scan it as a truck.
-    other.machine[0xFF0 / 8] = uintptr_t(truck.spec);
-    other.at(0xC80) = 0;
+    other.machine[hook.definition / 8] = uintptr_t(truck.spec);
+    other.at(d.wheels) = 0;
     taken.clear();
     Find(other.addr(), shared, taken);
     assert(shared.fields.empty());
     other.hauler();
-    other.at(0x110) = NAN;
+    other.at(d.engine+d.speed) = NAN;
     Find(other.addr(), shared, taken);
     assert(shared.fields.empty());
     other.hauler();
-    other.at(0x11C) = 0;
+    other.at(d.engine+d.brakeRise) = 0;
     Find(other.addr(), shared, taken);
     ApplyDrive(shared, fast, 1, false);
-    assert(other.at(0x11C) == 0);
+    assert(other.at(d.engine+d.brakeRise) == 0);
     GiveBack(shared);
-    other.at(0xC80) = 0;
-    ((unsigned char*)other.spec)[0xC18] = 1;
-    other.at(0x108) = 279000; other.at(0x10C) = 370000; other.at(0x110) = 15.2222f;
+    other.at(d.wheels) = 0;
+    ((unsigned char*)other.spec)[d.hydro] = 1;
+    other.at(d.engine+d.pull) = 279000; other.at(d.engine+d.power) = 370000; other.at(d.engine+d.speed) = 15.2222f;
     taken.clear();
     Find(other.addr(), shared, taken);
     assert(shared.fields.size() == 4);
     ApplyDrive(shared, fast, 1, false);
-    assert(other.at(0x108) == 558000 && other.at(0x10C) == 740000);
+    assert(other.at(d.engine+d.pull) == 558000 && other.at(d.engine+d.power) == 740000);
     GiveBack(shared);
-    ((unsigned char*)other.spec)[0xC80] = 1;
+    ((unsigned char*)other.spec)[d.wheels] = 1;
     taken.clear();
     Find(other.addr(), shared, taken);
     assert(shared.fields.empty());
@@ -186,12 +193,12 @@ int main() {
         if (drives.at(l).fields.size() != 3 || drives.at(h).fields.size() != 3) return 1;
         ApplyDrive(drives.at(l), fast, 3, false);
         ApplyDrive(drives.at(h), fast, 1, false);
-        assert(loader.at(0x34) == 84 && truck.at(0x410) == 44 && truck.at(0x40C) == 18000);
+        assert(loader.at(0x34) == 84 && truck.at(hook.steering+hook.speed) == 44 && truck.at(hook.steering+hook.brake) == 18000);
         ApplyDrive(drives.at(l), fast, 1, false);
         ApplyDrive(drives.at(h), fast, 3, false);
-        assert(loader.at(0x34) == 28 && truck.at(0x410) == 132 && truck.at(0x5C) == 12000);
+        assert(loader.at(0x34) == 28 && truck.at(hook.steering+hook.speed) == 132 && truck.at(hook.torque) == 12000);
         GiveBack(drives.at(l)); GiveBack(drives.at(h));
-        assert(truck.at(0x410) == 22 && loader.at(0x34) == 14 && truck.at(0x5C) == 2000);
+        assert(truck.at(hook.steering+hook.speed) == 22 && loader.at(0x34) == 14 && truck.at(hook.torque) == 2000);
     }
     DriveRoster roster;
     game::slots[0] = red.addr();
@@ -200,7 +207,7 @@ int main() {
     for (int tick = 0; tick < 100; ++tick) assert(!roster.Changed());
     game::slots[1] = truck.addr();
     assert(roster.Changed() && !roster.Changed());
-    red.machine[0x1970 / 8] = uintptr_t(blue.spec);
+    red.machine[d.definition / 8] = uintptr_t(blue.spec);
     assert(roster.Changed() && !roster.Changed());
     game::slots[0] = 0;
     assert(roster.Changed() && !roster.Changed());
@@ -210,4 +217,9 @@ int main() {
     Find(red.addr(), shared, taken);
     assert(shared.fields.empty());
     puts("Vehicle tuning, shared drive, boost and restore passed");
+    return 0;
+}
+
+int main() {
+    return checkDrive(kStaging27427751) || checkDrive(kStaging27489676);
 }

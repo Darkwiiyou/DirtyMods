@@ -28,5 +28,11 @@ constexpr uintptr_t expectedMachines=0x153f0;
 constexpr uintptr_t expectedStride=0x178;
 constexpr char expectedRevision[]="a6b08be93651";
 constexpr uintptr_t trailerChecks[]={0xf9e2c8,0xf9e2df,0xf9e30f,0xf9e344,0xfb5275,0x10f093c,0x10f094d};
+constexpr uintptr_t panelChecks[]={roller274::panel,roller274::row,roller274::translate,
+        0x136f547,0x136f68a,0x136f96a,0x137803e,0x13788cd,0x1373cd8,0x1377d36,0x136d30c,0x136c34c};
+constexpr uintptr_t packingChecks[]={roller274::bodies,roller274::packer,roller274::wetness,
+        0x120d714,0x11846ef,0x1188390,0x1185bf2,0x1184f9f,0x1185b10,0x1185bd6,0x1185f52,
+        roller274::packCall-2,0x115821f,0x1158588,0x1372e13,0x1372e63,0x1184880,0x1188cae,
+        0x1185056,0x1157e11,0x1157e38,0x1157e47};
 #include "trailers_27427751.hpp"
 #include "core_staging3.inl"

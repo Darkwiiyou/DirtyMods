@@ -290,7 +290,7 @@ int velocity(DirtyVehicle id,DirtyVehicleVec* out) {
 bool readWheel(uintptr_t machine,int index,DirtyWheelContact& out) {
     uintptr_t contact=0,normal=0;
     uint8_t touching=0;float load=0;
-    if(!span(machine,0x418,1,index,contact) || !span(machine,0x128,sizeof(float),index,normal) ||
+    if(!span(machine,currentProfile()?site3::wheelTouch:0x418,1,index,contact) || !span(machine,0x128,sizeof(float),index,normal) ||
        !game::ReadAt(contact,touching) || !game::ReadAt(normal,load) || !std::isfinite(load)) return false;
     if(currentProfile() && (touching>1 || load<0))return false;
     out={touching!=0,load};
@@ -306,17 +306,18 @@ int cabChannel(uintptr_t definition,const char* name,int* resolved=nullptr) {
     uintptr_t rows[3]{};
     if(!definition||!game::ReadAt(definition+(currentProfile()?site3::controls:0x6c0),rows)||!rows[0]||rows[1]<rows[0]||rows[2]<rows[1])return -1;
     const auto size=rows[1]-rows[0];
-    if(!name||!size||size%0xb0||size>32*0xb0)return -1;
+    const size_t stride=currentProfile()?site3::controlStride:0xb0;
+    if(!name||!size||size%stride||size>32*stride)return -1;
     if(currentProfile()){
         int channel=-1;
-        for(size_t i=0;i<size/0xb0;++i){
-            auto at=rows[0]+i*0xb0;
+        for(size_t i=0;i<size/stride;++i){
+            auto at=rows[0]+i*stride;
             GameString id{}; char text[33]{}; unsigned char toggle=0;
             if(!game::ReadAt(at,id)||!id.data||!id.length||id.length>=sizeof(text)||
                !game::CopyIn(uintptr_t(id.data),text,id.length)||!game::ReadAt(at+0x41,toggle))return -1;
             if(id.length==strlen(name)&&!memcmp(text,name,id.length)){
                 if(channel>=0||(!resolved&&toggle))return -1;
-                if(resolved&&!game::ReadAt(at+0xa8,*resolved))return -1;
+                if(resolved&&!game::ReadAt(at+site3::controlValue,*resolved))return -1;
                 channel=int(i);
             }
         }

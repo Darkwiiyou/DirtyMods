@@ -3,10 +3,11 @@
 #include <cstdio>
 #include <vector>
 #ifdef TEST_LIB
+#define DIRTYLIB_27489676
 #include "../DirtyLib/shared/game.cpp"
 #else
 #include "../DirtyTools/source/src/game.cpp"
-#include "../DirtyTools/source/src/staging_27427751.h"
+#include "../DirtyTools/source/src/staging_27489676.h"
 #endif
 void Log(const char*, ...) {}
 namespace game {
@@ -14,7 +15,7 @@ namespace game {
 #ifdef TEST_LIB
     return staging3::profile;
 #else
-    return kStaging27427751;
+    return kStaging27489676;
 #endif
  }
  bool Known(){return true;}

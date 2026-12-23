@@ -76,7 +76,9 @@ namespace {
     #include "staging_27397682.h"
     #include "layout_27397682.h"
     #include "staging_27427751.h"
+    #include "staging_27489676.h"
     #include "layout_27427751.h"
+    #include "layout_27489676.h"
 
     struct StagingRelease {
         const game::Build* build;
@@ -85,6 +87,7 @@ namespace {
         uintptr_t boardGuard, boardRows;
     };
     constexpr StagingRelease staging[] = {
+        {&kStaging27489676, "27489676", 1797553025, 0x2301000, 0x20912C0, 0x20912E0},
         {&kStaging27427751, "27427751", 1797379799, 0x22E9000, 0x20792C0, 0x20792E0},
         {&kStaging27397682, "27397682", 1797296088, 0x22C2000, 0x2052280, 0x20522A0},
         {&kStaging27345207, "27345207", 1797100152, 0x21FB000, 0x1F8B5A0, 0x1F8B5C0},
@@ -161,6 +164,8 @@ namespace {
             const auto pointerBase = g_exe;
 #endif
             if (release && Same(b.place_at) && Same(b.ground_height) && Same(b.cell_at) && Same(b.discharge) &&
+                (&b != &kStaging27489676 || (Same(b.creative_reader) && Same(b.creative_pipe_setter) &&
+                 Same(b.catalogue) && Same(b.ship_list) && Matches27489676(b, g_exe, pointerBase))) &&
                 (&b != &kStaging27427751 || (Same(b.creative_reader) && Same(b.creative_pipe_setter) &&
                  Same(b.catalogue) && Same(b.ship_list) && Matches27427751(b, g_exe, pointerBase))) &&
                 (&b != &kStaging27397682 || (Same(b.creative_reader) && Same(b.creative_pipe_setter) &&

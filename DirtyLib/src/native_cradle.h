@@ -1,5 +1,5 @@
 #pragma once
-// Standalone Tipper cradle for the verified 27427751 physics layout.
+// Standalone Tipper cradle for the verified staging3 physics layout.
 namespace cradle {
 struct alignas(32) Pose { float axis[3][4]; float pad[4]; double p[4]; };
 static_assert(sizeof(Pose)==96);
@@ -12,7 +12,7 @@ inline Advance advance;
 inline Recover recover;
 inline Remove removeTruck,removeBin;
 inline char* physics(void* world){
-    return reinterpret_cast<char*(*)(void*)>(image+0x480500)(world);
+    return reinterpret_cast<char*(*)(void*)>(image+layout::physicsWorld)(world);
 }
 inline char* body(char* system,unsigned id){
     if(!system)return nullptr;
@@ -24,12 +24,12 @@ inline char* body(char* system,unsigned id){
 }
 inline Pose readPose(void* world,unsigned id){
     Pose p{};
-    reinterpret_cast<Pose*(*)(Pose*,void*,unsigned)>(image+0x4829d0)(&p,world,id);
+    reinterpret_cast<Pose*(*)(Pose*,void*,unsigned)>(image+layout::bodyPose)(&p,world,id);
     return p;
 }
 inline void position(char* bin,void* world,const Pose& p){
     // Move the Tipper, tailgate and rollers together.
-    reinterpret_cast<void(*)(char*,void*,const Pose*)>(image+0x31a590)(bin,world,&p);
+    reinterpret_cast<void(*)(char*,void*,const Pose*)>(image+layout::setBinPose)(bin,world,&p);
 }
 inline Pose relative(const Pose& a,const Pose& b){
     Pose out{};
@@ -57,7 +57,7 @@ inline char* fixed(void* world,unsigned rail,unsigned load){
     if(!a||!b||a==b)return nullptr;
     // Same fixed joint settings as the stock hooklift. Preserve the seated pose.
     alignas(32) char settings[192]{};
-    field<uintptr_t>(settings,0)=image+0x1f2ef10;
+    field<uintptr_t>(settings,0)=image+layout::jointTable;
     settings[12]=1;
     field<float>(settings,28)=1;
     field<int>(settings,40)=1;
@@ -66,10 +66,10 @@ inline char* fixed(void* world,unsigned rail,unsigned load){
         field<float>(settings,offset)=1;
         field<float>(settings,offset+20)=1;
     }
-    auto joint=reinterpret_cast<char*(*)(void*,void*,void*)>(image+0x17ca120)(settings,a,b);
+    auto joint=reinterpret_cast<char*(*)(void*,void*,void*)>(image+layout::makeJoint)(settings,a,b);
     if(joint){
         InterlockedIncrement(reinterpret_cast<volatile LONG*>(joint+8));
-        reinterpret_cast<void(*)(void*,void*)>(image+0x47dd70)(world,joint);
+        reinterpret_cast<void(*)(void*,void*)>(image+layout::addJoint)(world,joint);
     }
     return joint;
 }
@@ -77,12 +77,12 @@ inline void release(size_t i){
     auto pair=pairs[i];
     pairs.erase(pairs.begin()+i);
     auto joint=pair.joint;
-    reinterpret_cast<void(*)(void*,char**,int)>(image+0x17c1060)(physics(pair.world)+0x2a8,&joint,1);
+    reinterpret_cast<void(*)(void*,char**,int)>(image+layout::removeJoint)(physics(pair.world)+0x2a8,&joint,1);
     if(!InterlockedDecrement(reinterpret_cast<volatile LONG*>(joint+8)))
         reinterpret_cast<void(*)(void*)>(field<uintptr_t*>(joint,0)[1])(joint);
     if(field<char*>(pair.bin,site3::parent)==pair.truck){
         field<char*>(pair.bin,site3::parent)=nullptr;
-        pair.bin[0x1520]=0;
+        pair.bin[layout::binAttached]=0;
     }
     Log("Tipper released");
 }
@@ -130,15 +130,15 @@ inline void update(char* m,void* w,Vector<char*> machines,const DirtyTipperSpec&
     if(!home)return;
     for(auto it=machines.begin;it!=machines.end;it++){
         auto bin=*it;
-        if(!bin||field<uintptr_t>(bin,0)!=image+site3::tipperTable||bin[0x1520]||field<char*>(bin,site3::parent))continue;
-        auto pose=cached(bin+0x14c0);
+        if(!bin||field<uintptr_t>(bin,0)!=image+site3::tipperTable||bin[layout::binAttached]||field<char*>(bin,site3::parent))continue;
+        auto pose=cached(bin+layout::binPose);
         if(!seated(s,relative(deck,pose)))continue;
         unsigned id=field<unsigned>(rail,0);
-        auto joint=fixed(w,id,field<unsigned>(bin,0x14a0));
+        auto joint=fixed(w,id,field<unsigned>(bin,layout::binId));
         if(!joint)continue;
         pairs.push_back({m,bin,joint,w,relative(readPose(w,id),pose),id});
         field<char*>(bin,site3::parent)=m;
-        bin[0x1520]=1;
+        bin[layout::binAttached]=1;
         Log("Tipper secured to cradle for %s",s.target.vehicleClass);
         break;
     }
@@ -162,13 +162,13 @@ inline bool install(){
     const uintptr_t base=image;
     pairs.reserve(1024);
     constexpr unsigned char truck[]={0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83,0xec,0x20,0x48,0x89,0xcf};
-    constexpr unsigned char bin[]={0x55,0x57,0x56,0x53,0x48,0x83,0xec,0x48,0x48,0x8d,0x81,0x30,0x15,0,0};
-    constexpr unsigned char place[]={0x53,0x48,0x81,0xec,0x40,1,0,0,0xc5,0xf8,0x11,0xb4,0x24,0x10,1,0,0};
+    constexpr unsigned char bin[]={0x55,0x57,0x56,0x53,0x48,0x83,0xec,0x48,0x48,0x8d,0x81,layout::binStack,0x15,0,0};
+    constexpr unsigned char place[]={0x53,0x48,0x81,0xec,layout::placeLow,layout::placeHigh,0,0,0xc5,0xf8,0x11,0xb4,0x24,layout::savedVector,1,0,0};
     constexpr unsigned char tick[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x88,0,0,0};
-    return *reinterpret_cast<uintptr_t*>(base+0x1f049f0)==base+0x1f2ef00&&
-        dirtyrelay::install(base,0x1c3d80,truck,10,dropTruck,removeTruck)&&
-        dirtyrelay::install(base,0x315c90,bin,8,dropBin,removeBin)&&
-        dirtyrelay::install(base,0x1fee80,place,8,relocate,recover)&&
-        dirtyrelay::install(base,0x485ae0,tick,8,step,advance);
+    return *reinterpret_cast<uintptr_t*>(base+layout::jointSlot)==base+layout::jointType&&
+        dirtyrelay::install(base,layout::truckDrop,truck,10,dropTruck,removeTruck)&&
+        dirtyrelay::install(base,layout::binDrop,bin,8,dropBin,removeBin)&&
+        dirtyrelay::install(base,layout::placeTruck,place,8,relocate,recover)&&
+        dirtyrelay::install(base,layout::physicsTick,tick,8,step,advance);
 }
 }

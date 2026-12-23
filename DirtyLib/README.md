@@ -1,14 +1,14 @@
 # DirtyLib v1 for Dirt Town
 
-**Staging3 27427751, test build.** DirtyLib checks the game and data pack against [the build manifest](compatibility-27427751.json). It supports station offers, native vehicle families, running gear, live imports and solo simulation. See [service limits](sdk/CAPABILITIES.md) and [test results](VERIFICATION.md) before using this build.
+**Staging3 27489676 release.** DirtyLib checks the game and data pack against [the build manifest](compatibility-27489676.json). It supports station offers, native vehicle families, running gear, live imports and solo simulation. See [service limits](sdk/CAPABILITIES.md) and [test results](VERIFICATION.md) before using this build.
 
-Close Dirt Town, extract all of `DirtyLib-v1-27427751.zip` and run `Install.cmd`. The installer checks the game, data pack and loader before it writes files. It backs up each file it replaces and keeps your settings and vehicle revisions. Use a separate test site. Use the matching DirtyTools 27427751 package if you want both mods.
+Close Dirt Town, extract all of `DirtyLib-v1-27489676.zip` and run `Install.cmd`. The installer checks the game, data pack and loader before it writes files. It backs up each file it replaces and keeps your settings and vehicle revisions. Use a separate test site. Use the matching DirtyTools 27489676 package if you want both mods.
 
-On 27427751, Format 2 mods can [register steering hubs, a fifth driven axle and a rigid Tipper cradle](sdk/ROAD.md). The cradle holds a seated Tipper during recovery. The mod controls the hook.
+On 27489676 and 27427751, Format 2 mods can [register steering hubs, a fifth driven axle and a rigid Tipper cradle](sdk/ROAD.md). The cradle holds a seated Tipper during recovery. The mod controls the hook. On 27489676, road wheels keep steering as a walking beam pitches over uneven ground.
 
-On 27427751, mods can [add vehicle panel rows and equip a Format 2 hull with drum packing](sdk/PACKING.md). Asphalt smoothing defaults to off. These features still need a live drive.
+On 27489676 and 27427751, mods can [add vehicle panel rows and equip a Format 2 hull with drum packing](sdk/PACKING.md). Asphalt smoothing defaults to off. See the Dec 17 verification notes for the scope of the yard test.
 
-For new vehicles on 27427751, 27397682 or 27314317, start with the [Native Simulation SDK](sdk/SIMULATION.md). Choose a whole native family or a custom format-2 profile, validate the layout and publish an additional machine. For custom chassis collision, see [per-body `hull = true` and ground support](sdk/SIMULATION_PROFILES.md#chassis-collision-and-soil-contact). Existing station clients can keep their current registration.
+For new vehicles on 27489676, 27427751, 27397682 or 27314317, start with the [Native Simulation SDK](sdk/SIMULATION.md). Choose a whole native family or a custom format-2 profile, validate the layout and publish an additional machine. For custom chassis collision, see [per-body `hull = true` and ground support](sdk/SIMULATION_PROFILES.md#chassis-collision-and-soil-contact). Existing station clients can keep their current registration.
 
 **Staging2 27345207 candidate.** Close the game, extract DirtyLib-v1-27345207.zip and run Install.cmd. The prior 27314317 station package remains installable for that executable. DirtyTools is optional. Install the XL Front Loader and LVSR while the game is closed so Dirt Town registers the cab controls. Fleet revision 2 keeps legacy shipment and spawn IDs while offering the latest startup vehicles for new purchases. [Live drops](sdk/DROPS.md) are experimental and miss startup binding registration. Running gear and large-loader bucket helpers are not remapped on 27345207 yet.
 

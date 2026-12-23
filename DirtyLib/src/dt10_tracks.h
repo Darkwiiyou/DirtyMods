@@ -224,11 +224,11 @@ void applyProfilePose(Pose& draw,const DirtyModelPose& pose) {
 void poseModels(const char* machine, Vector<Draw>& draws, size_t first) {
     int count=observerCount.load();
     if (!count || !draws.begin || size_t(draws.end-draws.begin)<=first) return;
-    auto resource=*reinterpret_cast<const char* const*>(machine+0x588);
+    const bool profile=dirtyvehicles::currentProfile();
+    auto resource=*reinterpret_cast<const char* const*>(machine+(profile?site3::modelResource:0x588));
     if (!resource) return;
     const auto nodes=*reinterpret_cast<const Vector<char>*>(resource);
     const auto prims=*reinterpret_cast<const Vector<Primitive>*>(resource+0x18);
-    const bool profile=dirtyvehicles::currentProfile();
     const int mesh=*reinterpret_cast<const int*>(machine+(profile?site3::meshId:0x102c));
     if (!nodes.begin || !prims.begin || mesh<0 || mesh>65535 ||
         !validRange(nodes,512*80) || !validRange(prims,65536)) return;

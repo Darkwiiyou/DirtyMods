@@ -6,7 +6,9 @@ static_assert(stockRows * sizeof(BoardRow) == 0x440 && offsetof(BoardRow, flags)
 static_assert(offsetof(VehicleItem, mod) == 0x20 && offsetof(Offer, price) == 0x40);
 static_assert(offsetof(ShipNode, key) == 0x20 && offsetof(ShipNode, delivery) == 0x40);
 
-#ifdef DIRTYLIB_27397682
+#ifdef DIRTYLIB_27489676
+#include "station_27489676.inl"
+#elif defined(DIRTYLIB_27397682)
 #include "station_27397682.inl"
 #else
 #include "station_27427751.inl"

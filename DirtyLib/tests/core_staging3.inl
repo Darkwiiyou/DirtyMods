@@ -5,7 +5,7 @@ void checkSelection(uintptr_t base) {
     assert(dirtycore::matchesImage(base) && game::Known());
     const auto& b = game::B();
     assert(b.core_only && !strcmp(b.id, expectedRevision) && !strcmp(b.branch, "staging3"));
-    assert(b.position_slot == 30 && b.ground == 0x39D0 && b.machines == expectedMachines && b.material_stride == expectedStride);
+    assert(b.position_slot == 30 && b.ground == (steamBuild==27489676 ? 0x39F0 : 0x39D0) && b.machines == expectedMachines && b.material_stride == expectedStride);
     assert(!game::Ready() && !game::FullRuntimeSupported() && !game::SupportsShopProfiles());
     assert(!game::Fn(b.catalogue) && !game::Fn(b.place_at));
     assert(game::ReadShopMembership(nullptr, nullptr, 0) == game::ShopBoardStatus::Unsupported);
@@ -92,6 +92,9 @@ void checkSiteImage(uintptr_t base) {
     const auto nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
     const auto method=*reinterpret_cast<const uintptr_t*>(base+site3::drawSlot);
     assert(method==base+site3::draw || method==nt->OptionalHeader.ImageBase+site3::draw);
+#ifdef DIRTYLIB_27489676
+    checkVehicleLayout(base,nt->OptionalHeader.ImageBase);
+#endif
     assert(!site3::savesMatch(imageCopy));
     check(savesChecks,site3::savesMatch);
     assert(site3::savesMatch(base));
@@ -99,12 +102,6 @@ void checkSiteImage(uintptr_t base) {
 #ifndef DIRTYLIB_27397682
     check(trailerChecks,site3::trailersMatch);
     assert(site3::trailersMatch(base));
-    constexpr uintptr_t panelChecks[]={roller274::panel,roller274::row,roller274::translate,
-        0x136f547,0x136f68a,0x136f96a,0x137803e,0x13788cd,0x1373cd8,0x1377d36,0x136d30c,0x136c34c};
-    constexpr uintptr_t packingChecks[]={roller274::bodies,roller274::packer,roller274::wetness,
-        0x120d714,0x11846ef,0x1188390,0x1185bf2,0x1184f9f,0x1185b10,0x1185bd6,0x1185f52,
-        roller274::packCall-2,0x115821f,0x1158588,0x1372e13,0x1372e63,0x1184880,0x1188cae,
-        0x1185056,0x1157e11,0x1157e38,0x1157e47};
     check(panelChecks,roller274::panelMatch);
     check(packingChecks,roller274::packingMatch);
     assert(roller274::panelMatch(base)&&roller274::packingMatch(base));

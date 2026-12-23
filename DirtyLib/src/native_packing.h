@@ -1,10 +1,15 @@
 #pragma once
 #include "packing.h"
+#ifdef DIRTYLIB_27489676
+#include "roller_27489676.h"
+#else
 #include "roller_27427751.h"
+#endif
 
 namespace dirtywork {
 bool supported(){
-    return game::staging3::steamBuild==27427751&&runtimeadapter::initialized&&dirtycore::candidate&&
+    return (game::staging3::steamBuild==27427751||game::staging3::steamBuild==27489676)&&
+        runtimeadapter::initialized&&dirtycore::candidate&&
         !dirtycore::failure&&dirtyvehicles::currentProfile()&&dirtyvehicles::staging&&game::staging3::siteEnabled;
 }
 bool seated(DirtyVehicle handle){
@@ -57,11 +62,11 @@ struct Pass {
 // Read them once per pass. Never keep native scratch pointers after this call.
 bool scan(Pass& pass,uintptr_t frame){
     uintptr_t boxes[3]{},ids=0,slots=0,vectors=0,end=0,mask=0,idLimit=0,slotLimit=0;
-    if(!game::ReadAt(pass.site+0x25ef0,boxes)||!boxes[0]||boxes[1]<=boxes[0]||boxes[2]<boxes[1]||
-       (boxes[1]-boxes[0])%0xb0||!game::ReadAt(pass.site+0x25f20,mask)||!mask||
-       !game::ReadAt(frame+0x138,ids)||!ids||!game::ReadAt(frame+0x1c8,slots)||!slots||
-       !game::ReadAt(frame+0x1d0,vectors)||!vectors||!game::ReadAt(frame+0x258,end)||
-       !game::ReadAt(frame+0x248,idLimit)||!game::ReadAt(frame+0x238,slotLimit))return false;
+    if(!game::ReadAt(pass.site+roller274::boxesOffset,boxes)||!boxes[0]||boxes[1]<=boxes[0]||boxes[2]<boxes[1]||
+       (boxes[1]-boxes[0])%0xb0||!game::ReadAt(pass.site+roller274::maskOffset,mask)||!mask||
+       !game::ReadAt(frame+roller274::idsAt,ids)||!ids||!game::ReadAt(frame+roller274::slotsAt,slots)||!slots||
+       !game::ReadAt(frame+roller274::vectorsAt,vectors)||!vectors||!game::ReadAt(frame+roller274::endAt,end)||
+       !game::ReadAt(frame+roller274::idLimitAt,idLimit)||!game::ReadAt(frame+roller274::slotLimitAt,slotLimit))return false;
     const size_t count=(boxes[1]-boxes[0])/0xb0;
     if(count>4096||end!=vectors+24*count||idLimit<ids+4*count||slotLimit<slots+4*count)return false;
     // Collect eligible cells first. A second pass vetoes shared cells in any order.
@@ -114,7 +119,7 @@ bool begin(Pass& pass,uintptr_t site){
        site!=dirtyvehicles::world.session||!runtimeadapter::focused())return false;
     auto& row=dirtyvehicles::slots[dirtyvehicles::world.seat];
     unsigned char disabled=1;
-    if(!game::ReadAt(site+0x1605a,disabled)||disabled||!identify(row,binding.command,pass.id)||pass.id!=binding.id||
+    if(!game::ReadAt(site+game::staging3::profile.guest,disabled)||disabled||!identify(row,binding.command,pass.id)||pass.id!=binding.id||
        !dirtyvehicles::readPose(row.machine,binding.command.body,pass.pose)||
        dirtyterrain::current()!=DTERR_OK||dirtyterrain::context.poisoned)return false;
     pass.site=site;pass.command=binding.command;
@@ -125,7 +130,7 @@ bool editable(uintptr_t site,const dirtyterrain::NativeGrid& g,uint32_t cell){
     uintptr_t blocks=0;
     unsigned char blocked=1;
     const auto index=(cell/g.width/32)*g.blockWidth+(cell%g.width)/32;
-    return game::ReadAt(site+0x16138,blocks)&&blocks&&game::ReadAt(blocks+72ull*index+0x30,blocked)&&!blocked;
+    return game::ReadAt(site+roller274::blocksOffset,blocks)&&blocks&&game::ReadAt(blocks+72ull*index+0x30,blocked)&&!blocked;
 }
 bool finish(Pass& pass,DirtyPackingStatus& out){
     auto& g=dirtyterrain::context.grid;
@@ -164,7 +169,7 @@ bool finish(Pass& pass,DirtyPackingStatus& out){
     unsigned char hard=0;
     float wetPack=0;
     if(!game::ReadAt(entry+0x40,hard)||!game::ReadAt(entry+0x12c,out.normalMax)||
-       !game::ReadAt(entry+0x130,out.vibratedMax)||!game::ReadAt(pass.site+0x327c,wetPack)||
+       !game::ReadAt(entry+0x130,out.vibratedMax)||!game::ReadAt(pass.site+roller274::wetPackOffset,wetPack)||
        !(wetPack>=0&&wetPack<=1)||(!hard&&!(out.normalMax>=0&&out.vibratedMax>0&&out.vibratedMax<=1)))return false;
     classify(out,hard!=0,wetPack);
     if(n>1)out.leveling=level(g,points,n,c.levelSeconds,out.movedM3);
@@ -205,7 +210,7 @@ bool attach(){
     wetness=reinterpret_cast<Wetness>(image+roller274::wetness);
     const auto at=image+packCall-2;
     LONG64 expected=0,patched=0;
-    memcpy(&expected,"\x24\x28\xe8\xf9\x1d\xfd\xff\x48",8);
+    memcpy(&expected,roller274::callBytes,8);
     patched=expected;
     int32_t offset=int32_t(uintptr_t(relay)-(image+packCall+5));
     memcpy(reinterpret_cast<char*>(&patched)+3,&offset,4);

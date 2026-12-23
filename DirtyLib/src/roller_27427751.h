@@ -1,6 +1,10 @@
 #pragma once
 // Only used after verification of both staging3 files and the site layout.
 namespace roller274 {
+constexpr uintptr_t panelCaller=0x1378043, panelCallerAlt=0x13788d2;
+constexpr size_t boxesOffset=0x25ef0, maskOffset=0x25f20, blocksOffset=0x16138, wetPackOffset=0x327c;
+constexpr size_t idsAt=0x138, slotsAt=0x1c8, vectorsAt=0x1d0, endAt=0x258, idLimitAt=0x248, slotLimitAt=0x238;
+constexpr char callBytes[]="\x24\x28\xe8\xf9\x1d\xfd\xff\x48";
 constexpr uintptr_t panel=0x136dd30,row=0x136d2b0,translate=0x1403af0;
 constexpr uintptr_t bodies=0x11832f0,packer=0x1157d90,packCall=0x1185f92,wetness=0x1b9adc0;
 constexpr unsigned char panelHead[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,0xf8};
@@ -32,7 +36,7 @@ bool packingMatch(uintptr_t base){
         bytes(base,0x1185b10,"\x48\x8b\x4c\x24\x70\x48\x83\xc6\x01\x48\x81\xc7\xb0\x00\x00\x00")&&
         bytes(base,0x1185bd6,"\x48\x8b\x83\x20\x5f\x02\x00")&&
         bytes(base,0x1185f52,"\xc7\x44\x24\x30\x00\x00\x00\x00")&&
-        bytes(base,packCall-2,"\x24\x28\xe8\xf9\x1d\xfd\xff\x48")&&
+        bytes(base,packCall-2,callBytes)&&
         bytes(base,packer,"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x81\xec\x38")&&
         bytes(base,0x115821f,"\xc5\xfa\x10\xa4\x24\xb0\x01\x00\x00")&&
         bytes(base,0x1157e11,"\x0f\xb6\xb1\x5a\x60\x01\x00")&&

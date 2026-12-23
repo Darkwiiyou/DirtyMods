@@ -1,6 +1,6 @@
 # Vehicle panel and drum packing
 
-These two optional services target solo sites on Steam staging3 build 27427751. Both use the local game thread. They leave the vehicle's chassis, controls, suspension, wheels and tools alone. Each service checks its own game routines when a mod first uses it. Query the [capability table](CAPABILITIES.md) for `DIRTY_SERVICE_VEHICLE_PANEL` and `DIRTY_SERVICE_PACKING`. Try the first request on `REGISTER`. Stop on `CONFLICT` or `UNSUPPORTED`.
+These two optional services target solo sites on Steam staging3 builds 27489676 and 27427751. Both use the local game thread. They leave the vehicle's chassis, controls, suspension, wheels and tools alone. Each service checks its own game routines when a mod first uses it. Query the [capability table](CAPABILITIES.md) for `DIRTY_SERVICE_VEHICLE_PANEL` and `DIRTY_SERVICE_PACKING`. Try the first request on `REGISTER`. Stop on `CONFLICT` or `UNSUPPORTED`.
 
 ## Vehicle information panel
 

@@ -7,7 +7,7 @@
 
 namespace {
 std::vector<char> siteMemory(0x26000),first(0x2500),second(0x2500),replacement(0x1200);
-std::vector<char> definition(0xb00),control(0xb0),registry(0x50);
+std::vector<char> definition(0xc00),control(0xb0),registry(0x50);
 std::array<char,128> body{};
 std::array<float,2> loads{1200,2400};
 std::array<uint8_t,2> contacts{1,0};
@@ -363,9 +363,9 @@ int main(){
     {
         auto& build=game::fixture();
         const auto saved=build;
-        build.materials=0x3218;build.tally=game::staging3::profile.tally;
+        build.materials=game::staging3::profile.materials;build.tally=game::staging3::profile.tally;
         constexpr size_t stride=game::staging3::profile.material_stride;
-        build.material_stride=stride;build.ground=0x39d0;
+        build.material_stride=stride;build.ground=game::staging3::profile.ground;
         char materials[3*stride]{};double ledger[3]{};
         const char* labels[]={"sand","ice","rock"};float densities[]={1600,917,2700};
         for(int i=0;i<3;++i){
@@ -396,18 +396,24 @@ int main(){
 
     gameImage.resize(game::staging3::imageSize);image=uintptr_t(gameImage.data());
     vectorAt(registry.data(),0x30,&item,1);
-    vectorAt(definition.data(),site3::controls,channels,sizeof(channels));
+    char profileChannels[5*site3::controlStride]{};
+    for(int i=0;i<5;++i)
+        memcpy(profileChannels+i*site3::controlStride,channels+i*0xb0,sizeof(GameString));
+    vectorAt(definition.data(),site3::controls,profileChannels,sizeof(profileChannels));
     auto label=[&](int i,const char* name){
-        auto& text=*reinterpret_cast<GameString*>(channels+0xb0*i);
+        auto& text=*reinterpret_cast<GameString*>(profileChannels+site3::controlStride*i);
         assert(copy(text,name,strlen(name)));
     };
     label(0,"throttle");label(1,"steer");label(4,"attach");
-    channels[4*0xb0+0x41]=1;
+    profileChannels[4*site3::controlStride+0x41]=1;
     for(auto m:{first.data(),second.data()}){
         writeAt(m,0,image+site3::vehicleTable);
         writeAt(m,site3::definition,definition.data());
         vectorAt(m,site3::bodies,stageBody.data(),stageBody.size());
-        vectorAt(m,0xf20,stageWheels.data(),stageWheels.size());
+        vectorAt(m,site3::wheelTouch,contacts.data(),contacts.size());
+        vectorAt(m,site3::spring,springs,2);
+        vectorAt(m,site3::damper,dampers,2);
+        vectorAt(m,site3::contacts,stageWheels.data(),stageWheels.size());
     }
     placed=true;
     // A site placement has an empty class and a user-chosen name. Resolve
@@ -461,8 +467,8 @@ int main(){
     writeAt(stageWheels.data(),0x1a0,98u);
     vectorAt(first.data(),site3::bodies,bodies.data(),bodies.size());
     vectorAt(first.data(),0xf8,moving,2);
-    vectorAt(second.data(),0x278,springs,2);
-    vectorAt(second.data(),0x290,dampers,2);
+    vectorAt(second.data(),site3::spring,springs,2);
+    vectorAt(second.data(),site3::damper,dampers,2);
     assert(diagnostics->wheelMotion(b,0,&wheelMotion)==1&&wheelMotion.hub.z==9.5);
     assert(diagnostics->wheelMotion(a,0,&wheelMotion)==1&&wheelMotion.hub.z==12&&wheelMotion.touching);
     assert(diagnostics->wheelMotion(a,1,&wheelMotion)==1&&!wheelMotion.touching);
@@ -489,8 +495,8 @@ int main(){
     dampers[1]=-1;reject(1);dampers[1]=7800;
     moving[0].pos[2]=INFINITY;reject(0);moving[0].pos[2]=12;
     moving[0].axes[1][1]=0;moving[0].axes[1][0]=1;reject(0);moving[0]=legacyHubs[0];
-    vectorAt(first.data(),0x290,dampers,1);reject(0);
-    vectorAt(first.data(),0x290,dampers,2);
+    vectorAt(first.data(),site3::damper,dampers,1);reject(0);
+    vectorAt(first.data(),site3::damper,dampers,2);
     vectorAt(first.data(),site3::bodies,bodies.data(),bodies.size()-1);reject(0);
     vectorAt(first.data(),site3::bodies,stageBody.data(),stageBody.size());
     vectorAt(first.data(),0xf8,hubs,2);
@@ -577,8 +583,8 @@ int main(){
     vectorAt(first.data(),site3::bodies,pairs.data(),448);
     vectorAt(second.data(),site3::bodies,pairs.data()+448,448);
     float k[]={30000,10000,70000,30000},d[]={400,200,800,300};
-    vectorAt(first.data(),0x278,k,2);vectorAt(first.data(),0x290,d,2);
-    vectorAt(second.data(),0x278,k+2,2);vectorAt(second.data(),0x290,d+2,2);
+    vectorAt(first.data(),site3::spring,k,2);vectorAt(first.data(),site3::damper,d,2);
+    vectorAt(second.data(),site3::spring,k+2,2);vectorAt(second.data(),site3::damper,d+2,2);
     std::array<char,0x50> physics{},manager{};
     std::array<char,0xe0> system{};
     static char nativeBodies[4][0x90]{},motions[4][0x90]{};
@@ -611,16 +617,16 @@ int main(){
     assert(machinery->bodyContact(a,0,&pressed)==1&&!pressed);
     assert(machinery->bodyContact(a,1,&pressed)==1&&pressed&&machinery->bodyContact(a,2,&pressed)==-1);
     float values[]={0,.5f,1};
-    vectorAt(first.data(),site3::values,values,3);writeAt(channels,4*0xb0+0xa8,2);
+    vectorAt(first.data(),site3::values,values,3);writeAt(profileChannels,4*site3::controlStride+site3::controlValue,2);
     assert(machinery->cabToggle(a,"attach",&pressed)==1&&pressed);
     values[2]=.5f;assert(machinery->cabToggle(a,"attach",&pressed)==1&&!pressed);
     values[2]=NAN;assert(!machinery->cabToggle(a,"attach",&pressed));values[2]=1;
-    writeAt(channels,4*0xb0+0xa8,3);assert(!machinery->cabToggle(a,"attach",&pressed));
+    writeAt(profileChannels,4*site3::controlStride+site3::controlValue,3);assert(!machinery->cabToggle(a,"attach",&pressed));
     label(1,"attach");assert(!machinery->cabToggle(a,"attach",&pressed));label(1,"steer");
     assert(!machinery->cabToggle(a,"missing",&pressed));
-    vectorAt(first.data(),0xf20,stageWheels.data(),0x1a0);
+    vectorAt(first.data(),site3::contacts,stageWheels.data(),0x1a0);
     assert(machinery->submit("Rig",a,&packet)==-2);
-    vectorAt(first.data(),0xf20,stageWheels.data(),stageWheels.size());
+    vectorAt(first.data(),site3::contacts,stageWheels.data(),stageWheels.size());
     label(3,"wrong");assert(machinery->submit("Rig",a,&packet)==-2);label(3,"lift");
     auto name0=defs[16];defs[16]='x';assert(machinery->submit("Rig",a,&packet)==-2);defs[16]=name0;
     packet.kg[0]=601;assert(machinery->submit("Rig",a,&packet)==-1);packet.kg[0]=120;
@@ -633,7 +639,7 @@ int main(){
     writeAt(motions[1],0x58,0.f);failBatch();writeAt(motions[1],0x58,1.f/500);
     writeAt(motions[1],0x20,NAN);failBatch();writeAt(motions[1],0x20,.01f);
     writeAt(motions[1],0x3c,0.f);failBatch();writeAt(motions[1],0x3c,1.f);
-    vectorAt(first.data(),0x290,d,1);failBatch();vectorAt(first.data(),0x290,d,2);
+    vectorAt(first.data(),site3::damper,d,1);failBatch();vectorAt(first.data(),site3::damper,d,2);
     assert(machinery->submit("Rig",a,&packet)==1);
     step(machines[0]);assert(dispatched==.65f&&pedal==.65f&&lift==.25f&&cab.levers[0]==.9f&&!cab.levers[3]);
     auto closeFloat=[](float a,float b){return std::abs(a-b)<.001f;};
@@ -680,7 +686,7 @@ int main(){
     ++walker;tick(108);
     writeAt(first.data(),0,image+0x1f04670);
     writeAt(second.data(),0,image+site3::trailerTable);
-    writeAt(second.data(),0xff0,machines[0]);
+    writeAt(second.data(),site3::parent,machines[0]);
     a=api->atSlot(0);b=api->atSlot(1);
     assert(a && b && api->attachment(a,1)==b && api->attachment(b,0)==a);
 #ifndef DIRTYLIB_27397682
@@ -688,21 +694,21 @@ int main(){
     assert(api->attachment(a,1)==b && api->attachment(b,0)==a);
     writeAt(second.data(),0,image+site3::trailerTable);
 #endif
-    writeAt(second.data(),0xff0,uintptr_t(0));
+    writeAt(second.data(),site3::parent,uintptr_t(0));
     assert(!api->attachment(a,1)&&!api->attachment(b,0));
-    writeAt(second.data(),0xff0,machines[0]);writeAt(second.data(),0,image+0x1f04670);
+    writeAt(second.data(),site3::parent,machines[0]);writeAt(second.data(),0,image+0x1f04670);
     assert(!api->attachment(a,1)&&!api->attachment(b,0));
     // Only verified tool types may read the carrier. Reject dangling and
     // self references, even when the stock tool has no placement class.
     placed=true;
     for(auto table:{site3::bucketTable,site3::toolTable}){
         writeAt(second.data(),0,image+table);
-        writeAt(second.data(),0xff0,machines[0]);
+        writeAt(second.data(),site3::parent,machines[0]);
         a=api->atSlot(0);b=api->atSlot(1);
         assert(api->attachment(a,1)==b && api->attachment(b,0)==a);
         assert(!api->pose(b,0,&pose) && !api->attachment(a,2));
         for(auto invalid:{uintptr_t(0),machines[1],uintptr_t(1234)}){
-            writeAt(second.data(),0xff0,invalid);
+            writeAt(second.data(),site3::parent,invalid);
             assert(!api->attachment(a,1) && !api->attachment(b,0));
         }
     }

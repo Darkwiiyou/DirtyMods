@@ -71,7 +71,7 @@ __declspec(noinline) void panel(uintptr_t context){
     auto caller=uintptr_t(_ReturnAddress());
     original(context);
     if(GetCurrentThreadId()!=dirtyvehicles::messageThread||provider!=1||
-       (caller!=image+0x1378043&&caller!=image+0x13788d2))return;
+       (caller!=image+roller274::panelCaller&&caller!=image+roller274::panelCallerAlt))return;
     // Both width measurement and drawing use the same copied text and native row helper.
     try{append(context);}catch(...){Log("DirtyLib vehicle panel unavailable");}
 }

@@ -7,7 +7,7 @@ bool verify() {
     // The game's five stock trailers precede the three custom trailers.
     constexpr size_t stride = 0x2a0, keyOffset = 0x98;
     alignas(8) unsigned char rows[8 * stride]{};
-    struct Table { unsigned char header[0x370]; Vector<unsigned char> rows; };
+    struct Table { unsigned char header[site3::trailerList]; Vector<unsigned char> rows; };
     Table table{{}, {rows, rows + sizeof rows, rows + sizeof rows}};
     SharedSpec site{&table, nullptr};
     const auto prevBase = moduleBase;

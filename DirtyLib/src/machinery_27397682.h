@@ -115,7 +115,7 @@ bool applyPayload(const dirtyvehicles::Instance& row,uintptr_t world,const Dirty
     uintptr_t defs=0,bodies=0,springs=0,dampers=0,physics=0,api=0,manager=0;
     const auto bytes=sizeof(float)*spec.wheelCount;
     if(!spec.carrierCount||!layout(row,spec,defs,bodies)||
-       !vectorData(row.machine+0x278,bytes,springs)||!vectorData(row.machine+0x290,bytes,dampers)||
+       !vectorData(row.machine+site3::spring,bytes,springs)||!vectorData(row.machine+site3::damper,bytes,dampers)||
        (springs<dampers+bytes&&dampers<springs+bytes)||
        !game::ReadAt(world+0x28,physics)||!physics||!game::ReadAt(physics+0x38,api)||!api||
        !game::ReadAt(api+0xd8,manager)||!manager)return false;

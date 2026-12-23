@@ -17,6 +17,10 @@ bool installProfileGear(){
        !site3::bytes(image,0x1f7cad,"\xe8\x3e\x9c\x1a\x00") ||
        !site3::bytes(image,0x1f945f,"\x48\x8d\x86\x58\x09\x00\x00") ||
        !site3::bytes(image,0x1f948e,"\xe8\x6d\x43\x14\x00"))return false;
+#elif defined(DIRTYLIB_27489676)
+       !site3::bytes(image,0x2004d3, "\xe8\xb8\x4b\x1b\x00") ||
+       !site3::bytes(image,0x200f19, "\x48\x8d\x86\x48\x0b\x00\x00") ||
+       !site3::bytes(image,0x200f48, "\xe8\xb3\xfc\x14\x00"))return false;
 #else
        !site3::bytes(image,0x1fa713, "\xe8\xb8\x0c\x1b\x00") ||
        !site3::bytes(image,0x1fb159, "\x48\x8d\x86\x78\x0a\x00\x00") ||
