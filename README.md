@@ -2,17 +2,17 @@
 
 ## Dirt Town staging4 27634278 and public 27535554
 
-**[Download DirtyMods for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27634278-r1/DirtyMods-27634278.zip)** to get both mods. Extract the ZIP, close Dirt Town and run **Install.cmd**. Run it again after switching Steam branches.
+**[Download DirtyMods for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27634278-r2/DirtyMods-27634278.zip)** to get both mods. Extract the ZIP, close Dirt Town and run **Install.cmd**. Run it again after switching Steam branches.
 
-- **DirtyTools** supports both builds in one DLL. The latest staging4 profile follows changes to accounts, weather, grading, attachments and vehicle controls.
+- **DirtyTools** supports both builds in one DLL. Open **F6 > Earthworks > Compact** to fully compact a selected area. This release also fixes Sell trucks speed and departure timing on staging4.
 - **DirtyLib** includes the updated station and vehicle adapters and the [optional controller API](DirtyLib/sdk/CONTROLLERS.md). Mods can read XInput controllers and request rumble. Physical controller input and vibration remain untested.
 - **Installation** selects the matching DirtyLib. If you use Keemm4 on staging4, install [4.1.3](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.3) first.
 
 | Individual download | Steam build |
 | --- | --- |
-| [DirtyLib v1 for staging4](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27634278-r1/DirtyLib-v1-27634278.zip) | 27634278 |
-| [DirtyLib v1 for public](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27634278-r1/DirtyLib-v1-27535554-413.zip) | 27535554 |
-| [DirtyTools](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27634278-r1/DirtyTools-27634278.zip) | Both |
+| [DirtyLib v1 for staging4](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27634278-r2/DirtyLib-v1-27634278.zip) | 27634278 |
+| [DirtyLib v1 for public](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27634278-r2/DirtyLib-v1-27535554-413.zip) | 27535554 |
+| [DirtyTools](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27634278-r2/DirtyTools-27634278.zip) | Both |
 
 On 27634278, a Flower Hill solo session with Keemm4 4.1.3 confirmed pipe placement, movement and deletion, driving the test hauler, and reloading the save while seated. See [DirtyLib verification](DirtyLib/VERIFICATION.md) and [DirtyTools checks](DirtyTools/source/tests/staging-27634278.md).
 
@@ -51,7 +51,7 @@ Older builds still have matching ZIPs under Releases. **27290801** DirtyLib cove
 
 ## Install
 
-1. Close Dirt Town and back up your saves. Download [DirtyMods-27634278.zip](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27634278-r1/DirtyMods-27634278.zip) for staging4 or public. Use a separate solo site when trying staging4.
+1. Close Dirt Town and back up your saves. Download [DirtyMods-27634278.zip](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27634278-r2/DirtyMods-27634278.zip) for staging4 or public. Use a separate solo site when trying staging4.
 2. Right-click the download, choose **Extract All**, then run **Install.cmd** in the top folder. For the combined download, leave the Releases folder beside it. The combined installer checks both packages and installs them in order.
 3. Start Dirt Town through Steam. Press **F6** to open DirtyTools.
 
@@ -92,13 +92,15 @@ Load a local site and press **F6** to open the menu. Open **Hotkeys** to change 
 
 ### Earthworks
 
-Choose **World â†’ Earthworks â†’ Paint with mouse**. Scroll to change the brush radius from 1 to 16 m. Right-click to return to settings. Pile, Spread and Excavate also support **Pick ground under crosshair â†’ Apply brush once**. Terrain edits can persist in the site save.
-
-In **World â†’ Earthworks â†’ Excavate**, set **Remove up to (metric tons per stamp)**. Choose **All materials** to cut through successive layers, or select one material to stop at a different layer. Each click or drag stamp shares one limit across its footprint. If less material is available, the stamp removes that amount and reports the result.
+Open **F6 > Earthworks** on a local site or as host. Choose a brush and scroll to change the radius from 1 to 16 m. Click or hold the left mouse button outside the menu to paint. Press **Esc** to deselect the tool. Terrain edits can persist in the site save.
 
 | Brush | How to use it |
 | --- | --- |
-| Pile / Spread | Click to deposit material at the centre or spread it evenly. Drag one brush radius to place another stamp. |
+| Compact | Choose **All** or one exposed material. Click or drag to set compaction to 100% inside the circle without changing height or material quantities. Skips bare bedrock and blocks with caves or overhangs. |
+| Pile / Circle | Hold to deposit material in a mound or evenly across the circle. |
+| Spread | Push exposed material outwards within the circle while preserving its volume. |
+| Excavate | Choose **All** to cut through successive layers, or choose one material to stop at a different layer. Adjust the density to change the cutting rate. |
+| Flatten / Grade | Flatten cuts or fills to the height where the hold began. Grade follows the selected grade sticks. |
 | Rain | Hold the left button to release loose grains from 1â€“40 m. The blue footprint shows the landing area. **Mix two materials** sets the second materialâ€™s share by loose volume. The rate and per-hold mass limit apply to the whole mix. |
 | Replace | Choose the source and destination materials. Replace converts the full matching surface layer and preserves ground height. |
 | Restore | Pause over the ground for the preview. Green areas rise, amber areas lower, and blue indicates a layer change. Click or press Enter to restore, or drag to paint. For large brushes, keep the canvas open after release until the queued work finishes. |
