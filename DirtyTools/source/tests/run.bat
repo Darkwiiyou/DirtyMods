@@ -10,7 +10,7 @@ if defined ground_fixture (
 ) else (
     build\earthworks_test.exe
 )
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX tests\rock_test.cpp /Fobuild\rock_test.obj /Fe:build\rock_test.exe || exit /b 1
 build\rock_test.exe || exit /b 1
 cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX tests\creative_test.cpp /Fobuild\creative_test.obj /Fe:build\creative_test.exe || exit /b 1

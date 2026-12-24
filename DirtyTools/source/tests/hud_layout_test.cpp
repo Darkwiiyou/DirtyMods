@@ -155,7 +155,7 @@ static void CheckEarthworkButtons() {
         ImGui::SetNextWindowSize({width*ui::S(),700*ui::S()});
         ImGui::Begin("##earthwork_button_check",nullptr,ImGuiWindowFlags_NoSavedSettings);
         const float left=ImGui::GetCursorScreenPos().x, full=ImGui::GetContentRegionAvail().x;
-        const char* brushes[]={"Pile","Circle","Excavate","Rain","Restore","Replace","Spread","Flatten","Grade"};
+        const char* brushes[]={"Pile","Circle","Excavate","Rain","Restore","Replace","Spread","Flatten","Grade","Compact"};
         float firstY=0, lastY=0, pileWidth=0, digWidth=0;
         {
             earth::buttons::Flow row;
@@ -169,6 +169,11 @@ static void CheckEarthworkButtons() {
             }
         }
         assert(lastY>firstY && digWidth>pileWidth);
+        // Exercise the selected brush's actual formatter, including the literal percent sign.
+        ImGui::LogToBuffer();
+        earth::buttons::CompactHint();
+        assert(std::string(ImGui::GetCurrentContext()->LogBuffer.c_str()).find("100% without changing its height.")!=std::string::npos);
+        ImGui::LogFinish();
         ui::Sub("Grade sticks");
         {
             earth::buttons::Flow row;
@@ -344,6 +349,7 @@ int main() {
         CheckMaterialPalette();
         CheckRateControl();
     }
+    puts("Compact hint rendered with literal 100% at both UI scales.");
     puts("All 18 Earthworks material buttons, paired choices, number fields and rate drags passed at both UI scales.");
     ImGui::DestroyContext();
     puts("Saved keys, menu-key protection and bottom-left tool/toast stacking passed at 960x540, 1920x1080 and 2560x1440.");

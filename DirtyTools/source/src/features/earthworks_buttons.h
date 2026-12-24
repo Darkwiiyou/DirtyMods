@@ -5,7 +5,11 @@
 #include <cfloat>
 
 namespace earth::buttons {
-enum class Icon { None, Pile, Circle, Excavate, Rain, Restore, Replace, Spread, Flatten, Grade };
+enum class Icon { None, Pile, Circle, Excavate, Rain, Restore, Replace, Spread, Flatten, Grade, Compact };
+
+inline void CompactHint() {
+    ui::Hint("%s", "Click or drag to compact exposed ground to 100% without changing its height.");
+}
 
 inline constexpr ImU32 gradeColors[]={
     IM_COL32(221,68,54,255), IM_COL32(74,131,217,255), IM_COL32(230,204,62,255), IM_COL32(82,166,87,255),
@@ -99,6 +103,12 @@ inline void DrawIcon(ImDrawList* draw,ImVec2 origin,float size,Icon icon,ImU32 i
     const auto p=[&](float x,float y) { return ImVec2(origin.x+x*size,origin.y+y*size); };
     const float line=1.6f*ui::S();
     switch (icon) {
+    case Icon::Compact:
+        draw->AddLine(p(0.5f,0.02f),p(0.5f,0.4f),ink,line);
+        draw->AddTriangleFilled(p(0.5f,0.6f),p(0.25f,0.3f),p(0.75f,0.3f),ink);
+        draw->AddLine(p(0.08f,0.7f),p(0.92f,0.7f),ink,line);
+        draw->AddLine(p(0.08f,0.94f),p(0.92f,0.94f),ink,line);
+        break;
     case Icon::Spread:
         draw->AddLine(p(0.5f,0.5f),p(0.05f,0.5f),ink,line);
         draw->AddLine(p(0.5f,0.5f),p(0.95f,0.5f),ink,line);

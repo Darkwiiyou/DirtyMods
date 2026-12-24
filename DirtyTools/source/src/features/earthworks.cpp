@@ -27,8 +27,8 @@
 namespace {
 using earth::Cell;
 constexpr int replaceMode = 5;
-constexpr int spreadMode=6, flattenMode=7, gradeMode=8;
-constexpr const char* brushNames[] = {"Pile","Circle","Excavate","Rain","Restore","Replace","Spread","Flatten","Grade"};
+constexpr int spreadMode=6, flattenMode=7, gradeMode=8, compactMode=9;
+constexpr const char* brushNames[] = {"Pile","Circle","Excavate","Rain","Restore","Replace","Spread","Flatten","Grade","Compact"};
 using ReadColumn = const Cell* (*)(uintptr_t, uint32_t);
 using SetColumn = void (*)(uintptr_t, const int32_t*, const Cell*);
 struct Tile { uint32_t index; int32_t local; int layer; double weight; Cell before, after; };
@@ -227,7 +227,8 @@ struct Earthworks final : Feature {
     int material=1, mode=0;
     bool excavateAll=false;
     bool replaceAll=false;
-    bool spreadAll=true;
+    bool spreadAll=true, compactAll=true;
+    size_t compacted=0;
     int gradeArea=-1, activeGrade=-1;
     double flatHeight=0;
     int replacement=0;
@@ -294,11 +295,13 @@ struct Earthworks final : Feature {
     void beginHold() {
         dragging=true; rain={}; credit=strokeMass=0;
         flatHeight=centre.y;
+        compacted=0;
         cancelSweep(); resetHover();
     }
-    bool usesDensity() const { return mode!=4 && mode!=replaceMode; }
+    bool usesDensity() const { return mode!=4 && mode!=replaceMode && mode!=compactMode; }
     bool allSelected() const {
-        return (mode==2 && excavateAll) || (mode==replaceMode && replaceAll) || (mode==spreadMode && spreadAll);
+        return (mode==2 && excavateAll) || (mode==replaceMode && replaceAll) ||
+               (mode==spreadMode && spreadAll) || (mode==compactMode && compactAll);
     }
     // Catalogue positions stay fixed. Only a name resolved on this site can be written.
     const char* missingMaterial(const MaterialIds& ids) const {
@@ -355,6 +358,7 @@ struct Earthworks final : Feature {
         material=int(found-ids.begin());
         if (mode==2) excavateAll=false;
         if (mode==spreadMode) spreadAll=false;
+        if (mode==compactMode) compactAll=false;
         if (mode==replaceMode) replaceAll=false;
         std::snprintf(note,sizeof note,"Picked %s. Click or drag to paint.",earth::materials[material].name);
         return true;
@@ -516,7 +520,7 @@ struct Earthworks final : Feature {
               centre.x>=x0&&centre.x<x1&&centre.z>=z0&&centre.z<z1))
             return say("The target does not match the staging ground grid.");
         const double amount=limit>=0 ? limit : tonnes;
-        if (!((mode==4 || mode==replaceMode || (std::isfinite(amount)&&amount>0)) && radius>=1 && radius<=16))
+        if (!((!usesDensity() || (std::isfinite(amount)&&amount>0)) && radius>=1 && radius<=16))
             return say("Enter positive metric tonnes and a radius from 1 to 16 metres.");
         const double requested=earth::volume(amount,m.density);
         if (mode==gradeMode) {
@@ -587,7 +591,7 @@ struct Earthworks final : Feature {
                 double weight=1;
                 if (step!=SweepStep::None) {
                     if (!(rows[z&31] & (uint32_t(1)<<(x&31)))) continue;
-                } else if (mode==4 || mode==replaceMode) {
+                } else if (!usesDensity()) {
                     if (ox*ox + oz*oz >= radiusSquared) continue;
                 } else {
                     weight=earth::weight(std::hypot(ox,oz),radius,mode==0);
@@ -621,6 +625,18 @@ struct Earthworks final : Feature {
                             t.index,x,z,centre.y,surface(t.before),useRecipe?"recipe":"base",surface(t.after),
                             !plain?"skipped: upper terrain layer":!differs?"skipped: profile matches":"eligible");
                     if (plain && differs) tiles.push_back(t);
+                    continue;
+                }
+                if (mode==compactMode) {
+                    const int layer=earth::top(t.before);
+                    if (layer<0 || (!compactAll && (t.before.material[layer]&31)!=id)) continue;
+                    // DirtyTerrainSample packing is the 16-bit column channel at +8.
+                    // Leave elevation, moisture, layer depths and material flags intact.
+                    constexpr uint16_t full=UINT16_MAX;
+                    if (!std::memcmp(t.before.geometry+8,&full,sizeof full)) continue;
+                    t.after=t.before;
+                    std::memcpy(t.after.geometry+8,&full,sizeof full);
+                    tiles.push_back(t);
                     continue;
                 }
                 if (mode==replaceMode) {
@@ -666,7 +682,7 @@ struct Earthworks final : Feature {
                 tiles.push_back(t);
             }
         }
-        if(mode==4 || mode==replaceMode) {
+        if(!usesDensity()) {
             commitColumns(get,set,ground,tallies,area,tiles,preview,apply,w,x0,z0,dx,dz);
             return;
         }
@@ -956,10 +972,15 @@ struct Earthworks final : Feature {
             else if (changed) std::snprintf(note+usedChars,sizeof(note)-usedChars," Skipped %zu changed columns.",changed);
             return;
         }
-        const char* verb=mode==replaceMode?"Replaced":"Restored";
+        const char* verb=mode==compactMode?"Compacted":mode==replaceMode?"Replaced":"Restored";
         if (failure) std::snprintf(note,sizeof note,"%s %zu/%zu columns. Stopped at column %u while %s.",verb,count,tiles.size(),failedColumn,failure);
         else if (!ledgerMatch) std::snprintf(note,sizeof note,"%s %zu/%zu columns. Material tally verification failed.",verb,count,tiles.size());
         else if (changed) std::snprintf(note,sizeof note,"%s %zu/%zu columns. %zu changed during the stroke.",verb,count,tiles.size(),changed);
+        else if (mode==compactMode) {
+            compacted+=count;
+            if (compacted) std::snprintf(note,sizeof note,"Compacted %zu columns to 100%% this hold.",compacted);
+            else say("No matching ground needs compaction here.");
+        }
         else if (mode==replaceMode && tiles.empty()) say("No matching exposed material inside the brush.");
         else if (mode==replaceMode) std::snprintf(note,sizeof note,"Replaced %s with %s across %zu columns.",replaceAll?"all exposed materials":earth::materials[material].name,earth::materials[replacement].name,count);
         else if (tiles.empty()) say("No eligible columns differ from the original terrain here.");
@@ -1066,7 +1087,8 @@ struct Earthworks final : Feature {
         }
         bool changed=false;
         if (mode!=4) {
-            bool* all=mode==2 ? &excavateAll : mode==replaceMode ? &replaceAll : mode==spreadMode ? &spreadAll : nullptr;
+            bool* all=mode==2 ? &excavateAll : mode==replaceMode ? &replaceAll : mode==spreadMode ? &spreadAll :
+                      mode==compactMode ? &compactAll : nullptr;
             changed|=earth::buttons::Materials(mode==replaceMode ? "From material" : "Material",material,all);
             if (ui::Button("Pick ground",{},pickingMaterial)) {
                 beginPaint(mode);
@@ -1111,6 +1133,7 @@ struct Earthworks final : Feature {
                 ui::Warn("%s cannot use %s on this site.",brushNames[mode],missing);
         }
         if (mode==2) ui::Hint("Hold to remove material from the surface down at the chosen rate.");
+        if (mode==compactMode) earth::buttons::CompactHint();
         if (mode==spreadMode) ui::Hint("Push exposed material away from the cursor within the circle. Keeps the material amount.");
         if (mode==flattenMode) ui::Hint("Cut high spots and fill low spots with the selected material. Each hold keeps its starting ground height.");
         if (mode==gradeMode) ui::Hint("Cut high spots and fill low spots with the selected material to match the chosen grade sticks.");
@@ -1152,7 +1175,7 @@ void earth::DrawToolControls() {
     if (tool.mode==4) ImGui::Text("Restore  |  %.1f m",tool.radius);
     else if (tool.mode==replaceMode) ImGui::Text("Replace %s with %s  |  %.1f m",tool.replaceAll?"All":materials[tool.material].name,materials[tool.replacement].name,tool.radius);
     else ImGui::Text("%s  |  %s  |  %.1f m",brushNames[tool.mode],
-        (tool.mode==2 && tool.excavateAll) || (tool.mode==spreadMode && tool.spreadAll) ? "All materials" : materials[tool.material].name,tool.radius);
+        tool.allSelected() ? "All materials" : materials[tool.material].name,tool.radius);
     if (tool.mode==gradeMode && tool.activeGrade>=0 && tool.activeGrade<8) ImGui::Text("Grade sticks: %s",grades::names[tool.activeGrade]);
     ImGui::TextUnformatted("Hold LMB to use the brush. Wheel adjusts radius.");
     if (tool.usesDensity()) { ui::Font font(ui::mono,ui::kMono); ImGui::Text("%.3f t this hold",tool.strokeMass); }

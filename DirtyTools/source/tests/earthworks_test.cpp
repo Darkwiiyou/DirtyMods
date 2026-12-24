@@ -409,6 +409,67 @@ void testLargeRestoreSweep() {
     assert(tool.sweep.order.empty() && !tool.targetSession);
     std::cout<<"Large restore sweep: "<<covered<<" distinct columns, clipped edge, ledger, cold hover, drain and site reset passed.\n";
 }
+void testCompact() {
+    using namespace fixture;
+    constexpr int middle=16*32+16;
+    for (bool nativeTallies:{false,true}) {
+        Earthworks tool;
+        reset(tool);
+        tool.mode=compactMode;
+        tool.centre={4.125,0,4.125};
+        tool.radius=1;
+        tool.rate=std::nan(""); tool.tonnes=tool.maxTonnes=0;
+        assert(tool.allSelected() && !tool.usesDensity());
+        double totals[]={12,4};
+        field(build.tally,uintptr_t(totals));
+        field(build.tally+8,uintptr_t(totals+2));
+        materialTallies=nativeTallies?totals:nullptr;
+        Cell loose{};
+        const float bed=2.5f;
+        std::memcpy(loose.geometry,&bed,sizeof bed);
+        for (int i=4;i<12;++i) loose.geometry[i]=static_cast<unsigned char>(10+i);
+        loose.depth[0]=2; loose.depth[1]=0.5f;
+        loose.material[0]=0xa0; loose.material[1]=0xe1;
+        Cell packed=loose;
+        packed.geometry[8]=packed.geometry[9]=0xff;
+        cells[middle]=cells[middle+4]=cells[middle+3+3*32]=loose;
+        cells[middle+1]=loose;
+        cells[middle+1].material[1]=0xa0; // Gravel above gravel.
+        cells[middle+2]=packed;
+        cells[middle-1].depth[1]=1; // Invalid gap.
+        field(build.guest,(unsigned char)1);
+        tool.beginHold(); tool.flow(0.1); assert(writes==0);
+        field(build.guest,(unsigned char)0);
+        tool.beginHold(); tool.flow(0.1);
+        assert(writes==2 && tool.compacted==2 && tool.strokeMass==0);
+        assert(!std::memcmp(&cells[middle],&packed,sizeof(Cell)));
+        assert(cells[middle+1].geometry[8]==255 && cells[middle+1].material[1]==0xa0);
+        assert(!std::memcmp(&cells[middle+4],&loose,sizeof(Cell))); // Exactly at radius.
+        assert(!std::memcmp(&cells[middle+3+3*32],&loose,sizeof(Cell))); // Outside circle.
+        tool.flow(0.1); assert(writes==2 && tool.compacted==2);
+        tool.centre.x+=0.5;
+        // Both the boundary cell and the diagonal cell are now inside the circle.
+        tool.flow(0.1); assert(writes==4 && tool.compacted==4);
+        assert(!std::memcmp(&cells[middle+4],&packed,sizeof(Cell)));
+        assert(!std::memcmp(&cells[middle+3+3*32],&packed,sizeof(Cell)));
+        assert(totals[0]==12 && totals[1]==4);
+        tool.centre.x-=0.5;
+        cells[middle]=cells[middle+1]=loose;
+        cells[middle+1].material[1]=0xa0;
+        assert(tool.pickMaterial(tool.centre) && !tool.compactAll && tool.material==0);
+        tool.beginHold(); tool.flow(0.1);
+        assert(writes==5 && tool.compacted==1 && cells[middle+1].geometry[8]==18);
+        assert(!std::memcmp(&cells[middle],&packed,sizeof(Cell)));
+        tool.beginHold(); tool.flow(0.1);
+        assert(writes==5 && !tool.compacted && std::strstr(tool.note,"No matching"));
+        cells[middle]=loose;
+        stopAfter=writes;
+        tool.flow(0.1);
+        assert(tool.writeFailed && !tool.dragging && !std::memcmp(&cells[middle],&loose,sizeof(Cell)));
+        materialTallies=nullptr;
+    }
+    std::puts("Compact: full packing, exact footprint, drag, material pick, preservation, guest and refused write passed.");
+}
 void testReplace() {
     using namespace fixture;
     for (bool nativeTallies : {false,true}) {
@@ -863,8 +924,8 @@ static void testSpreadBrush() {
         const int before=writes;tool.leaveAim(true);tool.flow(0.1);assert(writes==before);
         tool.spreadAll=true;assert(tool.pickMaterial({4.1,0,4.1}) && !tool.spreadAll);
     }
-    // A whole block with upper spans stays unchanged for all three brushes.
-    for (int mode:{spreadMode,flattenMode,gradeMode}) {
+    // A whole block with upper spans stays unchanged for these brushes.
+    for (int mode:{spreadMode,flattenMode,gradeMode,compactMode}) {
         Earthworks tool;
         reset(tool);tool.mode=mode;tool.radius=1;tool.centre.y=2;
         cells[middle].depth[0]=3;plant(0,4,4);
@@ -880,6 +941,7 @@ int main(int argc, char** argv) {
     testHeldTerrain();
     testAreaFlowAndRaisedCaps();
     testRainControls();
+    testCompact();
     testReplace();
     testReplaceAll();
     testMaterialPick();
