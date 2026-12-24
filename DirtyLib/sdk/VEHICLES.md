@@ -1,5 +1,7 @@
 # Per-instance vehicles
 
+On staging4 build 27634278, `attachment` also recognizes the stock Tipper. To find the Tipper on a [registered cradle](TIPPER.md) even when the carrier has other children, call `dirtyTipper()->carried(carrier)` after checking that `dirtyTipper()` returned a table.
+
 Build 27397682 provides the optional `vehicle-instances-v1` table in a local solo site. See the [staging3 service table](CAPABILITIES.md).
 
 - For a direct site placement with an empty class, DirtyLib looks up the exact format 2 definition in the game registry. It requires one matching definition and one matching item ID. A name alone never grants access. If the definition changes or loses its registration, discard the old handle and enumerate again.

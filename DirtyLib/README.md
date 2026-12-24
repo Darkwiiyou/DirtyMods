@@ -4,6 +4,8 @@
 
 **Staging4 27634278 preview.** Use the [matching profile](compatibility-27634278.json) and a disposable solo site. Close the game before running Install.cmd. Use the combined bundle to switch between preview and public. The separate DirtyLib DLLs each require their own game build.
 
+The current staging4 source adds [stock Tipper support for Format 2 vehicles](sdk/TIPPER.md). A mod can register a cradle with moving latches, a cab switch or both. An optional [tailgate control](sdk/TIPPER.md#operate-the-stock-tailgate) follows the player's binding. Earlier ZIPs lack this API. See the [test record](VERIFICATION.md#format-2-tipper-cradles) for limits.
+
 The installer keeps the official Keemm4 4.1.3 loader on public and staging4. Upgrade older Keemm4 versions before installing on 27634278. Public still accepts the tested 4.1.1 and 4.1.2 builds. Without a loader the installer supplies the bundled version.dll.
 
 **Public 27535554.** Close Dirt Town, extract DirtyLib-v1-27535554-413.zip and run Install.cmd. The [manifest](compatibility-27535554.json) and [capability table](sdk/CAPABILITIES.md) cover the station, vehicle families, simulation, terrain, materials and live imports. The DLL verifies both game files and checks each native layout before use. Keep the revisions and saved-revisions folders with any save that uses live imports. Delivery, driving and reload passed on a disposable Valley site. Back up your saves before updating. See [verification](VERIFICATION.md) for test coverage. The older packages below require their original game builds.

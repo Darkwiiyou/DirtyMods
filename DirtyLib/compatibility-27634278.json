@@ -20,6 +20,7 @@
     "native-machine-offer-v1",
     "capability-status-v1",
     "controller-v1",
+    "format2-tipper-v1",
     "station-reconcile-v1",
     "observed-lifecycle-v1",
     "vehicle-instances-v1",

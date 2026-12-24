@@ -34,6 +34,7 @@ constexpr size_t gearTune=0xd50;
 constexpr unsigned char profileStack=0x8;
 constexpr uintptr_t vehicleTable=0x1e8e750, step=0x208f10;
 constexpr uintptr_t bucketTable=0x1e8dd50, toolTable=0x1e8f030, trailerTable=0x1e91590;
+constexpr uintptr_t tipperTable=0x1e920b0;
 constexpr size_t parent=0x1068;
 constexpr size_t definition=0x1d70, bodies=0x1d80, contacts=0xf80, controls=0xcf0;
 constexpr uintptr_t parseFolders=0x4a5470;

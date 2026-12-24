@@ -179,7 +179,11 @@ template<class T> void encodeRows(void* raw, Vector<T> rows) {
     } else memcpy(raw,&rows,sizeof rows);
 }
 Vector<VehicleItem> profileItems() {
+#ifdef DIRTYLIB_VEHICLE_FIXTURE
+    const auto registry=dirtyvehicles::fixtureRegistry;
+#else
     const auto registry=reinterpret_cast<const char*(*)()>(image+stationLayout->items)();
+#endif
     if (!registry) return {};
     Vector<VehicleItem> items{};
     return decodeRows(registry+stationLayout->itemsOffset,4096,items) ? items : Vector<VehicleItem>{};
@@ -381,6 +385,7 @@ extern "C" __declspec(dllexport) const DirtyVehicleApi* DirtyLib_GetVehicleAPI(u
 }
 #include "native_families.inl"
 #include "hooklift.inl"
+#include "native_tipper.h"
 
 extern "C" __declspec(dllexport) const DirtyMachineryApi* DirtyLib_GetMachineryAPI(uint32_t version) {
     using namespace machineryadapter;

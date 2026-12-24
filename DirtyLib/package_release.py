@@ -17,7 +17,7 @@ MARKERS = {"27345207": "latestHash", "27314317": "staging14317Hash", "27290801":
 STAGING3 = ("27397682", "27427751", "27535554", "27601761", "27634278")
 EXPORTS = {"DirtyLib_" + name for name in (
     "GetAPI", "GetControllerAPI", "GetCapabilityAPI", "GetSimulationAPI", "GetVehicleAPI", "GetTerrainAPI", "GetMaterialAPI", "GetMachineryAPI",
-    "GetRuntimeAPI", "GetObservedRuntimeAPI", "GetOutletAPI", "GetWheelOwnerV1", "RegisterMachineOfferV1",
+    "GetRuntimeAPI", "GetObservedRuntimeAPI", "GetOutletAPI", "GetWheelOwnerV1", "RegisterMachineOfferV1", "GetTipperAPI",
     "RegisterLargeLoaderV1", "RegisterHaulerV1", "RegisterHookliftV1", "RegisterTrailerOfferV1",
     "GetDiagnosticsAPI", "NativeFamilyVariantV1", "RequestDeliveryV1",
     "RegisterNativeFamilyV1", "DropStatusV1", "GetActionAPI", "RegisterModelPose", "ModelPoseOwner",

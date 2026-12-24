@@ -8,6 +8,34 @@ The official [Keemm4 4.1.3 player ZIP](https://github.com/veilednet/DirtTownModL
 
 Isolated startup with 4.1.3 on public 27535554 and staging4 27634278 registered both mods, the controller example, machinery and native family probes. The station applied a dozer offer and a price update and rejected a conflicting owner. Separate disposable installs preserved the loader and rejected modified copies. On 27634278 the combined installer also rolled back a failed switch from each tested 4.1.2 loader and restored each backup on public. The installer also kept 4.1.3, the settings and prior backups intact through a staging4 to public round trip.
 
+### Format 2 Tipper cradles
+
+The December 23 source adds [Tipper cradles](sdk/TIPPER.md) after the packaged preview. The [offline check](tests/core_27634278.cpp) matched the game and pack for build 27634278. It rejected a separate change to each of 25 code locations and six table entries in a copy of the image. Three checks cover the native tailgate test, lock change and physics read.
+
+The [vehicle test](tests/tipper_27634278.hpp) uses simulated physics calls. It covers a root body with a switch, a platform with folding and sliding latches, and two folding arms with a switch. None need wheels. It checks latch axes, competing carriers, a trailer ahead of the Tipper in the roster, mod and class conflicts, invalid poses, stale positions, tipping, release, recovery, removal in either order and joint cleanup. The public 27535554 build reports the service as unsupported.
+
+On December 23, two isolated solo runs used the same Tipper code with extra logging and test controls. The first run caught a brief release at the start of tipping. The test also placed bins too high on the two-axle trucks. The second run used shorter rails on those trucks, placed the bins closer to the bed and allowed 0.65 degrees of movement on the hooklifts. The folded arms moved up to 0.17 degrees during the manual tip, past the old 0.162 degree limit. Each test vehicle set its own limits.
+
+In the second run, a four-axle hooklift drove, turned, tipped an empty stock Tipper to 55.31 degrees and lowered it twice. It released only when the arm opened and left the bin on the ground. A two-axle platform with one latch drove, released and secured its bin twice. Both trucks kept their bins through recovery. The game, the vehicle links and the Tipper API agreed on every tick through tick 4110.
+
+The player locked a Tipper with a cab switch on a second two-axle platform, drove 20.80 m and unlocked it. The player also picked up a Tipper from the ground with another hooklift, drove 37.58 m, tipped to 55.31 degrees, lowered the bed and set the bin down. Each manual truck recorded one attachment and one release.
+
+A third isolated yard checked a loaded bin, two carriers within reach of one bin, towing with a bin attached, recovery and save reload. The 400 kN·m lift stalled with about 13.2 t of gravel. The 650 kN·m test lift reached 55 degrees with the gate locked. The two manual captures before the tailgate change both showed the gate locked, once with the bin attached and once with it released.
+
+The [tailgate tests](tests/tipper_27634278.hpp) cover the original v1 record, control name conflicts, lock and unlock, repeated input, seat and owner changes, missing or invalid input, pickup, release and a trailer ahead of the bin. They use a simulated cab and bin.
+
+In the live tailgate test, the manual LVSR recorded a gate press at tick 47461. The driver then extended the arm at ticks 47595 through 47671. At tick 48247 the stock Tipper showed the gate unlocked, the locking lip at -95 degrees and all 13,224 kg still aboard. The cradle had released the bin.
+
+The driver stowed the arm and secured the same bin again. All three follow-up captures showed the manual LVSR in slot 4 carrying `tipper_4` in slot 9. The other three gates stayed locked.
+
+| Tick | Manual Tipper | Gate angle | Load |
+| --- | --- | ---: | ---: |
+| 64845 | Level and unlocked | 0.77° | 13,224 kg |
+| 65482 | Tipping at 54.27° | 47.83° | 1,347 kg |
+| 66166 | Lowered and locked after the press at tick 66040 | 0.00° | 209 kg |
+
+The 650 kN·m test truck discharged 13,015 kg (98.4%) and relocked the gate. The tipping capture also showed 7,800 gravel grains outside containers. These captures confirm the live result. The automated check still lacks a locked baseline from before the first press in this run. Removal of a single machine while the site stays open still needs a live check. The Flower Hill results below predate this feature.
+
 ### Flower Hill after packaging
 
 The player reported a successful solo test with both mods and Keemm4 4.1.3. The game saved at tick 2723 and restored all 15 machine records. The player resumed in the delivered test hauler, which moved both before and after reload. The vehicle and diagnostics APIs agreed on contact and normal load in all 59 wheel samples. UpdateAnalyzer matched the Ctrl+F8 capture at tick 3175 to 27634278. It showed the player on foot and the delivered hauler in slot 14.

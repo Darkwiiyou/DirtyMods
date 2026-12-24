@@ -245,7 +245,7 @@ int cabToggle(DirtyVehicle handle,const char* control,int32_t* pressed){
     if(!available())return 0;
     if(!dirtymachinery::name(control)||!pressed)return -1;
     auto row=dirtyvehicles::resolve(handle);if(!row||!row->definition)return 0;
-    if(dirtyvehicles::currentProfile())return profile::toggle(*row,control,*pressed);
+    if(dirtyvehicles::currentProfile())return profile::toggle(row->machine,row->definition,control,*pressed);
     using namespace dirtymachinery;
     auto def=reinterpret_cast<char*>(row->definition),machine=reinterpret_cast<char*>(row->machine);
     const auto controls=field<Span<char>>(def,0x520);const auto values=field<Span<float>>(machine,0x10a0);

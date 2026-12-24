@@ -40,12 +40,12 @@ bool bind(const dirtyvehicles::Instance& row,const DirtyMachinerySpec& spec,int*
     }
     return true;
 }
-int toggle(const dirtyvehicles::Instance& row,const char* name,int32_t& pressed){
+int toggle(uintptr_t machine,uintptr_t definition,const char* name,int32_t& pressed){
     int i=-1;
     uintptr_t values[3]{};
     float value=0;
-    if(dirtyvehicles::cabChannel(row.definition,name,&i)<0||i<0||
-       !game::ReadArrayAt(row.machine+site3::values,values,4)||!values[0]||values[1]<values[0]||values[2]<values[1])return 0;
+    if(dirtyvehicles::cabChannel(definition,name,&i)<0||i<0||
+       !game::ReadArrayAt(machine+site3::values,values,4)||!values[0]||values[1]<values[0]||values[2]<values[1])return 0;
     const auto bytes=values[1]-values[0];
     if(bytes%sizeof(float)||bytes>256*sizeof(float)||size_t(i)>=bytes/sizeof(float)||
        !game::ReadAt(values[0]+sizeof(float)*i,value)||!std::isfinite(value))return 0;
@@ -78,13 +78,17 @@ int contact(const dirtyvehicles::Instance& row,int body,int32_t& touching){
 }
 
 bool positive(float v){return std::isfinite(v)&&v>0;}
-bool motionOf(uintptr_t manager,uint32_t id,uintptr_t& motion,float& inverse){
-    uintptr_t count=0,entries=0,body=0;
+bool bodyOf(uintptr_t manager,uint32_t id,uintptr_t& body){
+    uintptr_t count=0,entries=0;
     uint32_t found=0;
     const auto slot=id&0x7fffff;
     return id!=UINT32_MAX&&game::ReadAt(manager,count)&&slot<count&&
            game::ReadAt(manager+0x10,entries)&&entries&&game::ReadAt(entries+slot*sizeof(uintptr_t),body)&&
-           body&&!(body&1)&&game::ReadAt(body+0x80,found)&&found==id&&
+           body&&!(body&1)&&game::ReadAt(body+0x80,found)&&found==id;
+}
+bool motionOf(uintptr_t manager,uint32_t id,uintptr_t& motion,float& inverse){
+    uintptr_t body=0;
+    return bodyOf(manager,id,body)&&
            game::ReadAt(body+0x58,motion)&&motion&&game::ReadAt(motion+0x58,inverse)&&positive(inverse);
 }
 // Capture the unloaded tensor once. The definition can give moments, boxes

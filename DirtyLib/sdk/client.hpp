@@ -16,3 +16,14 @@ inline const DirtyApi* dirtyLib() {
     return api;
 }
 
+// Resolve optional v1 tables from the same DLL that supplied the core API.
+template<class Getter> inline const auto* dirtyLibExtensionV1(const char* name) {
+    auto core=dirtyLib();
+    HMODULE lib{};
+    if(core)GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              reinterpret_cast<LPCWSTR>(core),&lib);
+    auto get=lib ? reinterpret_cast<Getter>(GetProcAddress(lib,name)) : nullptr;
+    const auto* api=get ? get(1) : nullptr;
+    return api && api->size>=sizeof(*api) && api->version==1 ? api : nullptr;
+}
+

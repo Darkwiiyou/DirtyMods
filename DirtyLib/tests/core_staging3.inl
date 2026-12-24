@@ -97,6 +97,9 @@ void checkSiteImage(uintptr_t base) {
     const auto nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
     const auto method=*reinterpret_cast<const uintptr_t*>(base+site3::drawSlot);
     assert(method==base+site3::draw || method==nt->OptionalHeader.ImageBase+site3::draw);
+#ifdef DIRTYLIB_27634278
+    checkTipperImage(base,nt->OptionalHeader.ImageBase);
+#endif
     assert(!site3::savesMatch(imageCopy));
     check(savesChecks,site3::savesMatch);
     assert(site3::savesMatch(base));
