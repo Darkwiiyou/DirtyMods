@@ -42,7 +42,8 @@ bool Matches27634278(const game::Build& b, uintptr_t image, uintptr_t pointerBas
         {"machines", 0x1b130e4, b.machines, 4},
         {"classes", 0xcce78a, b.classes, 4},
         {"loadout_trucks", 0xf69de3, uint32_t(b.loadout_trucks), 1},
-        {"loadout", 0xf07dac, b.loadout, 4},
+        {"loadout owner", 0xf07d46, b.loadout >> 32, 4},
+        {"loadout", 0xf07d57, uint32_t(b.loadout), 4},
         {"controlled", 0xef4201, b.controlled, 4},
         {"local_player", 0xef455a, b.local_player, 4},
         {"owners", 0xef4554, b.owners, 4},
@@ -110,7 +111,7 @@ bool Matches27634278(const game::Build& b, uintptr_t image, uintptr_t pointerBas
         memcpy(&target, base + table + sizeof(target) * slot, sizeof(target));
         return target == pointerBase + rva;
     };
-    // Adjacent avatar fields have identical instruction shapes. Verify the key
+    // Adjacent configuration fields have identical instruction shapes. Verify the key
     // passed to the config reader as well as its destination displacement.
     auto namedField = [&](uintptr_t instruction, const char* key) {
         if (memcmp(base + instruction, "\x48\x8d\x15", 3)) return false;
@@ -120,7 +121,17 @@ bool Matches27634278(const game::Build& b, uintptr_t image, uintptr_t pointerBas
         const auto bytes = strlen(key) + 1;
         return text >= 0 && uint64_t(text) + bytes <= 0x224f000 && !memcmp(base+text,key,bytes);
     };
-    return namedField(0x2ce8d6, "power") &&
+    // Follow loadout.toml into its reader. The next config block is roads.toml.
+    return !memcmp(base + 0xf07d43, "\x49\x8b\x86", 3) &&
+           namedField(0xf07d4a, "loadout.toml") &&
+           !memcmp(base + 0xf07d54, "\x48\x8d\x98", 3) &&
+           !memcmp(base + 0xf07d60, "\x48\x89\xda\x48\x89\xf1\xe8\x75\xa4\x7b\xff", 11) &&
+           namedField(0x6c2239, "cruise_mps") &&
+           namedField(0x6c2283, "lat_accel") &&
+           namedField(0x6c229c, "brake_decel") &&
+           namedField(0x6c22ce, "idle_s") &&
+           namedField(0x6c2300, "settle_s") &&
+           namedField(0x2ce8d6, "power") &&
            namedField(0x655579, "walk.speed") &&
            namedField(0x65559f, "walk.run") &&
            namedField(0x6555fe, "walk.jump_speed") &&

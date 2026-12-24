@@ -18,5 +18,7 @@ build\creative_test.exe || exit /b 1
 cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Ithird_party\imgui tests\fly_test.cpp /Fobuild\fly_test.obj /Fe:build\fly_test.exe || exit /b 1
 build\fly_test.exe || exit /b 1
 cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Ithird_party\imgui tests\vehicle_test.cpp /Fobuild\vehicle_test.obj /Fe:build\vehicle_test.exe || exit /b 1
-build\vehicle_test.exe
+build\vehicle_test.exe || exit /b 1
+cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Ithird_party\imgui tests\loadout_test.cpp /Fobuild\loadout_test.obj /Fe:build\loadout_test.exe || exit /b 1
+build\loadout_test.exe
 exit /b %errorlevel%
