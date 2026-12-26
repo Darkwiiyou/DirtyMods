@@ -4,9 +4,9 @@ void checkSelection(uintptr_t base) {
     game::SetOfflineGameImage(base);
     assert(dirtycore::matchesImage(base) && game::Known());
     const auto& b = game::B();
-#if defined(DIRTYLIB_27601761) || defined(DIRTYLIB_27634278)
-    assert(b.core_only && !strcmp(b.id, expectedRevision) && !strcmp(b.branch, "staging4"));
-    assert(b.position_slot == 31 && b.ground == (steamBuild == 27634278 ? 0x1c48 : 0x3198) && b.machines == expectedMachines && b.material_stride == expectedStride);
+#if defined(DIRTYLIB_27601761) || defined(DIRTYLIB_27634278) || defined(DIRTYLIB_27678834)
+    assert(b.core_only && !strcmp(b.id, expectedRevision) && !strcmp(b.branch, steamBuild==27678834 ? "staging5" : "staging4"));
+    assert(b.position_slot == 31 && b.ground == (steamBuild == 27678834 ? 0x1b58 : steamBuild == 27634278 ? 0x1c48 : 0x3198) && b.machines == expectedMachines && b.material_stride == expectedStride);
 #else
     assert(b.core_only && !strcmp(b.id, expectedRevision) && !strcmp(b.branch, "staging3"));
     assert(b.position_slot == 30 && b.ground == (b.counted_arrays?0x3978:0x39D0) && b.machines == expectedMachines && b.material_stride == expectedStride);
@@ -85,6 +85,13 @@ void checkSiteImage(uintptr_t base) {
     assert(!site3::machineryMatch(imageCopy));
     check(machineryChecks,site3::machineryMatch);
     assert(site3::machineryMatch(base));
+#ifdef DIRTYLIB_27678834
+    constexpr uintptr_t gearChecks[]={site3::gearFinish,site3::gearAssemble,site3::gearFinishReturn-5,
+                                      0x21a609,site3::gearAssembleReturn-5};
+    assert(machineryadapter::profileGearMatches(base));
+    check(gearChecks,machineryadapter::profileGearMatches);
+    puts("PASS staging5 running gear entries and callers, rejected changed signatures");
+#endif
     assert(!site3::transfersMatch(imageCopy));
     check(grainsChecks,site3::transfersMatch);
     assert(site3::transfersMatch(base));
@@ -210,7 +217,7 @@ void checkServices() {
     assert(!api->axis("Test", "rover", "lift", 1));
     assert(DirtyLib_GetSimulationAPI(1)->publish(&spec) == DSIM_UNSUPPORTED);
     assert(!nativeReady && !dirtyvehicles::staging && !runningGearReady && !drops::enabled());
-#if defined(DIRTYLIB_27535554) || defined(DIRTYLIB_27601761) || defined(DIRTYLIB_27634278)
+#if defined(DIRTYLIB_27535554) || defined(DIRTYLIB_27601761) || defined(DIRTYLIB_27634278) || defined(DIRTYLIB_27678834)
     stationTest::countedService(api);
     stationLayout=&stationStaging3;
 #endif

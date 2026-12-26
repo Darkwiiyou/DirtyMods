@@ -15,10 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def prepare(source, hauler, work):
     digest = hashlib.sha256((source/"dirttown.exe").read_bytes()).hexdigest()
-    builds = [b for b in ("27535554","27601761","27634278")
+    builds = [b for b in ("27535554","27601761","27634278","27678834")
               if json.loads((ROOT/f"DirtyLib/compatibility-{b}.json").read_bytes())["exe_sha256"] == digest]
     if len(builds) != 1:
-        raise ValueError("Expected a supported public or staging4 game")
+        raise ValueError("Expected a supported public, staging4 or staging5 game")
     build = builds[0]
     work.mkdir(parents=True, exist_ok=False)
     stage = work/"game"

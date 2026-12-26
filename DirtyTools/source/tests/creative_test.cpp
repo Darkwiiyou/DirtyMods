@@ -1,6 +1,7 @@
 #include "../src/features/creative_objects.h"
 #include "../src/staging_27535554.h"
 #include "../src/staging_27634278.h"
+#include "../src/staging_27678834.h"
 #include "../src/staging_27601761.h"
 #include <cassert>
 #include <cstdio>
@@ -263,6 +264,15 @@ int main(){
     const auto authoredEnd=site.queue.end;
     const game::Vec3 hit{253.6,20,185.7};
     creative::Edit edit{};
+    uintptr_t task=1;
+    site.worker=uintptr_t(&task);
+    b.indirect_rebuild=kStaging27678834.indirect_rebuild;
+    assert(!creative::rebuildIdle());
+    task=0;
+    assert(creative::rebuildIdle());
+    b.indirect_rebuild=false;
+    assert(!creative::rebuildIdle());
+    site.worker=0;
     site.busy=1;
     creative::scheduleEdit(edit,creative::Object::Tree,2,2,hit);
     assert(!edit.row && site.queue.end==authoredEnd);
@@ -286,7 +296,7 @@ int main(){
     b.machines=offsetof(Site,slots);site.slots=slots;
     b.classes=offsetof(Site,classes);
     b.can_spawn.rva=uintptr_t(can);b.creative_deliver.rva=uintptr_t(deliver);b.place_at.rva=1;
-    for (const auto& build : {kStaging27535554,kStaging27601761,kStaging27634278}) {
+    for (const auto& build : {kStaging27535554,kStaging27601761,kStaging27634278,kStaging27678834}) {
         b.counted_arrays=build.counted_arrays;
         b.class_id_cstr=build.class_id_cstr;
         stockClass="pipe";
@@ -318,5 +328,5 @@ int main(){
     b.counted_arrays=false;
     b.class_id_cstr=false;
     testExistingObjects();
-    std::puts("Simulated Creative: scheduled 2x tree, busy site, tick lifecycle, foreign rows, 9 shop items on public and staging4, fresh/reused slots, wrong class, refusal and delivery fallback passed.");
+    std::puts("Simulated Creative: scheduled 2x tree, busy site, tick lifecycle, foreign rows, 9 shop items on public, staging4 and staging5, fresh/reused slots, wrong class, refusal and delivery fallback passed.");
 }

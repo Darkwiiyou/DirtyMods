@@ -434,7 +434,7 @@ int main(){
     for(auto m:{first.data(),second.data()}){
         writeAt(m,0,image+site3::vehicleTable);
         vectorAt(m,0xf8,hubs,2);
-        if constexpr (site3::staging4) {
+        if constexpr (site3::staging4 || site3::staging5) {
             vectorAt(m,0x128,unrelated.data(),2);
             vectorAt(m,0x290,loads.data(),2);
         } else vectorAt(m,0x128,loads.data(),2);

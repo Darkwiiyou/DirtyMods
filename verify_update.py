@@ -17,12 +17,14 @@ LIB = ROOT / "DirtyLib"
 LOADER = "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa"
 KEEMM4_411 = "3ad0bb31947b55f476c6eabcd5f6602eff4c67bf9755de553e7d7df5ffc9a6e2"
 KEEMM4_413 = "8644110b2c2bf70017ff7fbdc14aa35725b72333f4fe1a57089bb5d1ddf0a838"
+KEEMM4_414 = "654b66434c0940d0836647f8587c039e4a313e0e0385ac08ba9a03b46e0df013"
 KEEMM4_NEW = {
+    KEEMM4_414: "4.1.4 release",
     KEEMM4_413: "4.1.3 release",
     "6a347e93665b48f16bfae26ba46e0cfb2f7f35e6eaa847acc364a769122e3f79": "4.1.2 release",
     "62f6c7e598644d4ec80fc8b1bbc006fee50a61df194917f8f6a9968bcab6863b": "4.1.2 local",
 }
-PUBLIC_REFRESH = "DirtyLib-v1-27535554-413.zip"
+OTHER_BUILDS = ("27535554", "27634278")
 
 
 def digest(path):
@@ -74,16 +76,20 @@ def compare(current, previous):
     return "\n".join(lines)
 
 
-def check_public_package(work):
-    """Keep the old public ZIP as the upgrade fixture and verify the new SDK package separately."""
-    archive = RELEASES / PUBLIC_REFRESH
-    folder = work / "public refresh"
+def check_library(build, work):
+    """Check the new installer separately from each previous release used for upgrades."""
+    archive = RELEASES / f"DirtyLib-v1-{build}-414.zip"
+    folder = work / f"library-{build}"
     payload = inspect_zip(archive, "DirtyLib", folder)
-    for name in ("Install-DirtyLib.ps1", "compatibility-27535554.json"):
-        require((folder/name).read_text() == (LIB/name).read_text(), f"Unexpected public {name}")
-    require(json.loads((folder/"mods/DirtyLib/compatibility.json").read_bytes()) ==
-            json.loads((LIB/"compatibility-27535554.json").read_bytes()), "Wrong public profile")
-    return digest(archive), payload
+    profile = json.loads((LIB / f"compatibility-{build}.json").read_bytes())
+    require((folder/"Install-DirtyLib.ps1").read_text() == (LIB/"Install-DirtyLib.ps1").read_text(),
+            f"Unexpected DirtyLib installer for {build}")
+    require(json.loads((folder/"mods/DirtyLib/compatibility.json").read_bytes()) == profile,
+            f"Wrong profile for {build}")
+    old = json.loads((RELEASES / f"verified-packages-{build}.json").read_bytes())
+    require(old["game"] == {"dirttown.exe": profile["exe_sha256"], "data.pack": profile["pack_sha256"]},
+            f"Game hashes changed for {build}")
+    return {"sha256": digest(archive), "runtime": payload}
 
 
 def verify(game, build, work):
@@ -117,14 +123,14 @@ def verify(game, build, work):
         print("PASS install", " then ".join(order), flush=True)
     report = {"build": build, "game": files, "runtime": manifests,
               "zip_sha256": {name: digest(path) for name, path in packages.items()}}
-    if build == "27634278":
-        report["public_dirtylib_sha256"], report["public_dirtylib_runtime"] = check_public_package(work)
+    if build == "27678834":
+        report["other_libraries"] = {key: check_library(key, work) for key in OTHER_BUILDS}
     return report
 
 
 def check_existing_loader(game, report, work, loader, combined, public_game=None):
     expected_loader = digest(loader)
-    require(expected_loader == KEEMM4_411 or expected_loader in KEEMM4_NEW, "Expected Keemm4 4.1.1, 4.1.2 or 4.1.3")
+    require(expected_loader == KEEMM4_411 or expected_loader in KEEMM4_NEW, "Expected Keemm4 4.1.1, 4.1.2, 4.1.3 or 4.1.4")
     version = KEEMM4_NEW.get(expected_loader, "4.1.1")
     stage = work / f"existing loader {version} {report['build']}"
     stage.mkdir()
@@ -133,8 +139,9 @@ def check_existing_loader(game, report, work, loader, combined, public_game=None
     installed = stage / "version.dll"
     command = ("cmd.exe", "/d", "/c", r".\Install.cmd", "-GameDirectory", str(stage))
     cases = {work / name: [name] for name in report["runtime"]}
-    if report["build"] == "27535554" and (work / "public refresh").exists():
-        cases[work / "public refresh"] = cases.pop(work / "DirtyLib")
+    alternate = work / f"library-{report['build']}"
+    if alternate.exists():
+        cases[alternate] = cases.pop(work / "DirtyLib")
     if combined:
         cases[work / "combined installer"] = list(report["runtime"])
     for installer, mods in cases.items():
@@ -152,13 +159,13 @@ def check_existing_loader(game, report, work, loader, combined, public_game=None
         shutil.copyfile(loader, installed)
         os.utime(installed, (1000000000, 1000000000))
         stamp = installed.stat().st_mtime_ns
-        if expected_loader != KEEMM4_413 and report["build"] == "27634278":
+        if report["build"] == "27678834" or (expected_loader not in (KEEMM4_413, KEEMM4_414) and report["build"] == "27634278"):
             blocked = subprocess.run(command, cwd=installer, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             require(blocked.returncode and b"UseBundledLoader" in blocked.stdout and
                     digest(installed) == expected_loader and installed.stat().st_mtime_ns == stamp and
                     not (stage / "mods").exists(), "Unsupported Keemm4 combination was not blocked cleanly")
-            print("PASS staging4 preserved incompatible loader and rejected modified DLL:", installer.name)
+            print("PASS staging preserved incompatible loader and rejected modified DLL:", installer.name)
             if installer.name != "combined installer":
                 continue
 
@@ -178,15 +185,15 @@ def check_existing_loader(game, report, work, loader, combined, public_game=None
                     shutil.copyfile(public_game / name, stage / name)
                 run(installer, *command, "-RestoreKeemm4")
                 require(digest(installed) == expected_loader and not backup.exists(), "Public loader restore failed")
-                print("PASS Keemm4 rollback, staging4 switch and public restore")
+                print("PASS Keemm4 rollback, staging switch and public restore")
             continue
-        if expected_loader == KEEMM4_413 and installer.name == "combined installer":
+        if expected_loader in (KEEMM4_413, KEEMM4_414) and installer.name == "combined installer":
             switch = "-UseBundledLoader" if report["build"] == "27634278" else "-RestoreKeemm4"
             denied = subprocess.run((*command, switch), cwd=installer, stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             require(denied.returncode and b"without loader switches" in denied.stdout and
                     digest(installed) == expected_loader and not (stage / "mods").exists(),
-                    "A legacy loader switch affected 4.1.3")
+                    "A legacy loader switch affected a compatible loader")
         run(installer, *command)
         require(digest(installed) == expected_loader and installed.stat().st_mtime_ns == stamp
                 and not list(stage.glob("version.dll.*")), "Existing loader was modified or backed up")
@@ -208,14 +215,12 @@ def bundle(game, report, work):
     installer = work / "combined installer"
     paths = [ROOT / "Install.cmd", RELEASES / "Install-Both.ps1", manifest,
              RELEASES / f"DirtyLib-v1-{build}.zip", RELEASES / f"DirtyTools-{build}.zip"]
-    if build == "27634278":
-        public = RELEASES / "verified-packages-27535554.json"
-        paths.append(public)
+    if build == "27678834":
+        for key in OTHER_BUILDS:
+            paths.extend([RELEASES / f"verified-packages-{key}.json", RELEASES / f"DirtyLib-v1-{key}-414.zip"])
     with ZipFile(output, "w") as archive:
         for path in paths:
             archive.write(path, path.relative_to(ROOT))
-        if build == "27634278":
-            archive.write(RELEASES / PUBLIC_REFRESH, "Releases/" + PUBLIC_REFRESH)
     with ZipFile(output) as archive:
         archive.extractall(installer)
 
@@ -266,7 +271,7 @@ def check_switch(public_game, preview_game, preview, work):
         run(extracted, *command)
     settings = stage / "mods/DirtyTools/DirtyTools.ini"
     settings.write_bytes(b"keep settings")
-    public["runtime"]["DirtyLib"] = preview["public_dirtylib_runtime"]
+    public["runtime"]["DirtyLib"] = preview["other_libraries"]["27535554"]["runtime"]
     for source, target in ((preview_game, preview), (public_game, public)):
         for name in target["game"]:
             shutil.copyfile(source / name, stage / name)
@@ -275,7 +280,7 @@ def check_switch(public_game, preview_game, preview, work):
             for path, expected in group.items():
                 require(digest(stage / path) == expected, f"Branch switch mismatch: {path}")
         require(settings.read_bytes() == b"keep settings", "Branch switch lost settings")
-    print("PASS released public upgrade to staging4 and return to public")
+    print("PASS released public upgrade to staging5 and return to public")
 
 
 def main():
@@ -286,11 +291,11 @@ def main():
     parser.add_argument("--examples", type=Path, default=ROOT.parent / "dirt-town-official-format2/examples")
     parser.add_argument("--fleet", type=Path, help="Directory of installed Format 2 mod profiles")
     parser.add_argument("--bundle", action="store_true", help="Test and package the root installer for both mods")
-    parser.add_argument("--keemm4-loader", type=Path, action="append", default=[], help="Test 4.1.1, 4.1.2 or 4.1.3 version.dll, repeat for each build")
-    parser.add_argument("--public-game", type=Path, help="Check a public to staging4 to public upgrade with --bundle")
+    parser.add_argument("--keemm4-loader", type=Path, action="append", default=[], help="Test 4.1.1, 4.1.2, 4.1.3 or 4.1.4 version.dll, repeat for each build")
+    parser.add_argument("--public-game", type=Path, help="Check a public to staging5 to public upgrade with --bundle")
     args = parser.parse_args()
-    if args.public_game and (not args.bundle or args.build != 27634278):
-        parser.error("--public-game requires --bundle and staging4 build 27634278")
+    if args.public_game and (not args.bundle or args.build != 27678834):
+        parser.error("--public-game requires --bundle and staging5 build 27678834")
     build = str(args.build)
     TEMP.mkdir(exist_ok=True)
     prior = json.loads(args.previous.read_bytes()) if args.previous else None
@@ -325,7 +330,7 @@ def main():
             check_existing_loader(args.game.resolve(), result, work, loader.resolve(), args.bundle, args.public_game)
             if args.public_game:
                 public = json.loads((RELEASES / "verified-packages-27535554.json").read_bytes())
-                public["runtime"]["DirtyLib"] = result["public_dirtylib_runtime"]
+                public["runtime"]["DirtyLib"] = result["other_libraries"]["27535554"]["runtime"]
                 public["runtime"]["DirtyTools"] = result["runtime"]["DirtyTools"]
                 check_existing_loader(args.public_game.resolve(), public, work, loader.resolve(), args.bundle)
     if prior:

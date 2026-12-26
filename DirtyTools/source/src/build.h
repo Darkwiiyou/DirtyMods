@@ -84,6 +84,7 @@ namespace game {
         bool compact_edits = false;
         uintptr_t tree_stride = 0x2e0, tree_root = 0xc0, tree_standing = 0xe0, tree_body = 0x2c4;
         bool player_interlock = false;
+        bool indirect_rebuild = false;
         uintptr_t rain = 0; // Separate weather object on 27634278.
     };
 

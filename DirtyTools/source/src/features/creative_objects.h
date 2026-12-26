@@ -85,9 +85,9 @@ inline int speciesKind(int id) {
     return -1;
 }
 inline bool editReady() {
-    uintptr_t worker=0; unsigned char busy=1;
+    unsigned char busy=1;
     const auto& b=game::B();
-    return game::OnMainThread() && game::Read(b.creative_rebuild,worker) && !worker &&
+    return game::OnMainThread() && rebuildIdle() &&
            game::Read(b.creative_busy,busy) && !busy;
 }
 enum class TreeRemoval { Refused, Removed, Unconfirmed };

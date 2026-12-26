@@ -32,6 +32,7 @@ def check(game, work, tools, adapters=False, keemm4=None, controller=None):
         shutil.copyfile(keemm4,loader)
         expected = hashlib.sha256(loader.read_bytes()).hexdigest()
         if expected not in {
+            "654b66434c0940d0836647f8587c039e4a313e0e0385ac08ba9a03b46e0df013",
             "8644110b2c2bf70017ff7fbdc14aa35725b72333f4fe1a57089bb5d1ddf0a838",
             "6a347e93665b48f16bfae26ba46e0cfb2f7f35e6eaa847acc364a769122e3f79",
             "62f6c7e598644d4ec80fc8b1bbc006fee50a61df194917f8f6a9968bcab6863b",
@@ -97,9 +98,11 @@ def check(game, work, tools, adapters=False, keemm4=None, controller=None):
         for mod in required:
             if not any("code mod loaded:" in line and line.endswith(f"/{mod}/{mod}.dll") for line in log.splitlines()):
                 raise RuntimeError(f"Keemm4 did not load {mod}")
-        if tools and "full DirtyTools runtime selected" not in (work/"TMP/DirtyTools.log").read_text(errors="replace"):
-            raise RuntimeError("DirtyTools did not select the full runtime")
         print("PASS Keemm4 loaded", ", ".join(required))
+    if tools:
+        if "full DirtyTools runtime selected" not in (work/"TMP/DirtyTools.log").read_text(errors="replace"):
+            raise RuntimeError("DirtyTools did not select the full runtime")
+        print("PASS full DirtyTools runtime")
     if controller:
         print("PASS controller API, XInput backend, slot queries and example action registration")
     if adapters:
@@ -112,7 +115,7 @@ if __name__=="__main__":
     parser.add_argument("game",type=Path)
     parser.add_argument("--with-tools",action="store_true")
     parser.add_argument("--adapters",action="store_true",help="require native and machinery registrations")
-    parser.add_argument("--keemm4-loader",type=Path,help="Start with a verified 4.1.2 or 4.1.3 version.dll in the isolated game")
+    parser.add_argument("--keemm4-loader",type=Path,help="Start with a verified 4.1.2, 4.1.3 or 4.1.4 version.dll in the isolated game")
     parser.add_argument("--controller-example",type=Path,help="Load the example DLL and check its action without vibrating a pad")
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="station-") as folder:

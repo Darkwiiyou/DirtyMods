@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 LOADER = "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa"
 MARKERS = {"27345207": "latestHash", "27314317": "staging14317Hash", "27290801": "stationOnlyHash", None: "expected"}
-STAGING3 = ("27397682", "27427751", "27535554", "27601761", "27634278")
+STAGING3 = ("27397682", "27427751", "27535554", "27601761", "27634278", "27678834")
 EXPORTS = {"DirtyLib_" + name for name in (
     "GetAPI", "GetControllerAPI", "GetCapabilityAPI", "GetSimulationAPI", "GetVehicleAPI", "GetTerrainAPI", "GetMaterialAPI", "GetMachineryAPI",
     "GetRuntimeAPI", "GetObservedRuntimeAPI", "GetOutletAPI", "GetWheelOwnerV1", "RegisterMachineOfferV1",

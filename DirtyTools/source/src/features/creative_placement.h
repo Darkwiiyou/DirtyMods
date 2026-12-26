@@ -5,6 +5,16 @@
 #include <iterator>
 
 namespace creative {
+// Staging5 checks the first pointer of the rebuild state when it exists.
+inline bool rebuildIdle() {
+    const auto& b=game::B();
+    uintptr_t worker=0;
+    if (!game::Read(b.creative_rebuild,worker)) return false;
+    if (!worker) return true;
+    uintptr_t task=0;
+    return b.indirect_rebuild && game::ReadAt(worker,task) && !task;
+}
+
 // Compare occupied bytes so vector reallocation alone cannot report a placement.
 inline bool readSchedule(uintptr_t offset, Schedule& rows) {
     const auto& b=game::B();
@@ -36,11 +46,10 @@ inline const char* scheduleEdit(Edit& pending, Object object, int kind, float si
     if (!init || !destroy || !append || !game::Fn(b.creative_reader)) return "Site scheduling unavailable.";
     unsigned char mode = 1, busy = 1;
     int now = -1;
-    uintptr_t worker = 0;
     Schedule rows{};
     if (!game::Read(0, mode) || mode || !game::Read(b.creative_tick, now) || !nextTick(now))
         return "Site simulation is unavailable.";
-    if (!game::Read(b.creative_rebuild, worker) || worker || !game::Read(b.creative_busy, busy) || busy)
+    if (!rebuildIdle() || !game::Read(b.creative_busy, busy) || busy)
         return "Site rebuild in progress.";
     if (!readSchedule(b.creative_schedule, rows) ||
         (rows.end-rows.begin)/editStride(b.compact_edits) >= 65536) return "Site edit schedule unavailable.";

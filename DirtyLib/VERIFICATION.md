@@ -1,5 +1,9 @@
 # DirtyLib v1 verification
 
+## Staging5 27678834
+
+Revision b9b1e6c63227 uses a [separate station profile](compatibility-27678834.json). The offline core test checks the paired game files, service selection, code signatures and rejection paths. The session fixtures check the new account, loadout, weather, rain and belt owners, invalid pointers and a counted roster. Both Keemm4 4.1.3 and 4.1.4 logged that native plugins were skipped during isolated launches. Test the bundled loader on a disposable solo site before using an existing save. Check ordering, delivery, attachment mounting, seated driving, controls and a save/reload cycle.
+
 ## Staging4 27634278
 
 The December 23 profile uses revision 778e4f870e24. See [the paired game hashes](compatibility-27634278.json). The session fixtures exercise the new pointer owners, account changes, missing accounts and counted rosters. The F8 export still reads wheel load at +0x290. Previous player results apply only to the listed builds.

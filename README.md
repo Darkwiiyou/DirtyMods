@@ -1,6 +1,16 @@
 # DirtyMods
 
-## Dirt Town staging4 27634278 and public 27535554
+## Staging5 27678834 prerelease
+
+**I haven't tested this update in-game yet.** Back up your saves and use a new solo site for testing.
+
+[Download the staging5 prerelease for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27678834-r1/DirtyMods-27678834.zip) and extract it into a fresh folder. The combined installer selects DirtyLib for staging5, staging4 27634278 or public 27535554. DirtyTools covers all three builds. This update adapts weather, Sell trucks, Creative objects, station listings and vehicle registration to staging5.
+
+**Keemm4 users on staging5** should close Dirt Town and run `.\Install.cmd -UseBundledLoader` in the extracted prerelease. Keemm4 4.1.3 and 4.1.4 skipped native plugins in staging5 tests. The command backs up the recognized loader beside the game and disables Keemm4 features while the bundled loader is active. After switching back to public in Steam, run `.\Install.cmd -RestoreKeemm4` to recover the original loader. Without an existing loader, run `Install.cmd` normally.
+
+The isolated game loaded both mods and registered a test hauler. Please use a new solo site for the [staging5 gameplay checks](DirtyTools/source/tests/staging-27678834.md).
+
+## Stable release for staging4 27634278 and public 27535554
 
 **[Download DirtyMods for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27634278-r2/DirtyMods-27634278.zip)** to get both mods. Extract the ZIP, close Dirt Town and run **Install.cmd**. Run it again after switching Steam branches.
 
@@ -20,8 +30,8 @@ On 27634278, a Flower Hill solo session with Keemm4 4.1.3 confirmed pipe placeme
 
 | Mod | What it adds | Default key | Steam builds |
 | --- | --- | --- | --- |
-| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **F6** | 27634278 (staging4, solo tested), 27601761 (previous staging4), 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
-| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game â†’ Keys** when present | 27634278 (staging4, solo tested), 27601761 (previous staging4), 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
+| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **F6** | 27678834 (staging5, gameplay checks pending), 27634278 (staging4, solo tested), 27601761 (previous staging4), 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
+| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27678834 (staging5, gameplay checks pending), 27634278 (staging4, solo tested), 27601761 (previous staging4), 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
 
 ## Steam staging3 27427751
 
@@ -36,10 +46,12 @@ Use the tested [DirtyLib](Releases/DirtyLib-v1-27397682.zip) and [DirtyTools](Re
 Run the native build checks, [the session scan test](tests/check_session.cmd) and UpdateAnalyzer first. The session test checks that both mods skip invalid vehicle lists during menu previews. Before asking for a drive, run [verify_update.py](verify_update.py) on the new local packages with Python 3.11 or later. Supply the game folder and build number.
 
 ~~~powershell
-python -B .\verify_update.py "$game" "$build" --previous .\Releases\verified-packages-27535554.json
+python -B .\verify_update.py "$game" "$build" --previous .\Releases\verified-packages-27634278.json
 ~~~
 
-Place both individual release ZIPs in the Releases folder before verifying. The script checks the game files, both ZIPs, official profiles, SDK tests and both install orders in a temporary folder. For 27634278, keep the published public DirtyLib archive and its verification report in Releases. The branch switch test also needs the original DirtyTools-27535554.zip from the [public r2 release](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27535554-r2). Add `--bundle --public-game "<public game folder>"` to test rollback and repeat installations and build the combined ZIP from the verified packages. Repeat `--keemm4-loader "path/to/version.dll"` for the 4.1.1, 4.1.2 and 4.1.3 DLLs to check preservation, switching and rejection of modified copies. Build the new public package separately with --output-dir and place it in Releases as DirtyLib-v1-27535554-413.zip. Preserve the old ZIP as the upgrade fixture. Use `--fleet <directory>` to include the test yard's mod profiles. It never starts the game. Keep the previous report until the new packages pass.
+For 27678834, put the two staging5 ZIPs in Releases. Build the other DirtyLib packages separately with --output-dir and copy them to Releases as DirtyLib-v1-27535554-414.zip and DirtyLib-v1-27634278-414.zip. Keep both previous verification reports and the original DirtyLib and DirtyTools ZIPs from the [public r2 release](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27535554-r2) for the upgrade test.
+
+The first pass checks the game files, packages, official profiles, SDK tests and both install orders in a temporary folder. Review the generated report in the sibling temp folder and copy it to Releases. Repeat with `--bundle --public-game "<public game folder>"` to build and test the combined ZIP, rollback and branch switching. Repeat `--keemm4-loader "path/to/version.dll"` for versions 4.1.1 through 4.1.4 to test backup, restoration and rejection of modified copies. Use `--fleet <directory>` to include the test yard's mod profiles. This script never launches Dirt Town.
 
 Compare the installed files and the game separately from the ZIPs. Group affected controls, machines and one save and reload in a single yard visit. A change to a document or an offline checker alone needs no drive. A different game build still needs a compatibility review. The strict release report stays tied to the exact tested ZIP.
 
@@ -57,7 +69,7 @@ Older builds still have matching ZIPs under Releases. **27290801** DirtyLib cove
 
 The combined ZIP works offline. If you downloaded the repository instead, its root **Install.cmd** uses the individual ZIPs in Releases or downloads missing ones from GitHub. It verifies both SHA-256 hashes before installation.
 
-If the installer asks for the game folder, right-click Dirt Town in Steam and select **Manage â†’ Browse local files**. Open PowerShell in the extracted mod folder and supply the path Steam opened.
+If the installer asks for the game folder, right-click Dirt Town in Steam and select **Manage → Browse local files**. Open PowerShell in the extracted mod folder and supply the path Steam opened.
 
 ```powershell
 .\Install.cmd -GameDirectory "D:\SteamLibrary\steamapps\common\Dirt Town"
@@ -65,7 +77,7 @@ If the installer asks for the game folder, right-click Dirt Town in Steam and se
 
 ### Keemm4's Dirt Town Mod Loader
 
-**4.1.3** works on public and staging4. Keep the official version.dll in place and run **Install.cmd** normally. All installers check the [exact loader hash](DirtyLib/VERIFICATION.md).
+**4.1.3** works on public and staging4. The staging5 prerelease also recognizes **4.1.4** on these two builds. For staging5 itself, follow the loader switch instructions above. Keep the official version.dll in place and run **Install.cmd** normally. All installers check the [exact loader hash](DirtyLib/VERIFICATION.md).
 
 **4.1.1 and 4.1.2** still work on public. For 27634278, close Dirt Town and install [the 4.1.3 player ZIP](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.3). Alternatively run .\Install.cmd -UseBundledLoader from the combined package to back up the older loader. This disables Keemm4 features. After switching to public, .\Install.cmd -RestoreKeemm4 restores the backup.
 
@@ -85,8 +97,8 @@ Load a local site and press **F6** to open the menu. Open **Hotkeys** to change 
 | Turn a seated machine in flight | Q / E |
 | Teleport to the ground under the crosshair | F2 |
 | Jump forward | F4 |
-| Save or recall a position | Move â†’ Teleport |
-| Pick a destination on the map | World â†’ Map |
+| Save or recall a position | Move → Teleport |
+| Pick a destination on the map | World → Map |
 
 **Esc** closes DirtyTools. While assigning a hotkey, the first Esc cancels the assignment. With DirtyTools open on a site, press **Backtick** (the key below Esc on a US keyboard) to look around. Press it again to return to the cursor. This works on foot, in a machine, and while flying. The menu and toolbars show your current binding. Select **Hotkeys** to change it.
 
@@ -101,19 +113,19 @@ Open **F6 > Earthworks** on a local site or as host. Choose a brush and scroll t
 | Spread | Push exposed material outwards within the circle while preserving its volume. |
 | Excavate | Choose **All** to cut through successive layers, or choose one material to stop at a different layer. Adjust the density to change the cutting rate. |
 | Flatten / Grade | Flatten cuts or fills to the height where the hold began. Grade follows the selected grade sticks. |
-| Rain | Hold the left button to release loose grains from 1â€“40 m. The blue footprint shows the landing area. **Mix two materials** sets the second materialâ€™s share by loose volume. The rate and per-hold mass limit apply to the whole mix. |
+| Rain | Hold the left button to release loose grains from 1–40 m. The blue footprint shows the landing area. **Mix two materials** sets the second material’s share by loose volume. The rate and per-hold mass limit apply to the whole mix. |
 | Replace | Choose the source and destination materials. Replace converts the full matching surface layer and preserves ground height. |
 | Restore | Pause over the ground for the preview. Green areas rise, amber areas lower, and blue indicates a layer change. Click or press Enter to restore, or drag to paint. For large brushes, keep the canvas open after release until the queued work finishes. |
 
 ### Creative, HUD and shop
 
-On a local site, step out of the cab and open **Creative â†’ Shop materials** to place a pipe or attachment. Choose **Pick placement on ground**, hold R and move the mouse to rotate, then click to confirm. Right-click cancels placement. The station checks delivery space and limits. Trees and boulders use the same ground picker. **World â†’ Rocks** lets you move, break or remove individual rocks.
+On a local site, step out of the cab and open **Creative → Shop materials** to place a pipe or attachment. Choose **Pick placement on ground**, hold R and move the mouse to rotate, then click to confirm. Right-click cancels placement. The station checks delivery space and limits. Trees and boulders use the same ground picker. **World → Rocks** lets you move, break or remove individual rocks.
 
 Under **Creative > Trees**, choose **Move an existing tree** or **Delete an existing tree** and click the ground at its trunk. To move it, click clear ground at the destination. The tool replants a standing pine, birch or oak with its original size and orientation. To delete a tree, check its outline and click **Confirm deletion**.
 
 To remove a delivered pipe, bucket, fork attachment, breaker or claw, step out of the cab and choose **Shop materials > Delete an existing shop item**. Click the item, check the selection, then confirm. Right-click cancels before confirmation.
 
-Use **Game â†’ HUD** to position the speed display. The + and âˆ’ buttons move it one pixel, and right-clicking a slider centres that axis. The **Shop** page controls the live catalogue and the catalogue used at next startup. With DirtyLib installed, **Game â†’ Keys â†’ Open DirtyLib mod settings** opens its shared menu.
+Use **Game → HUD** to position the speed display. The + and − buttons move it one pixel, and right-clicking a slider centres that axis. The **Shop** page controls the live catalogue and the catalogue used at next startup. With DirtyLib installed, **Game → Keys → Open DirtyLib mod settings** opens its shared menu.
 
 </details>
 
@@ -177,15 +189,15 @@ The ZIP is written under `Releases/`. Run `source\tests\run.bat` with the local 
 Install Visual Studio with Desktop development with C++ and Python 3. From the `DirtyLib/` source folder, copy `version.dll` and `src/dt10_rig.inc` from the matching DirtyLib release ZIP to the same relative paths. The latter is the generated DT10 track geometry table. Run the following commands.
 
 ```powershell
-$env:DIRTYLIB_STAGING_BUILD = "27634278"
+$env:DIRTYLIB_STAGING_BUILD = "27678834"
 .\Build.cmd
-python package_release.py --station-27634278 --game "D:\SteamLibrary\steamapps\common\Dirt Town"
+python package_release.py --station-27678834 --game "D:\SteamLibrary\steamapps\common\Dirt Town"
 ```
 
-For public, use 27535554 in both commands, add --output-dir build/public to the packaging command and point `--game` at the matching game folder. The build also checks simulation events, machinery, material transfers and diagnostics. Packaging writes the installable ZIP under `Releases/`. [SDK guide](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/DEVELOPING.md) Â· [Vehicle SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/VEHICLES.md) Â· [Terrain SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/TERRAIN.md)
+For public or staging4, use 27535554 or 27634278 in both commands, add --output-dir build/previous to the packaging command and point `--game` at the matching game folder. The build also checks simulation events, machinery, material transfers and diagnostics. Packaging writes the installable ZIP under `Releases/`. [SDK guide](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/DEVELOPING.md) · [Vehicle SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/VEHICLES.md) · [Terrain SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/TERRAIN.md)
 
 </details>
 
 ## Credits
 
-The original Dirt Town Trainer is by keemm4 on Nexus Mods. DirtyTools includes MIT-licensed code from veilednetâ€™s trainer and Dear ImGui. Both license notices ship with the mod. [Original mod on Nexus Mods](https://www.nexusmods.com/dirttown/mods/66) Â· [Upstream trainer source](https://github.com/veilednet/DirtTownTrainer/tree/fca9fc9a8c37ce532bc04375323e5350a522795b) Â· [Dear ImGui source](https://github.com/ocornut/imgui/tree/5635ee045a44345c42ab906d341018a3123568a6)
+The original Dirt Town Trainer is by keemm4 on Nexus Mods. DirtyTools includes MIT-licensed code from veilednet’s trainer and Dear ImGui. Both license notices ship with the mod. [Original mod on Nexus Mods](https://www.nexusmods.com/dirttown/mods/66) · [Upstream trainer source](https://github.com/veilednet/DirtTownTrainer/tree/fca9fc9a8c37ce532bc04375323e5350a522795b) · [Dear ImGui source](https://github.com/ocornut/imgui/tree/5635ee045a44345c42ab906d341018a3123568a6)

@@ -49,7 +49,10 @@ bool attachStaging3(){
     // Both paths in the simulation loop call the same springs pass just before
     // the next phase. Check the two pairs before attaching at the common entry.
     constexpr unsigned char head[]={0x41,0x57,0x41,0x56,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83,0xc4,0x80};
-#ifdef DIRTYLIB_27634278
+#ifdef DIRTYLIB_27678834
+    return site3::bytes(image,0xeee702,"\xe8\x29\x67\xdd\xff\x48\x89\xd9\xe8\x31\xa9\xdd\xff") &&
+           site3::bytes(image,0xef143b,"\xe8\xf0\x39\xdd\xff\x48\x89\xd9\xe8\xf8\x7b\xdd\xff") &&
+#elif defined(DIRTYLIB_27634278)
     return site3::bytes(image,0xef9182,"\xe8\x69\x35\xdc\xff\x48\x89\xd9\xe8\x71\x77\xdc\xff") &&
            site3::bytes(image,0xefbe10,"\xe8\xdb\x08\xdc\xff\x48\x89\xd9\xe8\xe3\x4a\xdc\xff") &&
 #elif defined(DIRTYLIB_27601761)

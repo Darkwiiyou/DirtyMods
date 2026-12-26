@@ -5,6 +5,7 @@
 #include "../src/features/loadout.cpp"
 #include "../src/staging_27601761.h"
 #include "../src/staging_27634278.h"
+#include "../src/staging_27678834.h"
 #include <array>
 #include <cassert>
 #include <cstring>
@@ -46,10 +47,12 @@ struct Owner {
     Config config = stock;
 };
 
-int main() {
+static void indirect(const game::Build& profile, size_t owner) {
+    game::profile = profile;
+    game::writes = 0;
     alignas(8) unsigned char site[0x14000]{};
     game::session = uintptr_t(site);
-    auto connect = [&](uintptr_t p) { memcpy(site + 0x11a50, &p, sizeof p); };
+    auto connect = [&](uintptr_t p) { memcpy(site + owner, &p, sizeof p); };
     // Plausible values in roads.toml must never enable writes to the wrong block.
     memcpy(site + 0x1558, &stock, sizeof stock);
     Loadout feature;
@@ -90,6 +93,16 @@ int main() {
     assert(b.config == original);
     assert(!memcmp(site + 0x1558, &stock, sizeof stock));
 
+}
+
+int main() {
+    indirect(kStaging27634278, 0x11a50);
+    indirect(kStaging27678834, 0x119d0);
+    alignas(8) unsigned char site[0x14000]{};
+    game::session = uintptr_t(site);
+    Loadout feature;
+    feature.speed = 2;
+    feature.quick = true;
     game::profile = kStaging27601761;
     memcpy(site + 0x13888, &stock, sizeof stock);
     feature.Tick();

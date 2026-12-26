@@ -60,7 +60,7 @@ bool installFinder() {
     auto entry = reinterpret_cast<unsigned char*>(gameBase + (current ? site3::hookliftSpec : latest ? 0x1a68fc0 : 0x1a015f0));
     unsigned char prologue[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
         0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x68,0x0a,0x00,0x00};
-    if(current && game::staging3::profile.counted_arrays)prologue[15]=0x78;
+    if(current && game::staging3::profile.counted_arrays)prologue[15]=site3::staging5 ? 0x88 : 0x78;
     const auto reader = *reinterpret_cast<const uintptr_t*>(gameBase + (current ? site3::hookliftReaderSlot : latest ? 0x1e1ebb0 : 0x1daf650));
     if (memcmp(entry, prologue, sizeof prologue) ||
         reader != gameBase + (current ? site3::hookliftReader : latest ? 0x30dcd0 : 0x2e64d0)) return false;

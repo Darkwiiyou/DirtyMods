@@ -1,0 +1,43 @@
+{
+  "build": "27678834",
+  "game": {
+    "dirttown.exe": "d5d5657287bd2b4af0d50043383cdae79b471dfb2a3b7a1c868b30ab93712ae8",
+    "data.pack": "f8f09d17848088878f125da20a7a52fbab344e3ad11a5258fa9a542f7ab6e13d"
+  },
+  "runtime": {
+    "DirtyLib": {
+      "version.dll": "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa",
+      "mods/DirtyLib/DirtyLib.dll": "f5e2594885f91cb341ef2e041a967eb8a2ef764e257a324c0593967fde2848ca",
+      "mods/DirtyLib/compatibility.json": "eeb4adfcb61a709b44db0c15cf7578dc8c9c2c88199a3e573d4a7e9cc0fd841c"
+    },
+    "DirtyTools": {
+      "version.dll": "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa",
+      "mods/DirtyTools/DirtyTools.dll": "39d9a718137d6662408f9ede657f91d91515e159ad7f135e96ed40da64e0f52d",
+      "mods/DirtyTools/catalogues/expanded.toml": "5fd3a10b256baee986dad7f0f80a5625c12c1331ba1051fc4f431cf2dd8483ed",
+      "mods/DirtyTools/catalogues/free.toml": "9aadab99a399b0974ae9d439081525d24b84143d195434124b16dc1a2596d2c4",
+      "mods/DirtyTools/catalogues/expanded-free.toml": "da08d9ba38041b53e351da3b9356f91d0ca82b60d93c2af1196f84f1182dfa58"
+    }
+  },
+  "zip_sha256": {
+    "DirtyLib": "81fb2e8d4234b8201f005cab8f9fd0e5e7736cab9cad58ad077c43e625e1daff",
+    "DirtyTools": "005fc383be23cd6ebc2671f61e6139522c81e693e02d9f86aace8481e1452ea4"
+  },
+  "other_libraries": {
+    "27535554": {
+      "sha256": "631ea2ea146992100e3149f220f55ea0b59c30a73657937c7c5c38a6a611645e",
+      "runtime": {
+        "version.dll": "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa",
+        "mods/DirtyLib/DirtyLib.dll": "e6f4ab167626d8e4cce80f43f09bfe1f8e5fcd2123c39b5fc1d4c2d3ce407e05",
+        "mods/DirtyLib/compatibility.json": "ff20edfff66ebe854f115610ca2791c80f7239708e37f9a9cfa8431081c68282"
+      }
+    },
+    "27634278": {
+      "sha256": "b4ad73b92cf6b1a01ffa330395938030c2c5b98199f21ed727306f4541732575",
+      "runtime": {
+        "version.dll": "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa",
+        "mods/DirtyLib/DirtyLib.dll": "84a09e7284ae42b27480edbac6ae1743f0724b9c2ff7bc8a73b0db749ad98ede",
+        "mods/DirtyLib/compatibility.json": "f6bad6be6d8f4e7dcf3b9051f5c9ca59937741c85613e84a0b7be8f7141415fd"
+      }
+    }
+  }
+}
