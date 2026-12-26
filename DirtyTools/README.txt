@@ -1,8 +1,10 @@
 Test build for staging5 27678834, staging4 27634278 and public 27535554 (retains 27427751, 27397682, 27345207, 27314317, 27290801, 27267753 and 27236198). Close Dirt Town and rerun Install.cmd. The installer backs up the earlier DLL and keeps your settings. It installs the bundled loader when version.dll is missing and stops for an unknown loader.
 
-Staging5 build 27678834 requires the bundled loader. Keemm4 4.1.1 through 4.1.4 skip native mods on this build. Close Dirt Town and run the combined Install.cmd -UseBundledLoader to save version.dll beside the game and switch loaders. Keemm4 features will be unavailable. After switching back to public 27535554 in Steam, run the combined Install.cmd -RestoreKeemm4. Keep the backup intact.
+On staging5 build 27678834, this installer keeps Keemm4 4.1.5 and 4.1.6 in place. Close Dirt Town and run Install.cmd normally. If you have Keemm4 4.1.1 through 4.1.4, install the 4.1.6 player ZIP from https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.6 first. Extract it into the game folder beside dirttown.exe.
 
-The installer keeps the official Keemm4 4.1.3 and 4.1.4 loaders on public and staging4. Upgrade older Keemm4 versions before installing on 27634278. Public still accepts the tested 4.1.1 and 4.1.2 builds. Without a loader the installer supplies the bundled version.dll.
+With no existing loader, Install.cmd supplies the bundled loader. To switch from an older Keemm4 on staging5, the combined Install.cmd -UseBundledLoader backs up version.dll and disables Keemm4 features. Keep the backup. After switching back to public 27535554 in Steam, the combined Install.cmd -RestoreKeemm4 restores the backup if the bundled loader is still active.
+
+The installer keeps the official Keemm4 4.1.3 through 4.1.6 loaders on public and staging4. Upgrade older Keemm4 versions before installing on 27634278. Public still accepts the tested 4.1.1 and 4.1.2 builds. Without a loader the installer supplies the bundled version.dll.
 
 On 27535554 use a disposable site. Two Valley sessions with DirtyLib covered driving after reload, flight, pipe placement and movement, and restoring shop prices after Free purchases.
 

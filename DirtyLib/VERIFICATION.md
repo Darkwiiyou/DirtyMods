@@ -2,7 +2,14 @@
 
 ## Staging5 27678834
 
-Revision b9b1e6c63227 uses a [separate station profile](compatibility-27678834.json). The offline core test checks the paired game files, service selection, code signatures and rejection paths. The session fixtures check the new account, loadout, weather, rain and belt owners, invalid pointers and a counted roster. Both Keemm4 4.1.3 and 4.1.4 logged that native plugins were skipped during isolated launches. Test the bundled loader on a disposable solo site before using an existing save. Check ordering, delivery, attachment mounting, seated driving, controls and a save/reload cycle.
+Revision b9b1e6c63227 uses a [separate station profile](compatibility-27678834.json). The offline core test checks the paired game files, service selection, code signatures and rejection paths. The session fixtures check the new account, loadout, weather, rain and belt owners, invalid pointers and a counted roster. Both Keemm4 4.1.3 and 4.1.4 logged that native plugins were skipped during isolated launches. Use a disposable solo site before using an existing save. Check ordering, delivery, attachment mounting, seated driving, controls and a save/reload cycle.
+
+The installers recognize the following official player releases on staging5, staging4 and public. They compare the installed version.dll against the DLL hash.
+
+| Keemm4 | Player ZIP SHA-256 | version.dll SHA-256 |
+| --- | --- | --- |
+| [4.1.5](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.5) | `305c738939c98122c44f19d287b26d0fa458b70ee064911eb92fc94624dd5d31` | `01bcfcfb88d78cc31d1475c15a22cd53eb5e81f54529a2a7084ea00ee38c3566` |
+| [4.1.6](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.6) | `960573fb04ad4a02d652fca26b0c146fdce04ecd5e21128b8f7c77e4824d0908` | `98334f748ca38a4102edb6007fe7d9fcf5e5fb186d70a57c5dd101ed1e802ed9` |
 
 ## Staging4 27634278
 

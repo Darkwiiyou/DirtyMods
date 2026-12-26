@@ -1,14 +1,16 @@
 # DirtyMods
 
-## Staging5 27678834 prerelease
+## Staging5 27678834 prerelease r2
 
 **I haven't tested this update in-game yet.** Back up your saves and use a new solo site for testing.
 
-[Download the staging5 prerelease for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27678834-r1/DirtyMods-27678834.zip) and extract it into a fresh folder. The combined installer selects DirtyLib for staging5, staging4 27634278 or public 27535554. DirtyTools covers all three builds. This update adapts weather, Sell trucks, Creative objects, station listings and vehicle registration to staging5.
+**[Download DirtyMods r2 for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27678834-r2/DirtyMods-27678834.zip)** and extract it into a fresh folder. The installer selects DirtyLib for staging5, staging4 27634278 or public 27535554. DirtyTools covers all three builds. The [earlier r1 prerelease](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27678834-r1) requires the bundled loader on staging5.
 
-**Keemm4 users on staging5** should close Dirt Town and run `.\Install.cmd -UseBundledLoader` in the extracted prerelease. Keemm4 4.1.3 and 4.1.4 skipped native plugins in staging5 tests. The command backs up the recognized loader beside the game and disables Keemm4 features while the bundled loader is active. After switching back to public in Steam, run `.\Install.cmd -RestoreKeemm4` to recover the original loader. Without an existing loader, run `Install.cmd` normally.
+On staging5, the updated installers keep **Keemm4 4.1.5 and 4.1.6** in place. Close Dirt Town and run `Install.cmd` normally. For older Keemm4 versions, extract the [4.1.6 player ZIP](https://github.com/veilednet/DirtTownModLoader/releases/download/v4.1.6/DirtTownModLoader_4.1.6.zip) into the game folder first.
 
-The isolated game loaded both mods and registered a test hauler. Please use a new solo site for the [staging5 gameplay checks](DirtyTools/source/tests/staging-27678834.md).
+Without an existing loader, `Install.cmd` supplies the bundled loader. To switch from an older Keemm4 on staging5, the combined `.\Install.cmd -UseBundledLoader` saves the old loader and disables Keemm4 features. Keep the backup. After switching back to public in Steam, run `.\Install.cmd -RestoreKeemm4` while the bundled loader is still active.
+
+Isolated staging5 launches with Keemm4 4.1.5 and 4.1.6 loaded both mods and passed station and vehicle registration checks. Please use a new solo site for the [staging5 gameplay checks](DirtyTools/source/tests/staging-27678834.md).
 
 ## Stable release for staging4 27634278 and public 27535554
 
@@ -49,9 +51,9 @@ Run the native build checks, [the session scan test](tests/check_session.cmd) an
 python -B .\verify_update.py "$game" "$build" --previous .\Releases\verified-packages-27634278.json
 ~~~
 
-For 27678834, put the two staging5 ZIPs in Releases. Build the other DirtyLib packages separately with --output-dir and copy them to Releases as DirtyLib-v1-27535554-414.zip and DirtyLib-v1-27634278-414.zip. Keep both previous verification reports and the original DirtyLib and DirtyTools ZIPs from the [public r2 release](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27535554-r2) for the upgrade test.
+For 27678834, put the two staging5 ZIPs in Releases. Build the other DirtyLib packages separately with --output-dir and copy them to Releases as DirtyLib-v1-27535554-416.zip and DirtyLib-v1-27634278-416.zip. Keep both previous verification reports and the original DirtyLib and DirtyTools ZIPs from the [public r2 release](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27535554-r2) for the upgrade test.
 
-The first pass checks the game files, packages, official profiles, SDK tests and both install orders in a temporary folder. Review the generated report in the sibling temp folder and copy it to Releases. Repeat with `--bundle --public-game "<public game folder>"` to build and test the combined ZIP, rollback and branch switching. Repeat `--keemm4-loader "path/to/version.dll"` for versions 4.1.1 through 4.1.4 to test backup, restoration and rejection of modified copies. Use `--fleet <directory>` to include the test yard's mod profiles. This script never launches Dirt Town.
+The first pass checks the game files, packages, official profiles, SDK tests and both install orders in a temporary folder. Review the generated report in the sibling temp folder and copy it to Releases. Repeat with `--bundle --public-game "<public game folder>"` to build and test the combined ZIP, rollback and branch switching. Repeat `--keemm4-loader "path/to/version.dll"` for versions 4.1.1 through 4.1.6 to test backup, restoration and rejection of modified copies. Use `--fleet <directory>` to include the test yard's mod profiles. This script never launches Dirt Town.
 
 Compare the installed files and the game separately from the ZIPs. Group affected controls, machines and one save and reload in a single yard visit. A change to a document or an offline checker alone needs no drive. A different game build still needs a compatibility review. The strict release report stays tied to the exact tested ZIP.
 
@@ -67,7 +69,7 @@ Older builds still have matching ZIPs under Releases. **27290801** DirtyLib cove
 2. Right-click the download, choose **Extract All**, then run **Install.cmd** in the top folder. For the combined download, leave the Releases folder beside it. The combined installer checks both packages and installs them in order.
 3. Start Dirt Town through Steam. Press **F6** to open DirtyTools.
 
-The combined ZIP works offline. If you downloaded the repository instead, its root **Install.cmd** uses the individual ZIPs in Releases or downloads missing ones from GitHub. It verifies both SHA-256 hashes before installation.
+The combined ZIP works offline. The repository root **Install.cmd** uses the individual ZIPs in Releases and verifies both SHA-256 hashes before installation. It downloads missing ZIPs from the matching GitHub release.
 
 If the installer asks for the game folder, right-click Dirt Town in Steam and select **Manage → Browse local files**. Open PowerShell in the extracted mod folder and supply the path Steam opened.
 
@@ -77,7 +79,7 @@ If the installer asks for the game folder, right-click Dirt Town in Steam and se
 
 ### Keemm4's Dirt Town Mod Loader
 
-**4.1.3** works on public and staging4. The staging5 prerelease also recognizes **4.1.4** on these two builds. For staging5 itself, follow the loader switch instructions above. Keep the official version.dll in place and run **Install.cmd** normally. All installers check the [exact loader hash](DirtyLib/VERIFICATION.md).
+**4.1.5 and 4.1.6** work on staging5, staging4 and public with the updated installers. **4.1.3 and 4.1.4** work on staging4 and public. Keep the official version.dll in place and run **Install.cmd** normally. All installers check the [exact loader hash](DirtyLib/VERIFICATION.md).
 
 **4.1.1 and 4.1.2** still work on public. For 27634278, close Dirt Town and install [the 4.1.3 player ZIP](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.3). Alternatively run .\Install.cmd -UseBundledLoader from the combined package to back up the older loader. This disables Keemm4 features. After switching to public, .\Install.cmd -RestoreKeemm4 restores the backup.
 

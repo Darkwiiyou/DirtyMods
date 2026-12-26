@@ -6,13 +6,15 @@
 
 I haven't tested this update in-game yet. Use a new solo site and back up your saves.
 
-Staging5 build 27678834 requires the bundled loader. Keemm4 4.1.1 through 4.1.4 skip native mods on this build. Close Dirt Town and run the combined Install.cmd -UseBundledLoader to save version.dll beside the game and switch loaders. Keemm4 features will be unavailable. After switching back to public 27535554 in Steam, run the combined Install.cmd -RestoreKeemm4. Keep the backup intact.
+On staging5 build 27678834, this installer keeps Keemm4 4.1.5 and 4.1.6 in place. Close Dirt Town and run Install.cmd normally. If you have Keemm4 4.1.1 through 4.1.4, install the 4.1.6 player ZIP from https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.6 first. Extract it into the game folder beside dirttown.exe.
+
+With no existing loader, Install.cmd supplies the bundled loader. To switch from an older Keemm4 on staging5, the combined Install.cmd -UseBundledLoader backs up version.dll and disables Keemm4 features. Keep the backup. After switching back to public 27535554 in Steam, the combined Install.cmd -RestoreKeemm4 restores the backup if the bundled loader is still active.
 
 **Staging4 27634278 preview.** Use the [matching profile](compatibility-27634278.json) and a disposable solo site. Close the game before running Install.cmd. Use the combined bundle to switch between preview and public. The separate DirtyLib DLLs each require their own game build.
 
-The installer keeps the official Keemm4 4.1.3 and 4.1.4 loaders on public and staging4. Upgrade older Keemm4 versions before installing on 27634278. Public still accepts the tested 4.1.1 and 4.1.2 builds. Without a loader the installer supplies the bundled version.dll.
+The installer keeps the official Keemm4 4.1.3 through 4.1.6 loaders on public and staging4. Upgrade older Keemm4 versions before installing on 27634278. Public still accepts the tested 4.1.1 and 4.1.2 builds. Without a loader the installer supplies the bundled version.dll.
 
-**Public 27535554.** Close Dirt Town, extract DirtyLib-v1-27535554-414.zip and run Install.cmd. The [manifest](compatibility-27535554.json) and [capability table](sdk/CAPABILITIES.md) cover the station, vehicle families, simulation, terrain, materials and live imports. The DLL verifies both game files and checks each native layout before use. Keep the revisions and saved-revisions folders with any save that uses live imports. Delivery, driving and reload passed on a disposable Valley site. Back up your saves before updating. See [verification](VERIFICATION.md) for test coverage. The older packages below require their original game builds.
+**Public 27535554.** Close Dirt Town, extract DirtyLib-v1-27535554-416.zip and run Install.cmd. The [manifest](compatibility-27535554.json) and [capability table](sdk/CAPABILITIES.md) cover the station, vehicle families, simulation, terrain, materials and live imports. The DLL verifies both game files and checks each native layout before use. Keep the revisions and saved-revisions folders with any save that uses live imports. Delivery, driving and reload passed on a disposable Valley site. Back up your saves before updating. See [verification](VERIFICATION.md) for test coverage. The older packages below require their original game builds.
 
 **Staging3 27427751, test build.** DirtyLib checks the game and data pack against [the build manifest](compatibility-27427751.json). It supports station offers, native vehicle families, running gear, live imports and solo simulation. See [service limits](sdk/CAPABILITIES.md) and [test results](VERIFICATION.md) before using this build.
 

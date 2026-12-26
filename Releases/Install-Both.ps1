@@ -31,7 +31,7 @@ function Find-Game {
 if (!$GameDirectory) { $GameDirectory = Find-Game }
 $game = (Resolve-Path -LiteralPath $GameDirectory).ProviderPath
 $exeHash = (Get-FileHash -LiteralPath (Join-Path $game 'dirttown.exe')).Hash
-$tag = 'staging-27678834-r1'
+$tag = 'staging-27678834-r2'
 switch ($exeHash) {
     'D5D5657287BD2B4AF0D50043383CDAE79B471DFB2A3B7A1C868B30AB93712AE8' {
         $build = '27678834'
@@ -68,14 +68,18 @@ $keemm4Loader412 = @(
 $bundled = $report.runtime.DirtyLib.'version.dll'
 $current = if ([IO.File]::Exists($loader)) { (Get-FileHash -LiteralPath $loader).Hash }
 $keemm4Loader414 = '654B66434C0940D0836647F8587C039E4A313E0E0385AC08BA9A03B46E0DF013'
+$keemm4Loader415 = '01BCFCFB88D78CC31D1475C15A22CD53EB5E81F54529A2A7084EA00EE38C3566'
+$keemm4Loader416 = '98334F748CA38A4102EDB6007FE7D9FCF5E5FB186D70A57C5DD101ED1E802ED9'
 $known = @{
     '4.1.1' = @($keemm4Loader411)
     '4.1.2' = $keemm4Loader412
     '4.1.3' = @($keemm4Loader413)
     '4.1.4' = @($keemm4Loader414)
+    '4.1.5' = @($keemm4Loader415)
+    '4.1.6' = @($keemm4Loader416)
 }
 $version = $known.Keys | Where-Object { $current -in $known[$_] }
-$needsSwitch = $version -and ($build -eq '27678834' -or
+$needsSwitch = $version -and (($build -eq '27678834' -and $version -notin '4.1.5','4.1.6') -or
     ($build -eq '27634278' -and $version -in '4.1.1','4.1.2'))
 if ($version -and !$needsSwitch -and ($UseBundledLoader -or $RestoreKeemm4)) {
     throw "Keemm4 $version already works on this build. Run Install.cmd without loader switches."
@@ -83,7 +87,7 @@ if ($version -and !$needsSwitch -and ($UseBundledLoader -or $RestoreKeemm4)) {
 if ($UseBundledLoader -and $build -eq '27535554') { throw '-UseBundledLoader is only for staging.' }
 if ($RestoreKeemm4 -and $build -ne '27535554') { throw 'Switch to public in Steam before using -RestoreKeemm4.' }
 if ($needsSwitch -and !$UseBundledLoader) {
-    throw "Keemm4 $version skips native mods on build $build. Close Dirt Town and run Install.cmd -UseBundledLoader to back up version.dll and switch loaders. Keemm4 features will be unavailable."
+    throw "Keemm4 $version skips native mods on build $build. Close Dirt Town and install Keemm4 4.1.6 first or run Install.cmd -UseBundledLoader to back up version.dll and switch loaders. Keemm4 features will be unavailable."
 }
 if ($RestoreKeemm4 -or ($UseBundledLoader -and $needsSwitch)) {
     $backups = @($known.Keys | Where-Object { [IO.File]::Exists("$loader.keemm4-$_.bak") })
@@ -112,7 +116,7 @@ if ($report.build -ne $build -or $toolsReport.build -ne $toolsBuild) {
 $library = "DirtyLib-v1-$build.zip"
 $libraryHash = $report.zip_sha256.DirtyLib
 if ($build -ne $toolsBuild) {
-    $library = "DirtyLib-v1-$build-414.zip"
+    $library = "DirtyLib-v1-$build-416.zip"
     $other = $toolsReport.other_libraries.$build
     if (!$other.runtime -or !$other.sha256) { throw "Missing DirtyLib package for $build." }
     $report.runtime.DirtyLib = $other.runtime
