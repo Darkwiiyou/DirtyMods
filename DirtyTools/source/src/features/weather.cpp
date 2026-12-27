@@ -41,6 +41,7 @@ namespace {
 }
 
 struct Weather : Feature {
+    Access access() const override { return Access::Host; }
     bool hold = false;                       // write rain, snow and temperature every frame
     float rain = 0, snow = 0, temp = 15;
     int clock = 0;                           // 0 the site's, 1 held hour, 2 cycle

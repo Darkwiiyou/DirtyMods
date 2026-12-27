@@ -1,3 +1,4 @@
+#include "multiplayer.h"
 #include "rocks.h"
 #include "placement_ghost.h"
 #include "placement_aim.h"
@@ -13,11 +14,7 @@
 namespace rocks {
 namespace {
 bool localSite() {
-    unsigned char network=1,guest=1;
-    int player=-1;
-    const auto& b=game::B();
-    return game::FullRuntimeSupported() && b.rocks && game::Read(b.networked,network) && !network &&
-           game::Read(b.guest,guest) && !guest && game::Read(b.local_player,player) && player==0;
+    return mp::authority(mp::role()) && game::B().rocks;
 }
 
 struct RockEditor : Feature {
@@ -36,17 +33,17 @@ struct RockEditor : Feature {
     int Order() override { return 25; }
     void Reset() override { active=false; placing=false; key=0; wasDown=false; moveOnPick=false; pendingAction=Select; aim.begin(); }
     void Tick() override {
-        if (active && (!menu::Visible() || !localSite() || world.session!=game::Session() || site!=tp::SiteKey())) Reset();
+        if (active && (!menu::Visible() || !localSite() || world.session!=game::Session() || site!=mp::editSite())) Reset();
     }
     void Draw() override {
-        if (!localSite()) { ui::Hint("Open a local site on a supported staging build to edit rocks."); return; }
+        if (!localSite()) { ui::Hint("Only the host can edit existing rocks."); return; }
         ui::Hint("Click a rock to select it. Move places it on the ground, Break uses the crusher, and Destroy removes it.");
         if (ui::Button("Select a rock") && !start(false)) ui::Warn("Rock physics unavailable.");
     }
     bool start(bool move) {
         menu::DeselectTools();
         Reset();
-        site=tp::SiteKey();
+        site=mp::editSite();
         if (!localSite() || !site || !world.bind()) return false;
         active=true; wasDown=true; moveOnPick=move;
         std::snprintf(status,sizeof status,"Click the rock you want to edit.");
@@ -163,7 +160,7 @@ bool DrawCanvas() {
     auto& tool=g_feature_RockEditor;
     if (!tool.active) return false;
     if (!game::OnMainThread()) return true;
-    if (!localSite() || tool.world.session!=game::Session() || tool.site!=tp::SiteKey()) { tool.Reset(); return false; }
+    if (!localSite() || tool.world.session!=game::Session() || tool.site!=mp::editSite()) { tool.Reset(); return false; }
     __try { tool.canvas(); }
     __except(EXCEPTION_EXECUTE_HANDLER) {
         tool.Reset();

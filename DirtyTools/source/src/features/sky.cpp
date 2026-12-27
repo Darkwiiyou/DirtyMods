@@ -16,6 +16,7 @@
 //   whole site), through those routines. The weather's own snow cover (depth in 2 mm steps, +0x22CBC), when there
 //   is any, is thawed too: a warm air temperature (+0x80C) and a very high melt rate (+0x828) until it is gone.
 #include "../feature.h"
+#include "multiplayer.h"
 #include "../game.h"
 #include "../log.h"
 #include "../settings.h"
@@ -118,6 +119,7 @@ namespace {
 namespace sky { bool melting = false; }                               // Weather leaves the air alone while this is on
 
 struct Sky : Feature {
+    Access access() const override { return Access::Host; }
     bool windMine = false; float windX = 1, windDeg = 40;      // strength multiplier, direction
     float night = 1;                                           // brightness multiplier
     uintptr_t seen = 0; bool have = false;
@@ -217,7 +219,7 @@ struct Sky : Feature {
         clearing = false;
         if (!sky::melting) return;
         sky::melting = false; thawing = false;
-        if (!write || game::Session() != seen) return;
+        if (!write || game::Session() != seen || !mp::authority(mp::role())) return;
         game::Write(MeltRate(), mRate); game::Write(Air(), mAir); game::Write(Snowfall(), mFall);
     }
     void ThawTick() {

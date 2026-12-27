@@ -2,6 +2,12 @@
 
 [Controller input and rumble](sdk/CONTROLLERS.md) exposes four XInput slots, raw and normalized controls and timed two-motor pulses. The optional example turns wheel-load changes into feedback. Existing clients keep their current ABI.
 
+**[Staging5 27700264 test build](compatibility-27700264.json)**
+
+Staging5 27700264 uses the bundled loader. Keemm4 4.1.6 reports this revision as unsupported. Close Dirt Town. If Keemm4 is installed, run the combined Install.cmd -UseBundledLoader to back it up and switch. Keemm4 features are unavailable while switched. After returning to public 27535554, use the same combined installer with -RestoreKeemm4.
+
+Use a disposable site. See [verification](VERIFICATION.md) for outstanding play tests.
+
 **[Staging5 27678834 prerelease](compatibility-27678834.json)**
 
 I haven't tested this update in-game yet. Use a new solo site and back up your saves.
@@ -103,5 +109,5 @@ Supply my_grader through a game vehicle package. Declare range_limit as a contro
 
 The 27267753, 27290801 and 27314317 adapters verify the full executable SHA-256 and native entry signatures before touching station state. On unknown executables, the INI and action registration APIs remain available. Grade and generic vehicle axis input share one control slot on 27267753. If another mod already owns it, DirtyLib logs the unavailable capability. Install conventional profile mods and native DLLs before launch.
 
-Build with Build.cmd (Visual Studio x64 C++ tools). From the project root, run `python DirtyLib/package_release.py --station-27678834 --game "<staging5 game folder>"` for staging5 or use `--station-27535554` with the public game folder for public. Packaging rebuilds from a clean source snapshot and checks DLL exports. The source build runs adapter and DT10 grade regressions. Run python tests/installed_clients.py "<game folder>" from DirtyLib in the project after packaging all three releases. It installs them twice in a fresh temporary folder and runs the two shipping companions in both loading orders, with DirtyTools absent. After a Steam update run the project UpdateAnalyzer handoff, review its board/shop/vehicle evidence, and port the native adapter in src before enabling a new fingerprint. Review each client contract in compatibility.json against the new build, including the paver’s stock configuration overrides. Keep only reviewed contracts in the new release. Existing clients can keep their binaries when the ABI and their game assets remain compatible. A changed vehicle definition, controller contract or asset format can still require a client update.
+Build with Build.cmd (Visual Studio x64 C++ tools). From the project root, run `python DirtyLib/package_release.py --station-27700264 --game "<staging5 game folder>"` for staging5 or use `--station-27535554` with the public game folder for public. Packaging rebuilds from a clean source snapshot and checks DLL exports. The source build runs adapter and DT10 grade regressions. Run python tests/installed_clients.py "<game folder>" from DirtyLib in the project after packaging all three releases. It installs them twice in a fresh temporary folder and runs the two shipping companions in both loading orders, with DirtyTools absent. After a Steam update run the project UpdateAnalyzer handoff, review its board/shop/vehicle evidence, and port the native adapter in src before enabling a new fingerprint. Review each client contract in compatibility.json against the new build, including the paver’s stock configuration overrides. Keep only reviewed contracts in the new release. Existing clients can keep their binaries when the ABI and their game assets remain compatible. A changed vehicle definition, controller contract or asset format can still require a client update.
 

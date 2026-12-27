@@ -418,7 +418,7 @@ int main(){
 
     gameImage.resize(game::staging3::imageSize);image=uintptr_t(gameImage.data());
     vectorAt(registry.data(),0x30,&item,1);
-    constexpr size_t channelStride=stationStaging3.counted?0xf8:0xb0;
+    constexpr size_t channelStride=game::staging3::steamBuild==27700264?0x108:stationStaging3.counted?0xf8:0xb0;
     constexpr size_t valueOffset=stationStaging3.counted?0xc8:0xa8;
     char channels[5*channelStride]{};
     std::array<char,site3::bodyStride> stageBody{};

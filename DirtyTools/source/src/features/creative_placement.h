@@ -1,3 +1,4 @@
+#include "multiplayer.h"
 #pragma once
 #include "creative_schedule.h"
 #include "teleport.h"
@@ -37,6 +38,7 @@ struct Edit {
 
 inline const char* scheduleEdit(Edit& pending, Object object, int kind, float size, const game::Vec3& hit, float heading=0,
                                 const float* treeRotation=nullptr) {
+    if (!mp::authority(mp::role()) || !game::OnMainThread()) return "Only the site host can place objects.";
     const auto& b = game::B();
     using Init = void (*)(void*);
     using Append = void (*)(uintptr_t, const Operation*);
@@ -55,7 +57,7 @@ inline const char* scheduleEdit(Edit& pending, Object object, int kind, float si
         (rows.end-rows.begin)/editStride(b.compact_edits) >= 65536) return "Site edit schedule unavailable.";
     Edit edit{};
     edit.session = game::Session();
-    edit.site = tp::SiteKey();
+    edit.site = mp::editSite();
     edit.tick = nextTick(now);
     edit.roster = object == Object::Tree ? b.trees : b.rocks;
     if (!edit.site || !rosterBytes(edit.roster, edit.before)) return "Site objects unavailable.";
@@ -79,6 +81,8 @@ inline const char* scheduleEdit(Edit& pending, Object object, int kind, float si
 // that was already on site. Snapshot occupied slots before asking the station.
 inline const char* deliver(int item, game::Vec3 hit, float heading) {
     const auto& b = game::B();
+    if (!mp::authority(mp::role()) || !game::OnMainThread() ||
+        item<0 || item>=int(std::size(shopItems))) return "Invalid or unauthorized delivery.";
     auto address = game::Fn(b.creative_deliver);
     if (!address || !game::Fn(b.place_at)) return "Station delivery unavailable on this build.";
     if (game::Seat() >= 0) return "Step out of the cab to place shop items.";
@@ -123,7 +127,7 @@ inline const char* deliver(int item, game::Vec3 hit, float heading) {
 inline void finishEdit(Edit& edit, const char*& status, bool cancel = false) {
     if (!edit.row || !game::OnMainThread()) return;
     const auto& b=game::B();
-    if (game::Session()!=edit.session || tp::SiteKey()!=edit.site) { edit={}; return; }
+    if (!mp::authority(mp::role()) || game::Session()!=edit.session || mp::editSite()!=edit.site) { edit={}; return; }
     int now=-1;
     if (!game::Read(b.creative_tick,now) || (!cancel && now>=edit.tick-1 && now<=edit.tick)) return;
     Schedule rows{};

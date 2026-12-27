@@ -114,6 +114,7 @@ namespace {
 }
 
 struct Shop : Feature {
+    Access access() const override { return Access::Host; }
     bool on = false;
     bool usable = true;            // false once the game's code turned out not to be this build's
     bool shipDone = false;         // the cut machines were entered (or found absent), once

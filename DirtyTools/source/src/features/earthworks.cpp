@@ -15,6 +15,7 @@
 #include "imgui.h"
 #ifndef DIRTYTOOLS_TEST
 #include "earthworks_buttons.h"
+#include "multiplayer.h"
 #endif
 #include <windows.h>
 #include <array>
@@ -248,6 +249,13 @@ struct Earthworks final : Feature {
     earth::RainStroke rain{};
     uint32_t randomState=0x6d2b79f5u;
     bool pending=false;
+#ifndef DIRTYTOOLS_TEST
+    mp::Role started=mp::Role::None;
+    bool requesting() const { return started==mp::Role::Guest; }
+    static long long currentSite() { return mp::editSite(); }
+#else
+    static long long currentSite() { return tp::SiteKey(); }
+#endif
     uintptr_t targetSession=0;
     long long siteKey=0;
     game::Vec3 centre{};
@@ -279,9 +287,10 @@ struct Earthworks final : Feature {
     void resetHover() { hover.clear(); sampledAt=-1; motionAt=-1; warming=false; aimed[0]=0; }
     void Reset() override {pending=false; targetSession=0; canvas=false; dragging=false; pickingMaterial=false; activeGrade=-1; flatHeight=0; rain={}; restorePointer={}; originals.clear(); cancelSweep(); resetHover(); lastRestore[0]=0;}
     void Tick() override {
-        if (targetSession && (game::Session()!=targetSession || tp::SiteKey()!=siteKey)) Reset();
+        if (targetSession && (game::Session()!=targetSession || currentSite()!=siteKey)) Reset();
 #ifndef DIRTYTOOLS_TEST
-        if (canvas && !menu::Visible()) Reset();
+        if (canvas && (!menu::Visible() || mp::role()!=started ||
+            (requesting() && !mp::allowed(mp::Kind::Restore)))) Reset();
 #endif
         if (!pending) return;
         pending=false;
@@ -364,14 +373,14 @@ struct Earthworks final : Feature {
         return true;
     }
     bool canEdit() {
-        if (!targetSession || targetSession!=game::Session() || !siteKey || siteKey!=tp::SiteKey() || !game::OnMainThread() ||
+        if (!targetSession || targetSession!=game::Session() || !siteKey || siteKey!=currentSite() || !game::OnMainThread() ||
             !game::FullRuntimeSupported()) {
             say("Load the supported staging site on its simulation thread."); return false;
         }
         unsigned char net=1,guest=1;
         int player=-1;
         if (!game::Read(game::B().networked,net)||!game::Read(game::B().guest,guest)||
-            !game::Read(game::B().local_player,player)||guest||player!=0)
+            !game::Read(game::B().local_player,player)||net>1||guest||player!=0)
             {say("Use this brush in a local game or as the site host.");return false;}
         return true;
     }
@@ -1065,8 +1074,13 @@ struct Earthworks final : Feature {
     void beginPaint(int brush) {
         menu::DeselectTools();
         mode=brush;
-        targetSession=game::Session(); siteKey=tp::SiteKey();
-        if (!canEdit()) return;
+        targetSession=game::Session(); siteKey=currentSite();
+        started=mp::role();
+        if (requesting()) {
+            if (!mp::allowed(mp::Kind::Restore) || (brush!=4 && brush!=compactMode)) return;
+            compactAll=true;
+            radius=std::clamp(radius,1.f,8.f);
+        } else if (!canEdit()) return;
         canvas=true;
         stopStroke(primaryDown());
         say("Brush selected. Click or drag on the ground outside the menu.");
@@ -1078,6 +1092,15 @@ struct Earthworks final : Feature {
             ImGui::TextWrapped("Earthworks is unavailable for %s. This version needs terrain column, material and loose-grain support for the running game.", game::BuildName());
             return;
         }
+        if (mp::role()==mp::Role::Guest) {
+            if (!mp::allowed(mp::Kind::Restore)) { ui::Hint("Ask the host for terrain requests in Game > Multiplayer."); return; }
+            ui::Hint("Single stamps, all materials. The host reviews each click. Other brushes are host only.");
+            ui::Slider("Radius", &radius,1.f,8.f,"%.1f m");
+            if (ui::Button("Request Compact")) beginPaint(compactMode);
+            if (ui::Button("Request Restore")) beginPaint(4);
+            return;
+        }
+        if (!mp::authority(mp::role())) { ui::Hint("Waiting for a supported site."); return; }
         ui::Sub("Brush");
         {
             earth::buttons::Flow row;
@@ -1156,6 +1179,20 @@ REGISTER_FEATURE(Earthworks);
 }
 
 #ifndef DIRTYTOOLS_TEST
+const char* mp::applyTerrain(const Request& r,game::Vec3 ground) {
+    if (role()!=Role::Host || !game::OnMainThread() || g_feature_Earthworks.canvas)
+        return "Deselect the host's brush before applying requests.";
+    Earthworks stamp;
+    stamp.centre=ground;
+    stamp.targetSession=game::Session();
+    stamp.siteKey=editSite();
+    stamp.mode=r.kind==Kind::Restore ? 4 : compactMode;
+    stamp.radius=r.size;
+    stamp.run();
+    static char result[sizeof stamp.note];
+    std::snprintf(result,sizeof result,"%s",stamp.note);
+    return result;
+}
 bool earth::BrushCanvasActive() { return g_feature_Earthworks.canvas; }
 bool earth::BackFromCanvas() {
     if (!BrushCanvasActive()) return false;
@@ -1177,7 +1214,7 @@ void earth::DrawToolControls() {
     else ImGui::Text("%s  |  %s  |  %.1f m",brushNames[tool.mode],
         tool.allSelected() ? "All materials" : materials[tool.material].name,tool.radius);
     if (tool.mode==gradeMode && tool.activeGrade>=0 && tool.activeGrade<8) ImGui::Text("Grade sticks: %s",grades::names[tool.activeGrade]);
-    ImGui::TextUnformatted("Hold LMB to use the brush. Wheel adjusts radius.");
+    ImGui::TextUnformatted(tool.requesting() ? "Click once to request. Wheel adjusts radius." : "Hold LMB to use the brush. Wheel adjusts radius.");
     if (tool.usesDensity()) { ui::Font font(ui::mono,ui::kMono); ImGui::Text("%.3f t this hold",tool.strokeMass); }
     if (tool.mode==4) {
         if (tool.aimed[0]) ImGui::TextUnformatted(tool.aimed);
@@ -1219,10 +1256,13 @@ bool earth::DrawBrushCanvas() {
     }
     tool.radius=std::clamp(tool.radius+io.MouseWheel*0.5f,1.0f,16.0f);
     tool.centre=hit;
-    if(clicked) tool.beginHold();
+    if (tool.requesting()) {
+        tool.radius=std::min(tool.radius,8.f);
+        if (clicked) tool.say(mp::send({tool.mode==4 ? mp::Kind::Restore : mp::Kind::Compact,0,hit.x,hit.z,tool.radius,0}));
+    } else if(clicked) tool.beginHold();
     if(!down) { tool.dragging=false; tool.credit=0; tool.cancelSweep(); }
     auto draw=ImGui::GetBackgroundDrawList();
-    if(tool.mode==4) {
+    if(!tool.requesting() && tool.mode==4) {
         const auto& preview=tool.hover;
         if (!tool.dragging) tool.updateRestoreCanvas(false,false,false,ImGui::GetTime());
         const auto quad=[&](const GhostColumn& c,double y,ImU32 tint) {
@@ -1267,7 +1307,7 @@ bool earth::DrawBrushCanvas() {
         draw->AddCircle(mid,7,IM_COL32(255,255,255,245),16,2);
         draw->AddText({mid.x+12,mid.y+8},IM_COL32(255,255,255,255),"Landing zone");
     }
-    tool.flow(io.DeltaTime,ImGui::GetTime());
+    if (!tool.requesting()) tool.flow(io.DeltaTime,ImGui::GetTime());
     return true;
 }
 #endif

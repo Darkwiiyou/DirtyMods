@@ -5,6 +5,7 @@
 #include "../src/features/loadout.cpp"
 #include "../src/staging_27601761.h"
 #include "../src/staging_27634278.h"
+#include "../src/staging_27700264.h"
 #include "../src/staging_27678834.h"
 #include <array>
 #include <cassert>
@@ -97,6 +98,7 @@ static void indirect(const game::Build& profile, size_t owner) {
 
 int main() {
     indirect(kStaging27634278, 0x11a50);
+    indirect(kStaging27700264, 0x11a18);
     indirect(kStaging27678834, 0x119d0);
     alignas(8) unsigned char site[0x14000]{};
     game::session = uintptr_t(site);

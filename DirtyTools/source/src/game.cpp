@@ -1,4 +1,5 @@
 #include "game.h"
+#include "features/multiplayer.h"
 #include "log.h"
 #include <windows.h>
 #include <tlhelp32.h>
@@ -359,7 +360,7 @@ namespace game {
 
     bool Place(size_t machine, const Vec3& p, float yaw) {
         uintptr_t fn = Fn(B().place_at);
-        if (!Session() || !fn || !OnMainThread() || !Machine(machine)) return false;
+        if (!Session() || !fn || !OnMainThread() || !Machine(machine) || !mp::simulatedHere(machine)) return false;
         __try {
             alignas(32) double pos[4] = { p.x, p.y, p.z, p.z };
             reinterpret_cast<PlaceFn>(fn)(reinterpret_cast<void*>(Session()), machine, pos, yaw, nullptr);
@@ -375,6 +376,7 @@ namespace game {
 
     const char* CanBringOut(const char* cls) {
         if (!Session()) return "not in a site";
+        if (!mp::authority(mp::role())) return "only the host can bring out a machine";
         if (!SpawnReady()) return "this game build is not the one the trainer knows";
         if (!OnMainThread()) return "not on the game thread";
         GStr s; if (!MakeStr(s, cls)) return "name too long";

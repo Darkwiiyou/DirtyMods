@@ -1,6 +1,7 @@
 #include "../src/features/creative_objects.h"
 #include "../src/staging_27535554.h"
 #include "../src/staging_27634278.h"
+#include "../src/staging_27700264.h"
 #include "../src/staging_27678834.h"
 #include "../src/staging_27601761.h"
 #include <cassert>
@@ -10,7 +11,8 @@
 namespace {
 struct Site {
     unsigned char mode=0;
-    int player=3;
+    unsigned char net=0,guest=0;
+    int player=0;
     int tick=498664;
     creative::Schedule queue{};
     uintptr_t trees[3]{100,200,300}, rocks[3]{100,200,300};
@@ -48,6 +50,7 @@ game::Build b{};
 namespace game {
 uintptr_t Session(){return reinterpret_cast<uintptr_t>(&site);}
 bool OnMainThread(){return true;}
+bool Known(){return true;}
 const Build& B(){return b;}
 uintptr_t Fn(const Code& c){return c.rva;}
 bool CopyIn(uintptr_t p,void* out,size_t n){ std::memcpy(out,reinterpret_cast<void*>(p),n);return true; }
@@ -72,6 +75,7 @@ bool Place(size_t i,const Vec3& p,float heading){assert(i==1 && heading==0.5f);+
 bool MachinePos(size_t,Vec3& p){p=position;return true;}
 }
 namespace tp { long long SiteKey(){return 123;} }
+namespace mp { long long editSite(){return tp::SiteKey();} }
 void Log(const char*,...) {}
 static void testPipeOrientation() {
     for (auto size : placement::stockPipe) {
@@ -124,7 +128,7 @@ void removeTree(uintptr_t,size_t i) {
 }
 const char* interlock(uintptr_t,size_t){return allow ? nullptr : "set it down first";}
 const char* playerInterlock(uintptr_t s,int player,int slot) {
-    assert(s==game::Session() && player==3 && slot==2);
+    assert(s==game::Session() && player==site.player && slot==2);
     return interlock(s,slot);
 }
 void removeSlot(uintptr_t,size_t i){slots[i]=0;}
@@ -253,6 +257,8 @@ void compactRecords() {
 
 int main(){
     compactRecords();
+    b.full_dirtytools=true;
+    b.networked=offsetof(Site,net); b.guest=offsetof(Site,guest); b.local_player=offsetof(Site,player);
     testPipeOrientation();
     b.creative_init.rva=uintptr_t(init); b.creative_destroy.rva=uintptr_t(destroy);
     b.creative_append.rva=uintptr_t(append); b.creative_reader.rva=1;
@@ -277,6 +283,10 @@ int main(){
     creative::scheduleEdit(edit,creative::Object::Tree,2,2,hit);
     assert(!edit.row && site.queue.end==authoredEnd);
     site.busy=0;
+    site.net=site.guest=1; site.player=3;
+    creative::scheduleEdit(edit,creative::Object::Tree,2,2,hit);
+    assert(!edit.row && site.queue.end==authoredEnd && !destroyed);
+    site.guest=0; site.player=0;
     const char* status=creative::scheduleEdit(edit,creative::Object::Tree,2,2,hit);
     assert(edit.tick==498665 && edit.row==authoredEnd && destroyed==1);
     site.tick=498665;
@@ -296,7 +306,13 @@ int main(){
     b.machines=offsetof(Site,slots);site.slots=slots;
     b.classes=offsetof(Site,classes);
     b.can_spawn.rva=uintptr_t(can);b.creative_deliver.rva=uintptr_t(deliver);b.place_at.rva=1;
-    for (const auto& build : {kStaging27535554,kStaging27601761,kStaging27634278,kStaging27678834}) {
+    site.guest=1; site.player=3;
+    creative::deliver(0,hit,0);
+    assert(requested==0 && moved==0);
+    site.guest=0; site.player=0;
+    creative::deliver(-1,hit,0);
+    assert(requested==0 && moved==0);
+    for (const auto& build : {kStaging27535554,kStaging27601761,kStaging27634278,kStaging27678834,kStaging27700264}) {
         b.counted_arrays=build.counted_arrays;
         b.class_id_cstr=build.class_id_cstr;
         stockClass="pipe";
@@ -327,6 +343,7 @@ int main(){
     assert(std::string(creative::deliver(0,hit,0.5f)).starts_with("Move refused"));
     b.counted_arrays=false;
     b.class_id_cstr=false;
+    site.net=0;
     testExistingObjects();
     std::puts("Simulated Creative: scheduled 2x tree, busy site, tick lifecycle, foreign rows, 9 shop items on public, staging4 and staging5, fresh/reused slots, wrong class, refusal and delivery fallback passed.");
 }

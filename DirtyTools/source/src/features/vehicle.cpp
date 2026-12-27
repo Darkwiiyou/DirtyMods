@@ -2,6 +2,7 @@
 // Other machines use the older settings scan.
 #include "teleport.h"
 #include "../feature.h"
+#include "multiplayer.h"
 #include "../paths.h"
 #include "../input.h"
 #include "../keys.h"
@@ -317,6 +318,11 @@ struct Vehicle : Feature {
     void Tick() override {
         const auto session = game::Session();
         if (!session) { drives.clear(); scannedFor = 0; lastSeat = -1; return; }
+        if (mp::role()!=mp::Role::Solo) {
+            drives.clear(); scannedFor=0; lastSeat=-1; boosting=false;
+            if (keys::Pressed(keys::Unflip)) Unflip();
+            return;
+        }
         const bool newSite = scannedFor != session;
         if (newSite) drives.clear();
         DropGone();
@@ -358,6 +364,12 @@ struct Vehicle : Feature {
     void Draw() override {
         if (!game::Session()) { ui::Hint("Load into a site to use this."); return; }
         int seat = game::Seat();
+        if (mp::role()!=mp::Role::Solo) {
+            ui::Hint("Engine tuning affects shared definitions and is solo only.");
+            if (seat<0 || !mp::simulatedHere(seat)) ui::Hint("Drive a machine simulated here to unflip it.");
+            else if (ui::Button("Unflip this machine")) Unflip();
+            return;
+        }
         char seatName[64] = "";
         if (seat >= 0) { char raw[64]; if (game::MachineName(seat, raw, sizeof raw)) tp::Pretty(raw, seatName, sizeof seatName); }
         auto it = seat >= 0 ? drives.find(size_t(seat)) : drives.end();

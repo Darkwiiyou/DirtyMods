@@ -19,6 +19,7 @@ namespace {
 }
 
 struct Bike : Feature {
+    Access access() const override { return Access::Solo; }
     bool stayOn = false;
     struct Kept { float crash, hold; };
     std::map<uintptr_t, Kept> kept;     // tuning address -> its stock limits

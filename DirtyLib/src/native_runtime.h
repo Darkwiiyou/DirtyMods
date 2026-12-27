@@ -48,8 +48,15 @@ void springs(uintptr_t site) {
 bool attachStaging3(){
     // Both paths in the simulation loop call the same springs pass just before
     // the next phase. Check the two pairs before attaching at the common entry.
+#ifdef DIRTYLIB_27700264
+    constexpr unsigned char head[]={0x53, 0x48, 0x81, 0xec, 0x90, 0x00, 0x00, 0x00, 0xc5, 0xf8, 0x11, 0x74, 0x24, 0x50};
+#else
     constexpr unsigned char head[]={0x41,0x57,0x41,0x56,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83,0xc4,0x80};
-#ifdef DIRTYLIB_27678834
+#endif
+#ifdef DIRTYLIB_27700264
+    return site3::bytes(image,0xe514a4,"\xe8\xa7\x2f\xe0\xff\x4c\x89\xf1\xe8\x4f\x98\xe0\xff") &&
+           site3::bytes(image,0xe54317,"\xe8\x34\x01\xe0\xff\x4c\x89\xf1\xe8\xdc\x69\xe0\xff") &&
+#elif defined(DIRTYLIB_27678834)
     return site3::bytes(image,0xeee702,"\xe8\x29\x67\xdd\xff\x48\x89\xd9\xe8\x31\xa9\xdd\xff") &&
            site3::bytes(image,0xef143b,"\xe8\xf0\x39\xdd\xff\x48\x89\xd9\xe8\xf8\x7b\xdd\xff") &&
 #elif defined(DIRTYLIB_27634278)

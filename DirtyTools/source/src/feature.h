@@ -5,6 +5,8 @@
 #include <algorithm>
 
 struct Feature {
+    enum class Access { Personal, Host, Solo };
+    virtual Access access() const { return Access::Personal; }
     virtual ~Feature() = default;
     virtual const char* Name() = 0;
     virtual const char* Tab() { return "Game"; }  // Money, Move, Vehicle, World or Game

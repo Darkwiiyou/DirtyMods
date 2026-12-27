@@ -1,5 +1,6 @@
 // Player: walk / run speed, jump height and swim speed on foot (avatar.toml values, scaled live).
 #include "../feature.h"
+#include "multiplayer.h"
 #include "../game.h"
 #include "../settings.h"
 #include "../ui.h"
@@ -37,6 +38,7 @@ struct Player : Feature {
     }
 
     uintptr_t Config() {
+        if (!mp::simulatedHere(game::PlayerMachine())) return 0;
         uintptr_t w = game::Walker(), c = 0;
         if (!w || !game::ReadAt(w + game::B().w_config, c)) return 0;
         return c;

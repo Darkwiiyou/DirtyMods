@@ -1,6 +1,7 @@
 // Machines: every machine on the site, where it is, go to it or bring it to you.
 #include "teleport.h"
 #include "../feature.h"
+#include "multiplayer.h"
 #include "../input.h"
 #include "../keys.h"
 #include "../log.h"
@@ -100,7 +101,7 @@ struct Machines : Feature {
     }
     static bool Fixture(size_t i) { char name[64]; return game::MachineName(i, name, sizeof name) && Fixture(name); }
     // another player's machine (in someone's multiplayer game): yours to look at, not to move
-    static bool Theirs(size_t i) { int me = 0, who = game::Owner(i); game::Read(game::B().local_player, me); return who >= 0 && who != me; }
+    static bool Theirs(size_t i) { return !mp::simulatedHere(i); }
 
     // Where the site put its feeder. Valley's is known from its site file (valley.toml: feeder at
     // x 297.367 z 205.411 yaw -90) and the game's own log ("feeder anchored at (297.37, 31.21, 205.41)");
@@ -222,7 +223,7 @@ struct Machines : Feature {
                     }
                     ImGui::SameLine(0, gap);
                     if (Fixture(name)) { ui::Dim("site's"); if (ImGui::IsItemHovered()) ImGui::SetTooltip("The site's own load-out. The trainer never moves it."); }
-                    else if (Theirs(i)) { ui::Dim("theirs"); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Another player's machine. The trainer does not move it."); }
+                    else if (Theirs(i)) { ui::Dim("theirs"); if (ImGui::IsItemHovered()) ImGui::SetTooltip("This machine is not confirmed as simulated here."); }
                     else if (ui::SmallButton("Bring") && haveMe) Bring(i, nice, me);
                 }
                 if (on && !strcmp(name, "feeder")) {                       // off its spot: offer to put it back
@@ -254,6 +255,7 @@ struct Machines : Feature {
             if (ui::Button("Put the feeder back", ImVec2(-1, 0))) FeederBack(size_t(feederOff));
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sets it on its pad, facing the way the site built it. Then save and load the site again: the game sets its trucks out afresh.");
         }
+        if (!mp::authority(mp::role())) { ui::Hint("Only the host can bring machines out of the depot."); return; }
         CheckDepot();
         if (nStowed) {
             ui::Sub("In the depot");

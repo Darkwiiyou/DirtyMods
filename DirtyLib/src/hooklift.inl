@@ -58,11 +58,22 @@ bool installFinder() {
     if (!current && !latest && !prior) return false;
     gameBase = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto entry = reinterpret_cast<unsigned char*>(gameBase + (current ? site3::hookliftSpec : latest ? 0x1a68fc0 : 0x1a015f0));
-    unsigned char prologue[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
+#ifdef DIRTYLIB_27700264
+    // Seven register pushes. The first eight bytes end immediately after push rdi.
+    const unsigned char currentHead[]={0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xec, 0x80, 0x0a, 0x00, 0x00};
+#endif
+    unsigned char legacyHead[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
         0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x68,0x0a,0x00,0x00};
-    if(current && game::staging3::profile.counted_arrays)prologue[15]=site3::staging5 ? 0x88 : 0x78;
+    if(current && game::staging3::profile.counted_arrays)legacyHead[15]=site3::staging5 ? 0x88 : 0x78;
+#ifdef DIRTYLIB_27700264
+    const auto* prologue=current?currentHead:legacyHead;
+    const size_t headSize=current?sizeof currentHead:sizeof legacyHead;
+#else
+    const auto* prologue=legacyHead;
+    const size_t headSize=sizeof legacyHead;
+#endif
     const auto reader = *reinterpret_cast<const uintptr_t*>(gameBase + (current ? site3::hookliftReaderSlot : latest ? 0x1e1ebb0 : 0x1daf650));
-    if (memcmp(entry, prologue, sizeof prologue) ||
+    if (memcmp(entry, prologue, headSize) ||
         reader != gameBase + (current ? site3::hookliftReader : latest ? 0x30dcd0 : 0x2e64d0)) return false;
 
     auto relay = dirtyrelay::allocate(gameBase);

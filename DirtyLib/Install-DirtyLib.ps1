@@ -36,14 +36,14 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'package_release.py') -PathT
     $manifestName='compatibility.json'
     $packageCommand='python package_release.py'
     $gameHash=(Get-FileHash -LiteralPath $exe).Hash
-    foreach ($build in '27678834','27634278','27601761','27535554','27427751','27397682','27345207','27314317','27290801') {
+    foreach ($build in '27700264','27678834','27634278','27601761','27535554','27427751','27397682','27345207','27314317','27290801') {
         $name="compatibility-$build.json"
         $stationManifest=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $name) | ConvertFrom-Json
         if ($gameHash -ne $stationManifest.exe_sha256) { continue }
         $payloadRoot=Join-Path $PSScriptRoot "build/package-$build"
         $manifestName=$name
         $packageCommand+=" --station-$build"
-        if ($build -in '27397682','27427751','27678834','27634278','27601761','27535554') { $packageCommand+=' --game "' + $game + '"' }
+        if ($build -in '27397682','27427751','27700264','27678834','27634278','27601761','27535554') { $packageCommand+=' --game "' + $game + '"' }
         break
     }
     $staged=Join-Path $payloadRoot $compatibility
@@ -81,6 +81,9 @@ foreach ($file in $manifest.PSObject.Properties) {
         $current = (Get-FileHash -LiteralPath $dst).Hash
         if ($current -eq $file.Value) {continue}
         if ($file.Name -eq 'version.dll') {
+            if ($support.build -eq '27700264') {
+                throw 'Build 27700264 requires the bundled version.dll. For Keemm4 4.1.1 through 4.1.6, close the game and run the combined Install.cmd -UseBundledLoader to back up the loader and switch. Other loaders must be preserved manually.'
+            }
             if ($current -in $keemm4Loader415,$keemm4Loader416 -and $support.build -in '27535554','27601761','27634278','27678834') {
                 $version = if ($current -eq $keemm4Loader416) { '4.1.6' } else { '4.1.5' }
                 Write-Output "Keeping Keemm4 $version at $dst."
@@ -133,7 +136,7 @@ try {
     foreach ($job in $pending) { if([IO.File]::Exists($job.stage)){[IO.File]::Delete($job.stage)} }
 }
 Write-Output "DirtyLib verified at $game\mods\DirtyLib\DirtyLib.dll"
-if ($support.build -in '27397682','27427751','27678834','27634278','27601761','27535554') {
+if ($support.build -in '27397682','27427751','27700264','27678834','27634278','27601761','27535554') {
     Write-Output "Dirt Town $($support.build) ($($support.branch)). Keep both revisions and saved-revisions under mods/DirtyLib with saves that use live imports. See VERIFICATION.md for test limits."
 } elseif ($support.build -eq '27314317') {
     $drops=Join-Path $game 'mods/DirtyLib/drops'

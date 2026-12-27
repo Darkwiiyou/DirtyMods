@@ -2,6 +2,7 @@
 #include "menu.h"
 #include "input.h"
 #include "features/rocks.h"
+#include "features/multiplayer.h"
 #include "features/creative.h"
 #include <atomic>
 #include "features/earthworks_rain.h"
@@ -46,6 +47,15 @@ namespace {
 }
 
 namespace menu {
+    static const char* restriction(Feature* f) {
+        if (f->access()==Feature::Access::Personal || !game::Session()) return nullptr;
+        auto r=mp::role();
+        if (r==mp::Role::Unknown) return "Waiting for a verified site role.";
+        if (f->access()==Feature::Access::Solo && mp::online(r))
+            return "Solo only. This changes shared physics settings.";
+        if (!mp::authority(r)) return "Only the site host can change this.";
+        return nullptr;
+    }
     MouseMode Mouse() { return g_mouse.load(); }
     bool Visible() { return Mouse() != MouseMode::Closed; }
     void Toggle() {
@@ -230,7 +240,7 @@ namespace menu {
             bool hov = ImGui::IsItemHovered();
             ImGui::PopID();
             char badge[48];
-            bool on = pages[i]->Badge(badge, sizeof badge);
+            bool on = !restriction(pages[i]) && pages[i]->Badge(badge, sizeof badge);
             dl->AddText(ImVec2(p.x, p.y + 3 * k), i == *sel || hov ? ui::kInk : ui::kMuted, up);
             if (i == *sel) ui::Underline(dl, p.x, p.x + ts.x, p.y + 3 * k + ts.y + 1 * k);
             else if (on) dl->AddCircleFilled(ImVec2(p.x + ts.x + 5 * k, p.y + 6 * k), 2.5f * k, ui::kRed);   // something on that page is switched on
@@ -249,7 +259,8 @@ namespace menu {
             ReleaseCameraMouse();
             if (!DeselectTools()) Close();
         }
-        for (Feature* f : Features()) f->Tick();
+        mp::update();
+        for (Feature* f : Features()) if (!restriction(f)) f->Tick();
         const bool toggleLook = keys::Pressed(keys::FlyMouse);
         const bool holdLook = keys::Pressed(keys::LookHold);
         if (!game::Session() || !input::WindowFocused() || !keys::On())
@@ -271,7 +282,7 @@ namespace menu {
 
     void Shutdown() {
         SaveAll();
-        for (Feature* f : Features()) f->Shutdown();
+        for (Feature* f : Features()) if (!restriction(f)) f->Shutdown();
     }
 
     static const DirtyApi* Library() {
@@ -372,7 +383,7 @@ namespace menu {
         std::vector<StatusBadge> badges;
         for (Feature* feature:Features()) {
             char text[48];
-            if (feature->Badge(text,sizeof text))
+            if (!restriction(feature) && feature->Badge(text,sizeof text))
                 badges.push_back({text,0});
         }
         if (badges.empty()) return 0;
@@ -497,7 +508,7 @@ namespace menu {
             ImVec2 p = ImGui::GetCursorScreenPos();
             float full = ImGui::GetContentRegionAvail().x;
             if (!attached && !game::Ready() && !game::PreviewMode()) ui::Warn("GAME VERSION NOT SUPPORTED \xC2\xB7 THE TRAINER STAYS OFF");
-            else ui::Dim(attached ? "IN A SITE" : "NOT IN A SITE \xC2\xB7 LOAD ONE TO START");
+            else ui::Dim(attached ? mp::status() : "NOT IN A SITE \xC2\xB7 LOAD ONE TO START");
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\ngame build: %s", game::Status(), game::BuildName());
             if (attached) {
                 char m[48]; ui::Money(bal, m, sizeof m);
@@ -530,7 +541,8 @@ namespace menu {
             Feature* f = pages[page];
             ImGui::PushID(f);
             ui::Section(f->Name(), f->Key());
-            f->Draw();
+            if (auto why=restriction(f)) ui::Hint(why);
+            else f->Draw();
             ImGui::Dummy(ImVec2(0, 2 * k));
             ImGui::PopID();
         }

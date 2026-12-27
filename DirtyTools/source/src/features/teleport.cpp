@@ -1,6 +1,7 @@
 // Teleport: to the crosshair, forward, to the station, or to a point on the map.
 #include "teleport.h"
 #include "../feature.h"
+#include "multiplayer.h"
 #include "../input.h"
 #include "../keys.h"
 #include "../paths.h"
@@ -95,6 +96,7 @@ namespace tp {
             p.y = g + 1.0;
         }
         game::Vec3 from; bool haveFrom = PlayerPos(from);
+        if (!mp::simulatedHere(idx)) { *why = "this machine is not simulated here"; return false; }
         if (!game::Place(idx, p, PlayerYaw())) { *why = "the game refused"; return false; }
         long long site = SiteKey();
         if (site != g_backSite) { g_back.clear(); g_backSite = site; }   // another site's places mean nothing here

@@ -5,6 +5,7 @@
 #include "../src/features/vehicle.cpp"
 #include "../src/staging_27427751.h"
 #include "../src/staging_27634278.h"
+#include "../src/staging_27700264.h"
 #include "../src/staging_27678834.h"
 #include "../src/staging_27601761.h"
 #include <cassert>
@@ -94,15 +95,15 @@ static void checkStaging4(const game::Build& build, uintptr_t hooklift, uintptr_
     game::profile = build;
     Fixture bike, truck, imported;
     bike.machine[0] = game::Exe();
-    bike.machine[0x1200/8] = uintptr_t(bike.spec);
+    bike.machine[build.bike_tuning/8] = uintptr_t(bike.spec);
     bike.at(0x350)=160; bike.at(0x354)=1.5f; bike.at(0x358)=500; bike.at(0x35c)=800;
     bike.at(0x3b4)=1234; bike.at(0x3cc)=8000;
     truck.machine[0] = game::Exe()+hooklift;
-    truck.machine[(hooklift == 0x1e78c30 ? 0x1060 : 0x1068)/8] = uintptr_t(truck.spec);
+    truck.machine[(hooklift == 0x1e78c30 || hooklift == 0x1d207f0 ? 0x1060 : 0x1068)/8] = uintptr_t(truck.spec);
     truck.at(0x180)=2000; truck.at(0x404)=35; truck.at(0x40c)=9000; truck.at(0x410)=22;
     imported.machine[0] = game::Exe()+vehicle;
     imported.machine[0x1d70/8] = uintptr_t(imported.spec);
-    reinterpret_cast<unsigned char*>(imported.spec)[0x1078]=1;
+    reinterpret_cast<unsigned char*>(imported.spec)[build.formatDrive.wheels]=1;
     imported.at(0x144)=150000; imported.at(0x148)=170000; imported.at(0x14c)=14; imported.at(0x158)=0.1f;
     float scale[]={2,2,2};
     std::vector<uintptr_t> taken;
@@ -122,6 +123,7 @@ static void checkStaging4(const game::Build& build, uintptr_t hooklift, uintptr_
 int main() {
     checkStaging4(kStaging27601761,0x1e6af80,0x1e672d0);
     checkStaging4(kStaging27634278,0x1e92400,0x1e8e750);
+    checkStaging4(kStaging27700264,0x1d207f0,0x1d1cb60);
     checkStaging4(kStaging27678834,0x1e78c30,0x1e74fd0);
     if (!checkShortRecord()) { puts("FAIL scan ran past short attachment"); return 1; }
     puts("PASS short attachment scan");

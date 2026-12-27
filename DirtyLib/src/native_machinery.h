@@ -11,7 +11,7 @@ __declspec(noinline) void finishProfile(char* m,dirtygear::Span<uint32_t>* bodie
     if(uintptr_t(_ReturnAddress())==image+site3::gearFinishReturn)dirtygear::finish(m,bodies);
     else dirtygear::nativeFinish(m,bodies);
 }
-#ifdef DIRTYLIB_27678834
+#if defined(DIRTYLIB_27700264) || defined(DIRTYLIB_27678834)
 // Two pushes, stack allocation and the complete LEA of the body ID array.
 constexpr unsigned char finish[]={0x56,0x53,0x48,0x83,0xec,0x48,0x48,0x8d,0x81,0xc8,0x0f,0,0,0x49,0x89,0xc9};
 constexpr size_t finishBytes=13;
@@ -19,10 +19,14 @@ constexpr size_t finishBytes=13;
 constexpr unsigned char finish[]={0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83,0xec,0x20,0x48,0x8b,game::staging3::profile.counted_arrays?0x42:0x6a,0x08};
 constexpr size_t finishBytes=10;
 #endif
-constexpr unsigned char assemble[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,game::staging3::profile.counted_arrays?0xa8:0x98};
+constexpr unsigned char assemble[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x81,0xec,site3::dec26?0xb8:game::staging3::profile.counted_arrays?0xa8:0x98};
 bool profileGearMatches(uintptr_t base){
     if(!base ||
-#ifdef DIRTYLIB_27678834
+#ifdef DIRTYLIB_27700264
+       !site3::bytes(base,0x1f717b,"\xe8\x40\xc7\x21\x00") ||
+       !site3::bytes(base,0x1f9ee1,"\x49\x8d\x87\x60\x0d\x00\x00\x44") ||
+       !site3::bytes(base,0x1f9f10,"\xe8\x7b\x53\x1a\x00"))return false;
+#elif defined(DIRTYLIB_27678834)
        !site3::bytes(base,0x21806e,"\xe8\xbd\xc2\x1d\x00") ||
        !site3::bytes(base,0x21a609,"\x49\x8d\x84\x24\x50\x0d\x00\x00") ||
        !site3::bytes(base,0x21a636,"\xe8\x55\x1f\x17\x00"))return false;

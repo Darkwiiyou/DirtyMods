@@ -14,6 +14,7 @@
 #include <vector>
 
 struct Economy : Feature {
+    Access access() const override { return Access::Host; }
     // sale multiplier
     bool saleOn = false;
     float mult = 5.0f;

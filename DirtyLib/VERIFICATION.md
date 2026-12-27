@@ -1,5 +1,11 @@
 # DirtyLib v1 verification
 
+## Staging5 27700264
+
+Revision d92831bb5c11 changes the session, camera, terrain, machinery and control layouts. The offline test compares both file hashes and the mapped Steam image, checks the service signatures and rejects altered copies. Counted cab records now use stride 0x108 and the definition stores controls at 0xd00. The previous staging5 profile retains its 0xf8 stride.
+
+Before publishing, check delivery, seats, wheel loads, a terrain edit, live imports and save/reload on a disposable local site. Multiplayer replication is a separate player test.
+
 ## Staging5 27678834
 
 Revision b9b1e6c63227 uses a [separate station profile](compatibility-27678834.json). The offline core test checks the paired game files, service selection, code signatures and rejection paths. The session fixtures check the new account, loadout, weather, rain and belt owners, invalid pointers and a counted roster. Both Keemm4 4.1.3 and 4.1.4 logged that native plugins were skipped during isolated launches. Use a disposable solo site before using an existing save. Check ordering, delivery, attachment mounting, seated driving, controls and a save/reload cycle.

@@ -65,6 +65,7 @@ namespace {
 }
 
 struct Hydraulics : Feature {
+    Access access() const override { return Access::Solo; }
     float mult[2] = { 1, 1 };
     std::map<size_t, std::vector<Field>> found;     // by machine number
     std::set<uintptr_t> claimed;                     // every address we write, across machines

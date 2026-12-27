@@ -15,6 +15,7 @@ namespace {
 }
 
 struct Loadout : Feature {
+    Access access() const override { return Access::Host; }
     float speed = 1;                 // truck speed multiplier
     bool quick = false; float idle = 3;   // leave after this many idle seconds
     uintptr_t seen = 0, block = 0;

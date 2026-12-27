@@ -7,6 +7,7 @@
 #include <cstdio>
 
 struct Money : Feature {
+    Access access() const override { return Access::Host; }
     double amount = 100000.0;
     bool lock = false;
     double lockedAt = -1;

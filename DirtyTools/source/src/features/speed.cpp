@@ -2,6 +2,7 @@
 // scaled clock runs the whole world faster or slower. The menu itself keeps real time (the DLL
 // imports its own QueryPerformanceCounter).
 #include "../feature.h"
+#include "multiplayer.h"
 #include "../hooks.h"
 #include "../ui.h"
 #include "../keys.h"
@@ -102,6 +103,10 @@ struct Speed : Feature {
     void Reset() override { speed = 1.0f; }
 
     void Tick() override {
+        if (game::Session() && mp::role()!=mp::Role::Solo) {
+            if (applied!=1) { SetSpeed(1); applied=1; }
+            return;
+        }
         // hotkeys work with the menu closed: PageUp / PageDown double / halve, Home resets
         bool up = keys::Pressed(keys::SpeedUp), down = keys::Pressed(keys::SpeedDown), home = keys::Pressed(keys::SpeedNormal);
         if (up) speed = speed * 2.0f > 16.0f ? 16.0f : speed * 2.0f;
@@ -119,6 +124,7 @@ struct Speed : Feature {
     void Shutdown() override { Uninstall(); }
 
     void Draw() override {
+        if (game::Session() && mp::role()!=mp::Role::Solo) { ui::Hint("Multiplayer uses normal game time."); return; }
         ui::Slider("Game speed", &speed, 0.125f, 16.0f, "%.2f\xC3\x97", true);
         static const float qs[] = { 0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f };
         static const char* ql[] = { "\xC3\x97" "0.25", "\xC3\x97" "0.5", "Normal", "\xC3\x97" "2", "\xC3\x97" "4", "\xC3\x97" "8" };

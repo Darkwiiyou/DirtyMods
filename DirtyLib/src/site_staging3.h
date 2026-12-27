@@ -1,5 +1,7 @@
 #pragma once
-#ifdef DIRTYLIB_27678834
+#ifdef DIRTYLIB_27700264
+#include "site_27700264.h"
+#elif defined(DIRTYLIB_27678834)
 #include "site_27678834.h"
 #elif defined(DIRTYLIB_27634278)
 #include "site_27634278.h"
@@ -14,8 +16,10 @@
 #endif
 
 namespace site3 {
-constexpr bool staging5 = game::staging3::steamBuild == 27678834;
+constexpr bool dec26 = game::staging3::steamBuild == 27700264;
+constexpr bool staging5 = dec26 || game::staging3::steamBuild == 27678834;
 constexpr bool staging4 = game::staging3::steamBuild == 27601761 || game::staging3::steamBuild == 27634278;
+constexpr size_t controlStride = dec26 ? 0x108 : game::staging3::profile.counted_arrays ? 0xf8 : 0xb0;
 constexpr size_t contactStride = (staging4 || staging5) ? 0x1c0 : 0x1a0;
 constexpr bool counted = game::staging3::profile.counted_arrays;
 constexpr size_t springArray = counted ? 0x2a8 : 0x278;

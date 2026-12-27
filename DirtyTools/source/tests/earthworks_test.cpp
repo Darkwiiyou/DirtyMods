@@ -437,9 +437,13 @@ void testCompact() {
         cells[middle+1].material[1]=0xa0; // Gravel above gravel.
         cells[middle+2]=packed;
         cells[middle-1].depth[1]=1; // Invalid gap.
+        field(build.networked,(unsigned char)1);
+        field(build.local_player,3);
         field(build.guest,(unsigned char)1);
         tool.beginHold(); tool.flow(0.1); assert(writes==0);
         field(build.guest,(unsigned char)0);
+        tool.beginHold(); tool.flow(0.1); assert(writes==0);
+        field(build.local_player,0);
         tool.beginHold(); tool.flow(0.1);
         assert(writes==2 && tool.compacted==2 && tool.strokeMass==0);
         assert(!std::memcmp(&cells[middle],&packed,sizeof(Cell)));

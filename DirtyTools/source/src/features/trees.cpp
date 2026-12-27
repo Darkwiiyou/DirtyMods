@@ -6,6 +6,7 @@
 // the back).
 #include "trees.h"
 #include "../feature.h"
+#include "multiplayer.h"
 #include "../game.h"
 #include "../log.h"
 #include "../ui.h"
@@ -75,12 +76,12 @@ struct Trees : Feature {
 
     // in someone else's game the host decides what is on the site
     static bool Guest() {
-        unsigned char net = 0; int me = 0;
-        return game::Read(game::B().networked, net) && game::Read(game::B().local_player, me) && net && me != 0;
+        return !mp::authority(mp::role());
     }
 
     void Clear() {
         pending = false;
+        if (Guest()) return;
         Count before;
         const uintptr_t fn = game::Fn(game::B().remove_tree);
         if (!fn || !Tally(before)) { snprintf(note, sizeof note, "this game version keeps its trees somewhere else"); return; }
@@ -98,7 +99,7 @@ struct Trees : Feature {
     // the game's code has to run on its own thread: the menu is drawn there, but a press while it is not waits a frame
     void Tick() override {
         if (!pending) return;
-        if (!game::Session()) { pending = false; return; }
+        if (!mp::authority(mp::role())) { pending = false; return; }
         if (game::OnMainThread()) Clear();
     }
 

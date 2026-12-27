@@ -31,8 +31,10 @@ function Find-Game {
 if (!$GameDirectory) { $GameDirectory = Find-Game }
 $game = (Resolve-Path -LiteralPath $GameDirectory).ProviderPath
 $exeHash = (Get-FileHash -LiteralPath (Join-Path $game 'dirttown.exe')).Hash
-$tag = 'staging-27678834-r2'
 switch ($exeHash) {
+    'E657244CD510D797DBB0F9DCE853051FDBB509ECB1F228BE1060A4D8A7B14DCC' {
+        $build = '27700264'
+    }
     'D5D5657287BD2B4AF0D50043383CDAE79B471DFB2A3B7A1C868B30AB93712AE8' {
         $build = '27678834'
     }
@@ -42,7 +44,7 @@ switch ($exeHash) {
     'D89A27086E3216095316DE691B247A2F03C538CCD04F6EC7AAA48A646BDB8876' {
         $build = '27634278'
     }
-    default { throw 'Install requires public build 27535554, staging4 build 27634278 or staging5 build 27678834.' }
+    default { throw 'Install requires public build 27535554, staging4 build 27634278 or staging5 build 27700264 or 27678834.' }
 }
 $release = "https://github.com/Darkwiiyou/DirtyMods/releases/download"
 $manifest = Join-Path $PSScriptRoot "verified-packages-$build.json"
@@ -79,7 +81,7 @@ $known = @{
     '4.1.6' = @($keemm4Loader416)
 }
 $version = $known.Keys | Where-Object { $current -in $known[$_] }
-$needsSwitch = $version -and (($build -eq '27678834' -and $version -notin '4.1.5','4.1.6') -or
+$needsSwitch = $version -and ($build -eq '27700264' -or ($build -eq '27678834' -and $version -notin '4.1.5','4.1.6') -or
     ($build -eq '27634278' -and $version -in '4.1.1','4.1.2'))
 if ($version -and !$needsSwitch -and ($UseBundledLoader -or $RestoreKeemm4)) {
     throw "Keemm4 $version already works on this build. Run Install.cmd without loader switches."
@@ -87,6 +89,9 @@ if ($version -and !$needsSwitch -and ($UseBundledLoader -or $RestoreKeemm4)) {
 if ($UseBundledLoader -and $build -eq '27535554') { throw '-UseBundledLoader is only for staging.' }
 if ($RestoreKeemm4 -and $build -ne '27535554') { throw 'Switch to public in Steam before using -RestoreKeemm4.' }
 if ($needsSwitch -and !$UseBundledLoader) {
+    if ($build -eq '27700264') {
+        throw "Keemm4 $version does not support this build. Close Dirt Town and run Install.cmd -UseBundledLoader to back up version.dll and switch. Keemm4 features will be unavailable."
+    }
     throw "Keemm4 $version skips native mods on build $build. Close Dirt Town and install Keemm4 4.1.6 first or run Install.cmd -UseBundledLoader to back up version.dll and switch loaders. Keemm4 features will be unavailable."
 }
 if ($RestoreKeemm4 -or ($UseBundledLoader -and $needsSwitch)) {
@@ -107,7 +112,8 @@ $switched = $false
 $installed = $false
 
 # Select the same DirtyTools package in a source checkout and an offline bundle.
-$toolsBuild = '27678834'
+$toolsBuild = if ($build -eq '27678834') { '27678834' } else { '27700264' }
+$tag = if ($toolsBuild -eq '27678834') { 'staging-27678834-r2' } else { 'staging-27700264-r1' }
 $toolsManifest = Join-Path $PSScriptRoot "verified-packages-$toolsBuild.json"
 $toolsReport = Get-Content -LiteralPath $toolsManifest -Raw | ConvertFrom-Json
 if ($report.build -ne $build -or $toolsReport.build -ne $toolsBuild) {

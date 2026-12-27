@@ -50,6 +50,7 @@ namespace {
 }
 
 struct Blasting : Feature {
+    Access access() const override { return Access::Solo; }
     bool unlimited = false, instant = false, fast = false, noDelay = false, noSafe = false;
     float speed = 10.0f;                                       // drill: times faster
     float reach = 1, depth = 1, size = 1, toss = 1;            // multipliers

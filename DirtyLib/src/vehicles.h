@@ -304,7 +304,7 @@ int wheel(DirtyVehicle id,int32_t index,DirtyWheelContact* out) {
 // The resolved value index is for reads. A drive channel must be a lever.
 int cabChannel(uintptr_t definition,const char* name,int* resolved=nullptr) {
     uintptr_t rows[3]{};
-    const size_t stride=game::B().counted_arrays?0xf8:0xb0;
+    const size_t stride=currentProfile()?site3::controlStride:0xb0;
     if(!definition||!game::ReadArrayAt(definition+(currentProfile()?site3::controls:0x6c0),rows,stride)||!rows[0]||rows[1]<rows[0]||rows[2]<rows[1])return -1;
     const auto size=rows[1]-rows[0];
     if(!name||!size||size%stride||size>32*stride)return -1;

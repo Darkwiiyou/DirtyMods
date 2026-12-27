@@ -33,10 +33,12 @@ $exe = Join-Path $root 'dirttown.exe'
 $staging3 = 'E9B60553EFF875A45072DB1B701897813184771BE79452BDEAAA447C6CC4C5EF'
 $staging27427751 = '23B81F87B20F689AB21103520D9E616D9DCBD7B0379F2BC5478297323EA14D24'
 $staging27535554 = '9F02CD8C62056B51927AFB3ED1F094F2FFA8D0E5589C74083D604A2231CC906C'
+$staging27700264 = 'E657244CD510D797DBB0F9DCE853051FDBB509ECB1F228BE1060A4D8A7B14DCC'
 $staging27678834 = 'D5D5657287BD2B4AF0D50043383CDAE79B471DFB2A3B7A1C868B30AB93712AE8'
 $staging27634278 = 'D89A27086E3216095316DE691B247A2F03C538CCD04F6EC7AAA48A646BDB8876'
 $staging27601761 = '6161434FDF27273DC8DF018DA12A4FA0EE2C0E48658223E863AA693CC386D0C6'
 $supportedGameHashes = @(
+    $staging27700264
     $staging27678834
     $staging27634278
     $staging27601761
@@ -51,9 +53,10 @@ $supportedGameHashes = @(
 )
 $gameHash = (Get-FileHash -LiteralPath $exe).Hash
 if ($gameHash -notin $supportedGameHashes) {
-    throw 'This DirtyTools release supports Steam builds 27678834 (staging5), 27634278 and 27601761 (staging4), 27535554 (public), 27427751 and 27397682 (staging3), 27345207 (staging2), 27314317, 27290801, 27267753 and 27236198. The game executable differs.'
+    throw 'This DirtyTools release supports Steam builds 27700264 and 27678834 (staging5), 27634278 and 27601761 (staging4), 27535554 (public), 27427751 and 27397682 (staging3), 27345207 (staging2), 27314317, 27290801, 27267753 and 27236198. The game executable differs.'
 }
 $packs = @{
+    $staging27700264 = 'C6FF13CA1D48CE50D30B71AFB6C901F40A5A18F630BBD5F2052F2ECD213D3828'
     $staging27678834 = 'F8F09D17848088878F125DA20A7A52FBAB344E3AD11A5258FA9A542F7AB6E13D'
     $staging27634278 = 'CAC0A4744A4045A0402D373859F042172F236F2F49F826000E4D6B6BB28B6782'
     $staging27601761 = '4E3F0D8235B2EDABFF4428042EFAD3DDB6E0B2B81A841D96B35F87382FA3458C'
@@ -160,6 +163,7 @@ $priorModHash += '245A983F095243B9D767941CE30110BCEC25F3E23D127AB165F4880B989F24
 $priorModHash += '9ECE50E68EBD26754391F20862CEB565BCB8668E6A2B95E2E42916F7CD856F08' # Before Compact
 $priorModHash += '308F5A33AD75A8A6FFE3FD4FC86A7D2456F13324C5BF6E743EFBE46DC7C293BE' # Initial Compact test build
 $priorModHash += '3F858429A238B4049274B5EB01F6A313CBBB83BD47F9588ED2AFE9156CFA6FDF' # 27634278 r2
+$priorModHash += '8BCAE488F9042693707BD9553849F129BF0CF6DBE81CA58AEC4F57D54FDE3E5E' # 27678834 multiplayer test
 $priorModHash += '39D9A718137D6662408F9EDE657F91D91515E159AD7F135E96ED40DA64E0F52D' # 27678834 r1
 $allowed = @{ $mod = $priorModHash }
 # Loader shipped in the prior 27236198 release.
@@ -209,6 +213,9 @@ $keemm4Loader412 = @(
 )
 $loaderPath = Join-Path $root 'version.dll'
 $loaderHash = if ([IO.File]::Exists($loaderPath)) { (Get-FileHash -LiteralPath $loaderPath).Hash }
+if ($gameHash -eq $staging27700264 -and $loaderHash -and $loaderHash -ne $manifest.'version.dll') {
+    throw 'Build 27700264 requires the bundled version.dll. For Keemm4 4.1.1 through 4.1.6, close the game and run the combined Install.cmd -UseBundledLoader to back up the loader and switch. Other loaders must be preserved manually.'
+}
 if ($gameHash -eq $staging27678834 -and ($loaderHash -in $keemm4Loader411,$keemm4Loader413,$keemm4Loader414 -or $loaderHash -in $keemm4Loader412)) {
     throw 'Keemm4 through 4.1.4 disables native mods on staging5. Install Keemm4 4.1.6 first or run the combined Install.cmd -UseBundledLoader to back up version.dll and switch loaders.'
 }

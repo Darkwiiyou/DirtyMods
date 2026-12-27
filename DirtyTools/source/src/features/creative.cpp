@@ -1,3 +1,4 @@
+#include "multiplayer.h"
 #include "creative.h"
 #include "creative_placement.h"
 #include "creative_objects.h"
@@ -19,12 +20,7 @@
 namespace creative {
 namespace {
 bool localSite() {
-    const auto& b = game::B();
-    unsigned char net = 1, guest = 1;
-    int player = -1;
-    return game::FullRuntimeSupported() && game::Session() &&
-           game::Read(b.networked, net) && !net && game::Read(b.guest, guest) && !guest &&
-           game::Read(b.local_player, player) && player == 0;
+    return mp::authority(mp::role());
 }
 
 struct Creative : Feature {
@@ -34,6 +30,11 @@ struct Creative : Feature {
     long long site = 0;
     enum class Action { Place, MovePipe, MoveTree, DeleteTree, DeleteShop };
     Action action=Action::Place;
+    mp::Role started=mp::Role::None;
+    bool reviewed=false;
+    mp::Kind requestKind() const {
+        return category==0 ? mp::Kind::Tree : category==1 ? mp::Kind::Boulder : mp::Kind::Delivery;
+    }
     bool released=false, pickedTree=false;
     Tree sourceTree{};
     ShopTarget shop{};
@@ -55,18 +56,19 @@ struct Creative : Feature {
     const char* Tab() override { return "Creative"; }
     void LoadSettings() override { category=int(settings::F("creative.category",2,0,2)); }
     void SaveSettings() override { settings::Set("creative.category",float(category)); }
-    void Reset() override { session = 0; site = 0; released = false; action=Action::Place; pickedTree=false; shop={}; sourcePipe={}; aim.begin(); ticket = 0; status = ""; }
+    void Reset() override { reviewed=false; session = 0; site = 0; released = false; action=Action::Place; pickedTree=false; shop={}; sourcePipe={}; aim.begin(); ticket = 0; status = ""; }
     void Shutdown() override { finishEdit(edit, status, true); Reset(); }
     void Tick() override {
         if (!game::OnMainThread()) return;
         finishEdit(edit, status);
-        if (transplant.session && (transplant.session!=game::Session() || transplant.site!=tp::SiteKey())) {
+        if (transplant.session && (!localSite() || transplant.session!=game::Session() || transplant.site!=mp::editSite())) {
             transplant={}; finishPosted=false;
         }
         if (transplant.session && !edit.row && !finishPosted && editReady())
             finishPosted=PostMessageW(editWindow,DeliveryMessage(),0,0)!=0;
-        if (ticket && GetTickCount64()-posted>2000) { ticket=0; status="Edit timed out. Click to retry."; }
-        if (session && (!menu::Visible() || session != game::Session() || site != tp::SiteKey() || !localSite())) Reset();
+        if (ticket && GetTickCount64()-posted>2000) { if (reviewed) Reset(); ticket=0; status="Edit timed out. Click to retry."; }
+        if (session && (!menu::Visible() || session != game::Session() || site != mp::editSite() ||
+            mp::role()!=started || (!localSite() && (action!=Action::Place || !mp::allowed(requestKind()))))) Reset();
     }
     void receive(UINT_PTR message, bool duringPresent) {
         if (!message && finishPosted) {
@@ -83,7 +85,8 @@ struct Creative : Feature {
         ticket=0;
         game::Update();
         if (duringPresent || GetTickCount64()-posted>2000 || !menu::Visible() ||
-            !input::GameFocused() || !localSite() || session!=game::Session() || site!=tp::SiteKey()) {
+            !input::GameFocused() || !localSite() || started!=mp::role() || session!=game::Session() || site!=mp::editSite()) {
+            if (reviewed) Reset();
             status="Edit cancelled."; return;
         }
         switch (action) {
@@ -106,6 +109,7 @@ struct Creative : Feature {
             break;
         }
         Log("Creative edit: %s",status);
+        if (reviewed) { ui::Toast("%s",status); Reset(); }
     }
     void post(game::Vec3 point) {
         if (ticket || edit.row || transplant.session) { status="Waiting for the previous edit."; return; }
@@ -121,15 +125,21 @@ struct Creative : Feature {
         else status="Edit requested.";
     }
     void Draw() override {
+        if (reviewed) { ui::Hint("Waiting for station delivery."); return; }
         const char* categories[] = {"Trees", "Boulders", "Shop materials"};
         int pick = ui::Pick("Place", categories, 3, category);
         if (pick >= 0 && pick != category) { menu::DeselectTools(); category = pick; }
         DrawPlacement();
+        if (!localSite()) return;
         if (category==0) { ui::Sub("Fallen trees"); trees::DrawTools(); }
         if (category==1) { ui::Sub("Existing boulders"); rocks::DrawTools(); }
     }
     void DrawPlacement() {
-        if (!localSite()) { ui::Hint("Load a local site to place objects."); return; }
+        if (!localSite()) {
+            if (mp::role()!=mp::Role::Guest) { ui::Hint("Load a supported site to place objects."); return; }
+            if (!mp::allowed(requestKind())) { ui::Hint("Ask the host to grant requests in Game > Multiplayer."); return; }
+            ui::Hint("Click to request a new object. Only the host can move or delete existing objects.");
+        }
         if (!game::B().creative_schedule) { ui::Hint("Creative placement requires a supported staging build."); return; }
         if (category == 0) {
             ImGui::Combo("Species", &kind, species, 3);
@@ -144,6 +154,7 @@ struct Creative : Feature {
             ui::Hint("Place on foot. Each click requests a free station delivery.");
         }
         if (ui::Button("Pick placement on ground")) start(Action::Place);
+        if (!localSite()) return;
         if (category==2 && ui::Button("Move an existing pipe")) start(Action::MovePipe);
         if (category==0 && ui::Button("Move an existing tree")) start(Action::MoveTree);
         if (category==0 && ui::Button("Delete an existing tree")) start(Action::DeleteTree);
@@ -154,7 +165,9 @@ struct Creative : Feature {
     void start(Action choice) {
         menu::DeselectTools();
         Reset();
-        site=tp::SiteKey(); session=site ? game::Session() : 0;
+        started=mp::role();
+        if (!localSite() && (choice!=Action::Place || !mp::allowed(requestKind()))) return;
+        site=mp::editSite(); session=site ? game::Session() : 0;
         if (!session) return;
         if (category==1 && !world.bind()) { Reset(); ui::Warn("Rock shape unavailable."); return; }
         action=choice;
@@ -313,6 +326,12 @@ struct Creative : Feature {
         if (click) {
             released = false;
             if (ticket || edit.row || transplant.session) { status="Waiting for the previous placement."; return; }
+            if (started==mp::Role::Guest) {
+                status=mp::send({requestKind(),category==0?kind:category==2?item:0,aim.target.x,aim.target.z,
+                                 category==0?scale:category==1?half:0.f,aim.yaw});
+                return;
+            }
+            if (!localSite()) return;
             if (category==2) {
                 post(hit);
             } else status=scheduleEdit(edit, category==0 ? Object::Tree : Object::Rock,
@@ -330,7 +349,7 @@ unsigned DeliveryMessage() {
 void ReceiveDelivery(unsigned long long ticket, bool duringPresent) {
     g_feature_Creative.receive(ticket,duringPresent);
 }
-bool CanvasActive() { return g_feature_Creative.session != 0; }
+bool CanvasActive() { return g_feature_Creative.session != 0 && !g_feature_Creative.reviewed; }
 void SetCategory(int category) {
     if (category>=0 && category<3) g_feature_Creative.category=category;
 }
@@ -349,4 +368,44 @@ bool DrawCanvas() {
     tool.canvas();
     return true;
 }
+}
+
+const char* mp::applyCreative(const Request& r,game::Vec3 ground) {
+    auto& tool=creative::g_feature_Creative;
+    if (role()!=Role::Host || !game::OnMainThread() || tool.session || tool.edit.row || tool.transplant.session)
+        return "Busy. Deselect the host's Creative tool and try again.";
+    if (r.kind==Kind::Delivery) {
+        if (game::Seat()>=0) return "The host must be on foot for a delivery.";
+        if (r.item<2) {
+            auto size=placement::stockPipe[r.item];
+            const auto& b=game::B();
+            unsigned char ready=0;
+            placement::PipeSize configured{};
+            if (game::Read(b.creative_pipe_config_ready,ready) && ready &&
+                game::Read(b.creative_pipe_configs+r.item*b.creative_pipe_config_stride,configured) && configured.valid())
+                size=configured;
+            placement::PipeTarget target{};
+            if (!placement::fitPipe(size,ground,r.yaw,target)) return "Pipe footprint unavailable.";
+            ground=target.anchor;
+        } else ground.y+=1.5;
+        // Reuse the ordinary game-window dispatch, never deliver inside Present.
+        tool.Reset();
+        tool.session=game::Session(); tool.site=editSite(); tool.started=Role::Host;
+        tool.item=r.item; tool.aim.yaw=r.yaw; tool.reviewed=true;
+        tool.post(ground);
+        if (!tool.ticket) { tool.Reset(); return "Could not queue delivery."; }
+        return "Delivery requested. Watch for the station result.";
+    }
+    if (r.kind==Kind::Boulder) {
+        rocks::World world{};
+        if (!world.bind()) return "Rock physics unavailable.";
+        rocks::Rock rock{}; rock.shape=creative::boulderVariant;
+        rock.half[0]=rock.half[1]=rock.half[2]=r.size;
+        auto matrix=placement::upright(ground,0);
+        rocks::Points points{};
+        if (auto why=world.fit(rock,matrix,ground,r.yaw,points)) return why;
+        ground=matrix.center();
+    }
+    return creative::scheduleEdit(tool.edit,r.kind==Kind::Tree?creative::Object::Tree:creative::Object::Rock,
+                                  r.item,r.size,ground,r.yaw);
 }

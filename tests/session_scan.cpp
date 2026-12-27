@@ -6,7 +6,9 @@
 #include "../DirtyLib/shared/game.cpp"
 #else
 #include "../DirtyTools/source/src/game.cpp"
-#ifdef TEST_STAGING5
+#ifdef TEST_DEC26
+#include "../DirtyTools/source/src/staging_27700264.h"
+#elif defined(TEST_STAGING5)
 #include "../DirtyTools/source/src/staging_27678834.h"
 #elif defined(TEST_DEC23)
 #include "../DirtyTools/source/src/staging_27634278.h"
@@ -23,6 +25,8 @@ namespace game {
  const Build& B(){
 #ifdef TEST_LIB
     return staging3::profile;
+#elif defined(TEST_DEC26)
+    return kStaging27700264;
 #elif defined(TEST_STAGING5)
     return kStaging27678834;
 #elif defined(TEST_DEC23)
@@ -74,25 +78,30 @@ int main(){
         assert(!game::ArraySize(counted,rows,stride,3,n));
     }
 #endif
-#if defined(TEST_STAGING5) || defined(DIRTYLIB_27678834)
+#if defined(TEST_STAGING5) || defined(DIRTYLIB_27678834) || defined(TEST_DEC26) || defined(DIRTYLIB_27700264)
     constexpr bool staging5=true;
 #else
     constexpr bool staging5=false;
 #endif
+#if defined(TEST_DEC26) || defined(DIRTYLIB_27700264)
+    constexpr bool dec26=true;
+#else
+    constexpr bool dec26=false;
+#endif
     uintptr_t weather[20]{};
     if (staging5) {
-        field(0x7a8)=uintptr_t(weather);
+        field(dec26 ? 0x7c0 : 0x7a8)=uintptr_t(weather);
         assert(game::FieldAddress(s,b.weather+4)==uintptr_t(weather)+4);
         assert(game::FieldAddress(s,b.snow_thaw)==uintptr_t(weather)+0x78);
     }
     uintptr_t account[32]{}, rain[8]{}, trucks[12]{}, chains[3]{}, belt[2]{}, grade[34]{};
     if (b.rain) {
-        field(staging5 ? 0xdfd8 : 0xe058)=uintptr_t(account);
-        field(staging5 ? 0x7b8 : 0x808)=uintptr_t(rain);
-        field(staging5 ? 0x119d0 : 0x11a50)=uintptr_t(trucks);
-        field(staging5 ? 0xdf20 : 0xdfa0)=uintptr_t(chains);
-        field(staging5 ? 0xdf70 : 0xdff0)=uintptr_t(belt);
-        field(staging5 ? 0x8f0 : 0x950)=uintptr_t(grade);
+        field(dec26 ? 0xe018 : staging5 ? 0xdfd8 : 0xe058)=uintptr_t(account);
+        field(dec26 ? 0x7d0 : staging5 ? 0x7b8 : 0x808)=uintptr_t(rain);
+        field(dec26 ? 0x11a18 : staging5 ? 0x119d0 : 0x11a50)=uintptr_t(trucks);
+        field(dec26 ? 0xdf60 : staging5 ? 0xdf20 : 0xdfa0)=uintptr_t(chains);
+        field(dec26 ? 0xdfb0 : staging5 ? 0xdf70 : 0xdff0)=uintptr_t(belt);
+        field(dec26 ? 0x910 : staging5 ? 0x8f0 : 0x950)=uintptr_t(grade);
     }
     int crew[1]{};
     field(b.crew_pay)=uintptr_t(crew);
@@ -129,14 +138,14 @@ int main(){
         assert(game::FieldAddress(s,b.grade_sticks+7*32)==uintptr_t(grade)+8+7*32);
         assert(game::FieldAddress(s,b.body_chains)==uintptr_t(chains));
         assert(game::FieldAddress(s,b.body_belt)==uintptr_t(belt));
-        field(staging5 ? 0xdfd8 : 0xe058)=0;
+        field(dec26 ? 0xe018 : staging5 ? 0xdfd8 : 0xe058)=0;
         assert(!Sane(s) && !game::WriteDouble(b.balance,0));
-        field(staging5 ? 0xdfd8 : 0xe058)=3;
+        field(dec26 ? 0xe018 : staging5 ? 0xdfd8 : 0xe058)=3;
         assert(!Sane(s) && !game::ReadDouble(b.balance,balance));
-        field(staging5 ? 0xdfd8 : 0xe058)=uintptr_t(account);
+        field(dec26 ? 0xe018 : staging5 ? 0xdfd8 : 0xe058)=uintptr_t(account);
         assert(Sane(s) && game::ReadDouble(b.balance,balance) && balance==123.5);
     }
-#if defined(TEST_PREVIEW) || defined(DIRTYLIB_27601761) || defined(TEST_DEC23) || defined(DIRTYLIB_27634278) || defined(TEST_STAGING5) || defined(DIRTYLIB_27678834)
+#if defined(TEST_PREVIEW) || defined(DIRTYLIB_27601761) || defined(TEST_DEC23) || defined(DIRTYLIB_27634278) || defined(TEST_STAGING5) || defined(DIRTYLIB_27678834) || defined(TEST_DEC26) || defined(DIRTYLIB_27700264)
     assert(b.class_id_cstr);
 #else
     assert(!b.class_id_cstr);

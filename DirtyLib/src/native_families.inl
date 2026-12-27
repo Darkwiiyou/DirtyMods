@@ -243,7 +243,8 @@ bool install() {
     moduleBase = base;
     unsigned char signature[] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,
         0x55,0x57,0x56,0x53,0x48,0x81,0xec,0x28,0x02,0x00,0x00};
-    if(countedSite() && !site3::staging5)signature[15]=0x38;
+    if(onStaging3() && site3::dec26){signature[15]=0x48;signature[16]=0x04;}
+    else if(countedSite() && !site3::staging5)signature[15]=0x38;
     return relay(factory, signature, 8, spawn, original);
 }
 
@@ -339,7 +340,11 @@ bool loaderReady() {
     unsigned char bucket[] = {0x41,0x57,0xb8,0x28,0x14,0x00,0x00,0x41,0x56,
         0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
     if(onStaging3()){
-#ifdef DIRTYLIB_27678834
+#ifdef DIRTYLIB_27700264
+        signature[3]=0x98; signature[4]=0x16;
+        bucket[3]=0x38;
+        constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0xc8,0xe5,0x00,0x00};
+#elif defined(DIRTYLIB_27678834)
         signature[3]=0x68; signature[4]=0x16;
         bucket[3]=0x58;
         constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0xa0,0xe5,0x00,0x00};
@@ -358,7 +363,12 @@ bool loaderReady() {
         constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x4c,0x8b,0x01,0x4c,0x8b,0x49,0x08,0x4d,0x29,0xc1};
 #endif
         static const bool active =
-#ifdef DIRTYLIB_27678834
+#ifdef DIRTYLIB_27700264
+            site3::bytes(moduleBase,0xf85621,"\xe8\x4a\x66\xca\xff") &&
+            site3::bytes(moduleBase,0xc2bc70,"\x57\x56\x53\x48\x8b\x81\xc8\xe5\x00\x00") &&
+            site3::bytes(moduleBase,0xe71e5a,"\xe8\x21\x90\xfc\xff") &&
+            site3::bytes(moduleBase,0x3eb168,"\x4c\x39\x81\xa0\x10\x00\x00") &&
+#elif defined(DIRTYLIB_27678834)
             site3::bytes(moduleBase,0x1039893,"\xe8\xf8\x8c\xc6\xff") &&
             site3::bytes(moduleBase,0xca2590,"\x57\x56\x53\x48\x8b\x81\xa0\xe5\x00\x00") &&
             site3::bytes(moduleBase,0xed621a,"\xe8\x81\xe2\xfe\xff") &&

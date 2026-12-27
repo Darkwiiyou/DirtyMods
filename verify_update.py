@@ -82,14 +82,18 @@ def compare(current, previous):
     return "\n".join(lines)
 
 
-def check_library(build, work):
+def check_library(build, work, pinned=None):
     """Check the new installer separately from each previous release used for upgrades."""
     archive = RELEASES / f"DirtyLib-v1-{build}-416.zip"
     folder = work / f"library-{build}"
     payload = inspect_zip(archive, "DirtyLib", folder)
     profile = json.loads((LIB / f"compatibility-{build}.json").read_bytes())
-    require((folder/"Install-DirtyLib.ps1").read_text() == (LIB/"Install-DirtyLib.ps1").read_text(),
-            f"Unexpected DirtyLib installer for {build}")
+    if pinned is not None:
+        require(digest(archive) == pinned["sha256"] and payload == pinned["runtime"],
+                f"Previous release package differs for {build}")
+    else:
+        require((folder/"Install-DirtyLib.ps1").read_text() == (LIB/"Install-DirtyLib.ps1").read_text(),
+                f"Unexpected DirtyLib installer for {build}")
     require(json.loads((folder/"mods/DirtyLib/compatibility.json").read_bytes()) == profile,
             f"Wrong profile for {build}")
     old = json.loads((RELEASES / f"verified-packages-{build}.json").read_bytes())
@@ -129,8 +133,10 @@ def verify(game, build, work):
         print("PASS install", " then ".join(order), flush=True)
     report = {"build": build, "game": files, "runtime": manifests,
               "zip_sha256": {name: digest(path) for name, path in packages.items()}}
-    if build == "27678834":
-        report["other_libraries"] = {key: check_library(key, work) for key in OTHER_BUILDS}
+    if build in ("27678834", "27700264"):
+        # Reuse the exact public and staging4 packages from staging5 r2.
+        pins = json.loads((RELEASES / "verified-packages-27678834.json").read_bytes())["other_libraries"]
+        report["other_libraries"] = {key: check_library(key, work, pins[key]) for key in OTHER_BUILDS}
     return report
 
 
@@ -165,7 +171,7 @@ def check_existing_loader(game, report, work, loader, combined, public_game=None
         shutil.copyfile(loader, installed)
         os.utime(installed, (1000000000, 1000000000))
         stamp = installed.stat().st_mtime_ns
-        if ((report["build"] == "27678834" and expected_loader not in STAGING5_LOADERS) or
+        if (report["build"] == "27700264" or (report["build"] == "27678834" and expected_loader not in STAGING5_LOADERS) or
                 (report["build"] == "27634278" and expected_loader not in STAGING4_LOADERS)):
             blocked = subprocess.run(command, cwd=installer, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -222,7 +228,7 @@ def bundle(game, report, work):
     installer = work / "combined installer"
     paths = [ROOT / "Install.cmd", RELEASES / "Install-Both.ps1", manifest,
              RELEASES / f"DirtyLib-v1-{build}.zip", RELEASES / f"DirtyTools-{build}.zip"]
-    if build == "27678834":
+    if build in ("27678834", "27700264"):
         for key in OTHER_BUILDS:
             paths.extend([RELEASES / f"verified-packages-{key}.json", RELEASES / f"DirtyLib-v1-{key}-416.zip"])
     with ZipFile(output, "w") as archive:
@@ -301,8 +307,8 @@ def main():
     parser.add_argument("--keemm4-loader", type=Path, action="append", default=[], help="Test 4.1.1 through 4.1.6 version.dll, repeat for each build")
     parser.add_argument("--public-game", type=Path, help="Check a public to staging5 to public upgrade with --bundle")
     args = parser.parse_args()
-    if args.public_game and (not args.bundle or args.build != 27678834):
-        parser.error("--public-game requires --bundle and staging5 build 27678834")
+    if args.public_game and (not args.bundle or args.build not in (27678834, 27700264)):
+        parser.error("--public-game requires --bundle and staging5 build 27678834 or 27700264")
     build = str(args.build)
     TEMP.mkdir(exist_ok=True)
     prior = json.loads(args.previous.read_bytes()) if args.previous else None

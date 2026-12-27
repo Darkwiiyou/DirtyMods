@@ -1,6 +1,8 @@
 #pragma once
 // Staging3 packages select one checked game image at build time.
-#ifdef DIRTYLIB_27678834
+#ifdef DIRTYLIB_27700264
+#include "staging_27700264.h"
+#elif defined(DIRTYLIB_27678834)
 #include "staging_27678834.h"
 #elif defined(DIRTYLIB_27634278)
 #include "staging_27634278.h"

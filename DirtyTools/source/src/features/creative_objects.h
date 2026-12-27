@@ -133,7 +133,7 @@ struct Transplant {
         return result;
     }
     const char* finish() {
-        if (!session || session!=game::Session() || site!=tp::SiteKey()) return "Tree move cancelled after site change.";
+        if (!session || session!=game::Session() || site!=mp::editSite()) return "Tree move cancelled after site change.";
         TreeList list; Tree planted; bool found;
         if (!list.read() || list.count!=count+1 || !list.nearest(target,0.05,planted,found) || !found ||
             planted.speciesIndex!=source.speciesIndex || std::abs(planted.scale-source.scale)>0.001f)
@@ -173,8 +173,8 @@ inline bool shopAt(size_t i,ShopTarget& target) {
 }
 inline const char* eraseShopItem(const ShopTarget& wanted) {
     ShopTarget live;
-    if (!editReady() || game::Seat()>=0 || !shopAt(wanted.slot,live) ||
-        live.machine!=wanted.machine || live.item!=wanted.item || game::Owner(live.slot)>0)
+    if (!mp::authority(mp::role()) || !editReady() || game::Seat()>=0 || !shopAt(wanted.slot,live) ||
+        live.machine!=wanted.machine || live.item!=wanted.item || !mp::simulatedHere(live.slot))
         return "Selection changed or unavailable. Nothing deleted.";
     const auto& b=game::B();
     auto interlock=game::Fn(b.creative_item_interlock);

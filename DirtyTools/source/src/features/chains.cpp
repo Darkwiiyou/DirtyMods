@@ -15,6 +15,7 @@
 #include <cstdio>
 
 struct Chains : Feature {
+    Access access() const override { return Access::Solo; }
     bool noSnap = false, moreChains = false;
     static constexpr float kNeverSnap = 1.0e7f;      // kN: no machine pulls that
     static constexpr int kManyChains = 64;
