@@ -2,29 +2,22 @@
 
 ## Staging5 27700264 prerelease
 
-> [!WARNING]
-> **I haven't playtested this update in-game yet.** Back up your saves and start with a disposable solo site. Multiplayer is experimental.
+**[Download DirtyLib and DirtyTools for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27700264-r2/DirtyMods-27700264.zip)**
 
-**[Download DirtyLib and DirtyTools for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27700264-r1/DirtyMods-27700264.zip)**
-
-**TL;DR** Both mods now support Dirt Town staging5 **27700264**. This build requires the bundled loader. Keemm4 4.1.6 reports this game revision as unsupported.
+**TL;DR** DirtyTools can place trees and boulders again in Creative on staging5 **27700264**. Both installers now recognize the official **Keemm4 4.1.7** loader and leave it in place. The DirtyLib runtime is unchanged from r1.
 
 ### Install
 
-Close Dirt Town and extract the combined ZIP into a fresh folder.
+Close Dirt Town, extract the combined ZIP into a fresh folder and run `Install.cmd`. You can install over r1. The combined ZIP also supports public 27535554 and staging4 27634278.
 
-- **No loader or already using the bundled loader** — Run `Install.cmd`.
-- **Keemm4 4.1.1 through 4.1.6** — Open PowerShell in the extracted folder and run `.\Install.cmd -UseBundledLoader`. This backs up your existing `version.dll` and disables Keemm4 features while switched. Keep the backup. After returning to public 27535554, run `.\Install.cmd -RestoreKeemm4` from the same folder.
+- **Keemm4 4.1.7 or the bundled loader** — Run the installer normally. With no loader installed, it supplies the bundled one.
+- **Keemm4 4.1.1 through 4.1.6 on 27700264** — Update to [Keemm4 4.1.7](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.7) first. Alternatively, run `.\Install.cmd -UseBundledLoader` to back up the old loader and switch. Keemm4 features are unavailable while switched. After returning to public 27535554, run `.\Install.cmd -RestoreKeemm4` to restore the backup.
 
-The combined ZIP also supports staging4 27634278 and public 27535554.
+### Testing
 
-### What changed
+Tree and boulder placement passed a solo playtest on 27700264 with the loader PR build. An isolated launch with official 4.1.7 loaded both mods and passed station and vehicle registration checks.
 
-- DirtyLib updates vehicle controls, station and shipment lookups, and simulation hooks for this patch.
-- DirtyTools updates camera targeting, terrain edits, Creative placement and vehicle tuning.
-- Experimental host and guest support is available under **F6 → Game → Multiplayer**. Use the same build on both PCs. Pair only with trusted players and verify their player numbers together. The host controls permissions and approves shared edits.
-
-Automated tests loaded both mods together, checked pipe alignment and Creative operations, and verified installer upgrades and rollback. Driving, live terrain edits, two-player synchronization and save/reload still need [hands-on testing](DirtyTools/source/tests/staging-27700264.md).
+**Multiplayer is experimental.** Two-player synchronization and save/reload still need testing. Back up saves, use the same build on both PCs and pair only with trusted players under **F6 → Game → Multiplayer**.
 
 ## Previous staging5 build 27678834 only
 
@@ -58,8 +51,8 @@ On 27634278, a Flower Hill solo session with Keemm4 4.1.3 confirmed pipe placeme
 
 | Mod | What it adds | Default key | Steam builds |
 | --- | --- | --- | --- |
-| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **F6** | 27700264 and 27678834 (staging5, gameplay checks pending), 27634278 (staging4, solo tested), 27601761 (previous staging4), 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
-| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27700264 and 27678834 (staging5, gameplay checks pending), 27634278 (staging4, solo tested), 27601761 (previous staging4), 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
+| [DirtyTools](#dirtytools) | Flight, teleport, terrain brushes, Creative placement and shop controls | **F6** | 27700264 (staging5, solo placement tested), 27678834 (previous staging5), 27634278 (staging4, solo tested), 27601761 (previous staging4), 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 (full), retains 27314317, 27290801, 27267753 and 27236198 |
+| [DirtyLib](#dirtylib) | Shared settings, station listings, vehicle controls and terrain APIs for compatible mods | DirtyTools **Game → Keys** when present | 27700264 (staging5, solo placement tested), 27678834 (previous staging5), 27634278 (staging4, solo tested), 27601761 (previous staging4), 27535554 (solo tested), 27427751 (test), 27397682 (test), 27345207 and 27314317 (full), 27290801 (station services), 27267753 (full) |
 
 ## Steam staging3 27427751
 
@@ -77,9 +70,9 @@ Run the native build checks, [the session scan test](tests/check_session.cmd) an
 python -B .\verify_update.py "$game" "$build" --previous .\Releases\verified-packages-27634278.json
 ~~~
 
-For 27700264, put the two staging5 ZIPs in Releases. Use the exact DirtyLib-v1-27535554-416.zip and DirtyLib-v1-27634278-416.zip archives from [staging5 r2](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27678834-r2). Keep both previous verification reports and the original DirtyLib and DirtyTools ZIPs from the [public r2 release](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27535554-r2) for the upgrade test.
+For 27700264, put the two staging5 ZIPs in Releases. Use the exact DirtyLib-v1-27535554-417.zip and DirtyLib-v1-27634278-417.zip archives from [27700264 r2](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27700264-r2). Keep both previous verification reports and the original DirtyLib and DirtyTools ZIPs from the [public r2 release](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27535554-r2) for the upgrade test.
 
-The first pass checks the game files, packages, official profiles, SDK tests and both install orders in a temporary folder. Review the generated report in the sibling temp folder and copy it to Releases. Repeat with `--bundle --public-game "<public game folder>"` to build and test the combined ZIP, rollback and branch switching. Repeat `--keemm4-loader "path/to/version.dll"` for versions 4.1.1 through 4.1.6 to test backup, restoration and rejection of modified copies. Use `--fleet <directory>` to include the test yard's mod profiles. This script never launches Dirt Town.
+The first pass checks the game files, packages, official profiles, SDK tests and both install orders in a temporary folder. Review the generated report in the sibling temp folder and copy it to Releases. Repeat with `--bundle --public-game "<public game folder>"` to build and test the combined ZIP, rollback and branch switching. Repeat `--keemm4-loader "path/to/version.dll"` for versions 4.1.1 through 4.1.7 to test backup, restoration and rejection of modified copies. Use `--fleet <directory>` to include the test yard's mod profiles. This script never launches Dirt Town.
 
 Compare the installed files and the game separately from the ZIPs. Group affected controls, machines and one save and reload in a single yard visit. A change to a document or an offline checker alone needs no drive. A different game build still needs a compatibility review. The strict release report stays tied to the exact tested ZIP.
 
@@ -105,7 +98,7 @@ If the installer asks for the game folder, right-click Dirt Town in Steam and se
 
 ### Keemm4's Dirt Town Mod Loader
 
-**Build 27700264 requires the bundled loader.** Follow the [prerelease instructions](#staging5-27700264-prerelease) above.
+**Build 27700264 supports Keemm4 4.1.7 and the bundled loader.** Follow the [prerelease instructions](#staging5-27700264-prerelease) above.
 
 **4.1.5 and 4.1.6** work on staging5 build 27678834, staging4 and public with the updated installers. **4.1.3 and 4.1.4** work on staging4 and public. Keep the official version.dll in place and run **Install.cmd** normally. All installers check the [exact loader hash](DirtyLib/VERIFICATION.md).
 

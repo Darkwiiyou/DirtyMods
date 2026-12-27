@@ -123,7 +123,10 @@ bool Matches27700264(const game::Build& b, uintptr_t image, uintptr_t pointerBas
         return text >= 0 && uint64_t(text) + bytes <= 0x20b0000 && !memcmp(base+text,key,bytes);
     };
     // Follow loadout.toml into its reader. The next config block is roads.toml.
-    return !memcmp(base + 0xe74b5c, "\x48\x8b\x85", 3) &&
+    // The simulation step loads the state pointer before testing its mode byte.
+    return b.indirect_simulation_mode &&
+           !memcmp(base + 0xe513d7, "\x48\x8b\x01\x80\x38\x00\x0f\x85", 8) &&
+           !memcmp(base + 0xe74b5c, "\x48\x8b\x85", 3) &&
            namedField(0xe74b63, "loadout.toml") &&
            !memcmp(base + 0xe74b6d, "\x48\x8d\x98", 3) &&
            !memcmp(base + 0xe74b79, "\x48\x89\xda\x4c\x89\xe9\xe8\x8c\x14\x88\xff", 11) &&

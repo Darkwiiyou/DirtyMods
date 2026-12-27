@@ -10,7 +10,7 @@
 
 namespace {
 struct Site {
-    unsigned char mode=0;
+    uintptr_t mode=0;
     unsigned char net=0,guest=0;
     int player=0;
     int tick=498664;
@@ -255,6 +255,52 @@ void compactRecords() {
     std::puts("Compact edit boundary, species, rock, schedule tail and staging4 tree records passed.");
 }
 
+void testSimulationMode() {
+    using namespace creative;
+    const auto original=b;
+    const auto saved=site;
+    const game::Vec3 hit{8.5,0,-17.75};
+    Edit edit{};
+    alignas(256) unsigned char state[256]{};
+    // A pointer ending in 0x40 used to reject a running site. One ending
+    // in 0x00 could instead allow an edit in a non-simulating site.
+    for (auto profile : {&kStaging27634278,&kStaging27678834,&kStaging27700264}) {
+        b.indirect_simulation_mode=profile->indirect_simulation_mode;
+        b.counted_arrays=profile->counted_arrays;
+        b.compact_edits=profile->compact_edits;
+        b.tree_stride=profile->tree_stride;
+        b.creative_append.rva=uintptr_t(+[](Schedule* queue,const Operation* op) {
+            assert(queue->end==0 && queue->capacity==1);
+            std::memcpy(reinterpret_cast<void*>(queue->begin),op,editStride(true));
+            ++queue->end;
+        });
+        site.queue={uintptr_t(rows),0,1};
+        site.trees[1]=site.rocks[1]=0;
+        site.trees[2]=site.rocks[2]=4;
+        site.mode=0;
+        scheduleEdit(edit,Object::Tree,0,1,hit);
+        assert(!edit.row && !site.queue.end);
+        state[0]=1;
+        site.mode=uintptr_t(state);
+        scheduleEdit(edit,Object::Rock,0,1,hit);
+        assert(!edit.row && !site.queue.end);
+        site.mode=uintptr_t(state+0x40);
+        for (auto object : {Object::Tree,Object::Rock}) {
+            auto status=scheduleEdit(edit,object,1,1,hit);
+            assert(edit.row==uintptr_t(rows) && edit.tick==site.tick+1 && site.queue.end==1);
+            site.tick+=2;
+            ++(object==Object::Tree ? site.trees : site.rocks)[1];
+            finishEdit(edit,status);
+            assert(!edit.row && !site.queue.end);
+            assert(std::string(status)==(object==Object::Tree ? "Tree added." : "Boulder added."));
+        }
+    }
+    b=original;
+    site=saved;
+    destroyed=0;
+    std::puts("Indirect site mode, counted tree and rock placement, and queue cleanup passed.");
+}
+
 int main(){
     compactRecords();
     b.full_dirtytools=true;
@@ -265,6 +311,7 @@ int main(){
     b.creative_schedule=offsetof(Site,queue); b.creative_tick=offsetof(Site,tick);
     b.creative_busy=offsetof(Site,busy); b.creative_rebuild=offsetof(Site,worker);
     b.trees=offsetof(Site,trees); b.rocks=offsetof(Site,rocks);
+    testSimulationMode();
     auto first=uintptr_t(rows);
     site.queue={first,first+sizeof(rows[0]),first+sizeof(rows)}; // one authored edit already present
     const auto authoredEnd=site.queue.end;

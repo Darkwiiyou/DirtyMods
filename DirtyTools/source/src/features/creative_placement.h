@@ -6,6 +6,14 @@
 #include <iterator>
 
 namespace creative {
+// The simulation step tests the first byte of the state. Since 27634278
+// the site holds a pointer there, so its low byte says nothing about mode.
+inline bool simulationMode(unsigned char& mode) {
+    if (!game::B().indirect_simulation_mode) return game::Read(0,mode);
+    uintptr_t state=0;
+    return game::Read(0,state) && state>=0x10000 && game::ReadAt(state,mode);
+}
+
 // Staging5 checks the first pointer of the rebuild state when it exists.
 inline bool rebuildIdle() {
     const auto& b=game::B();
@@ -49,8 +57,9 @@ inline const char* scheduleEdit(Edit& pending, Object object, int kind, float si
     unsigned char mode = 1, busy = 1;
     int now = -1;
     Schedule rows{};
-    if (!game::Read(0, mode) || mode || !game::Read(b.creative_tick, now) || !nextTick(now))
-        return "Site simulation is unavailable.";
+    if (!simulationMode(mode)) return "Could not read the site simulation mode.";
+    if (mode) return "Site simulation is inactive.";
+    if (!game::Read(b.creative_tick,now) || !nextTick(now)) return "Site simulation tick is unavailable.";
     if (!rebuildIdle() || !game::Read(b.creative_busy, busy) || busy)
         return "Site rebuild in progress.";
     if (!readSchedule(b.creative_schedule, rows) ||

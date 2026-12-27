@@ -4,7 +4,7 @@
 
 **[Staging5 27700264 test build](compatibility-27700264.json)**
 
-Staging5 27700264 uses the bundled loader. Keemm4 4.1.6 reports this revision as unsupported. Close Dirt Town. If Keemm4 is installed, run the combined Install.cmd -UseBundledLoader to back it up and switch. Keemm4 features are unavailable while switched. After returning to public 27535554, use the same combined installer with -RestoreKeemm4.
+Staging5 27700264 supports the official Keemm4 4.1.7 loader and the bundled loader. Close Dirt Town and run Install.cmd. If you use Keemm4 4.1.1 through 4.1.6, update to 4.1.7 first or use the combined Install.cmd -UseBundledLoader to back up version.dll and switch. Keemm4 features are unavailable while switched. After returning to public 27535554, use the same combined installer with -RestoreKeemm4.
 
 Use a disposable site. See [verification](VERIFICATION.md) for outstanding play tests.
 
@@ -12,13 +12,13 @@ Use a disposable site. See [verification](VERIFICATION.md) for outstanding play 
 
 I haven't tested this update in-game yet. Use a new solo site and back up your saves.
 
-On staging5 build 27678834, this installer keeps Keemm4 4.1.5 and 4.1.6 in place. Close Dirt Town and run Install.cmd normally. If you have Keemm4 4.1.1 through 4.1.4, install the 4.1.6 player ZIP from https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.6 first. Extract it into the game folder beside dirttown.exe.
+On staging5 build 27678834, this installer keeps Keemm4 4.1.5 through 4.1.7 in place. Close Dirt Town and run Install.cmd normally. If you have Keemm4 4.1.1 through 4.1.4, install the 4.1.6 player ZIP from https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.6 first. Extract it into the game folder beside dirttown.exe.
 
 With no existing loader, Install.cmd supplies the bundled loader. To switch from an older Keemm4 on staging5, the combined Install.cmd -UseBundledLoader backs up version.dll and disables Keemm4 features. Keep the backup. After switching back to public 27535554 in Steam, the combined Install.cmd -RestoreKeemm4 restores the backup if the bundled loader is still active.
 
 **Staging4 27634278 preview.** Use the [matching profile](compatibility-27634278.json) and a disposable solo site. Close the game before running Install.cmd. Use the combined bundle to switch between preview and public. The separate DirtyLib DLLs each require their own game build.
 
-The installer keeps the official Keemm4 4.1.3 through 4.1.6 loaders on public and staging4. Upgrade older Keemm4 versions before installing on 27634278. Public still accepts the tested 4.1.1 and 4.1.2 builds. Without a loader the installer supplies the bundled version.dll.
+The installer keeps the official Keemm4 4.1.3 through 4.1.7 loaders on public and staging4. Upgrade older Keemm4 versions before installing on 27634278. Public still accepts the tested 4.1.1 and 4.1.2 builds. Without a loader the installer supplies the bundled version.dll.
 
 **Public 27535554.** Close Dirt Town, extract DirtyLib-v1-27535554-416.zip and run Install.cmd. The [manifest](compatibility-27535554.json) and [capability table](sdk/CAPABILITIES.md) cover the station, vehicle families, simulation, terrain, materials and live imports. The DLL verifies both game files and checks each native layout before use. Keep the revisions and saved-revisions folders with any save that uses live imports. Delivery, driving and reload passed on a disposable Valley site. Back up your saves before updating. See [verification](VERIFICATION.md) for test coverage. The older packages below require their original game builds.
 

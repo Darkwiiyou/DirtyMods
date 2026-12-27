@@ -85,6 +85,7 @@ namespace game {
         uintptr_t tree_stride = 0x2e0, tree_root = 0xc0, tree_standing = 0xe0, tree_body = 0x2c4;
         bool player_interlock = false;
         bool indirect_rebuild = false;
+        bool indirect_simulation_mode = false; // Site starts with a pointer to the mode byte.
         uintptr_t rain = 0; // Separate weather object on 27634278.
     };
 

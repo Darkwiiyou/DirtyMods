@@ -20,9 +20,11 @@ KEEMM4_413 = "8644110b2c2bf70017ff7fbdc14aa35725b72333f4fe1a57089bb5d1ddf0a838"
 KEEMM4_414 = "654b66434c0940d0836647f8587c039e4a313e0e0385ac08ba9a03b46e0df013"
 KEEMM4_415 = "01bcfcfb88d78cc31d1475c15a22cd53eb5e81f54529a2a7084ea00ee38c3566"
 KEEMM4_416 = "98334f748ca38a4102edb6007fe7d9fcf5e5fb186d70a57c5dd101ed1e802ed9"
-STAGING5_LOADERS = (KEEMM4_415, KEEMM4_416)
+KEEMM4_417 = "90115d0d75cc6f46056d542453b0d03fa08b2d05c9fc9c0cb5353668b6a1c473"
+STAGING5_LOADERS = (KEEMM4_415, KEEMM4_416, KEEMM4_417)
 STAGING4_LOADERS = (KEEMM4_413, KEEMM4_414, *STAGING5_LOADERS)
 KEEMM4_NEW = {
+    KEEMM4_417: "4.1.7 release",
     KEEMM4_416: "4.1.6 release",
     KEEMM4_415: "4.1.5 release",
     KEEMM4_414: "4.1.4 release",
@@ -84,7 +86,8 @@ def compare(current, previous):
 
 def check_library(build, work, pinned=None):
     """Check the new installer separately from each previous release used for upgrades."""
-    archive = RELEASES / f"DirtyLib-v1-{build}-416.zip"
+    suffix = "416" if pinned is not None else "417"
+    archive = RELEASES / f"DirtyLib-v1-{build}-{suffix}.zip"
     folder = work / f"library-{build}"
     payload = inspect_zip(archive, "DirtyLib", folder)
     profile = json.loads((LIB / f"compatibility-{build}.json").read_bytes())
@@ -134,15 +137,18 @@ def verify(game, build, work):
     report = {"build": build, "game": files, "runtime": manifests,
               "zip_sha256": {name: digest(path) for name, path in packages.items()}}
     if build in ("27678834", "27700264"):
-        # Reuse the exact public and staging4 packages from staging5 r2.
+        # The 4.1.7 installer refresh must preserve the previously shipped runtimes.
         pins = json.loads((RELEASES / "verified-packages-27678834.json").read_bytes())["other_libraries"]
-        report["other_libraries"] = {key: check_library(key, work, pins[key]) for key in OTHER_BUILDS}
+        libraries = report["other_libraries"] = {}
+        for key in OTHER_BUILDS:
+            libraries[key] = check_library(key, work, pins[key] if build == "27678834" else None)
+            require(libraries[key]["runtime"] == pins[key]["runtime"], f"Changed DirtyLib runtime for {key}")
     return report
 
 
 def check_existing_loader(game, report, work, loader, combined, public_game=None):
     expected_loader = digest(loader)
-    require(expected_loader == KEEMM4_411 or expected_loader in KEEMM4_NEW, "Expected a verified Keemm4 loader from 4.1.1 through 4.1.6")
+    require(expected_loader == KEEMM4_411 or expected_loader in KEEMM4_NEW, "Expected a verified Keemm4 loader from 4.1.1 through 4.1.7")
     version = KEEMM4_NEW.get(expected_loader, "4.1.1")
     stage = work / f"existing loader {version} {report['build']}"
     stage.mkdir()
@@ -171,7 +177,7 @@ def check_existing_loader(game, report, work, loader, combined, public_game=None
         shutil.copyfile(loader, installed)
         os.utime(installed, (1000000000, 1000000000))
         stamp = installed.stat().st_mtime_ns
-        if (report["build"] == "27700264" or (report["build"] == "27678834" and expected_loader not in STAGING5_LOADERS) or
+        if ((report["build"] == "27700264" and expected_loader != KEEMM4_417) or (report["build"] == "27678834" and expected_loader not in STAGING5_LOADERS) or
                 (report["build"] == "27634278" and expected_loader not in STAGING4_LOADERS)):
             blocked = subprocess.run(command, cwd=installer, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -229,8 +235,9 @@ def bundle(game, report, work):
     paths = [ROOT / "Install.cmd", RELEASES / "Install-Both.ps1", manifest,
              RELEASES / f"DirtyLib-v1-{build}.zip", RELEASES / f"DirtyTools-{build}.zip"]
     if build in ("27678834", "27700264"):
+        suffix = "416" if build == "27678834" else "417"
         for key in OTHER_BUILDS:
-            paths.extend([RELEASES / f"verified-packages-{key}.json", RELEASES / f"DirtyLib-v1-{key}-416.zip"])
+            paths.extend([RELEASES / f"verified-packages-{key}.json", RELEASES / f"DirtyLib-v1-{key}-{suffix}.zip"])
     with ZipFile(output, "w") as archive:
         for path in paths:
             archive.write(path, path.relative_to(ROOT))
@@ -304,7 +311,7 @@ def main():
     parser.add_argument("--examples", type=Path, default=ROOT.parent / "dirt-town-official-format2/examples")
     parser.add_argument("--fleet", type=Path, help="Directory of installed Format 2 mod profiles")
     parser.add_argument("--bundle", action="store_true", help="Test and package the root installer for both mods")
-    parser.add_argument("--keemm4-loader", type=Path, action="append", default=[], help="Test 4.1.1 through 4.1.6 version.dll, repeat for each build")
+    parser.add_argument("--keemm4-loader", type=Path, action="append", default=[], help="Test 4.1.1 through 4.1.7 version.dll, repeat for each build")
     parser.add_argument("--public-game", type=Path, help="Check a public to staging5 to public upgrade with --bundle")
     args = parser.parse_args()
     if args.public_game and (not args.bundle or args.build not in (27678834, 27700264)):

@@ -10,6 +10,7 @@ constexpr game::Build kStaging27634278 = [] {
     b.class_id_cstr = true;
     b.compact_edits = true;
     b.player_interlock = true;
+    b.indirect_simulation_mode = true;
     b.tree_stride = 0x300;
     b.tree_root = 0xe0;
     b.tree_standing = 0x100;
