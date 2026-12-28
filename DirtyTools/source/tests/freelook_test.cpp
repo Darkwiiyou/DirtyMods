@@ -43,7 +43,9 @@ namespace earth {
     void DrawToolControls() {}
 }
 void Log(const char*,...) {}
+namespace mp { void update() {} }  // No peers in the isolated menu fixture.
 namespace game {
+    bool Known() { return true; }
     bool CopyIn(uintptr_t,void*,size_t) { return false; }
     bool Ready() { return true; }
     bool PreviewMode() { return false; }

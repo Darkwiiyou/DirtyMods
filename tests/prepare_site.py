@@ -15,11 +15,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def prepare(source, hauler, work):
     digest = hashlib.sha256((source/"dirttown.exe").read_bytes()).hexdigest()
-    builds = [b for b in ("27535554","27601761","27634278","27678834","27700264")
-              if json.loads((ROOT/f"DirtyLib/compatibility-{b}.json").read_bytes())["exe_sha256"] == digest]
-    if len(builds) != 1:
-        raise ValueError("Expected a supported public, staging4 or staging5 game")
-    build = builds[0]
+    # The current DirtyTools package includes both game profiles. DirtyLib
+    # uses one DLL per game build, as in the combined release installer.
+    libraries = {"27535554": "DirtyLib-v1-27535554-417.zip",
+                 "27700264": "DirtyLib-v1-27700264.zip"}
+    for build, library in libraries.items():
+        support = json.loads((ROOT/f"DirtyLib/compatibility-{build}.json").read_bytes())
+        if support["exe_sha256"] == digest:
+            break
+    else:
+        raise ValueError("Expected public 27535554 or staging5 27700264")
+    with (source/"data.pack").open("rb") as pack:
+        if hashlib.file_digest(pack, "sha256").hexdigest() != support["pack_sha256"]:
+            raise ValueError(f"Expected the data.pack for build {build}")
     work.mkdir(parents=True, exist_ok=False)
     stage = work/"game"
     stage.mkdir()
@@ -28,9 +36,9 @@ def prepare(source, hauler, work):
     shutil.copytree(source/"shaders", stage/"shaders")
     (stage/"steam_appid.txt").write_text("5275590\n")
     (stage/"disposable-site.fixture").touch()
-    for name in ("DirtyLib-v1", "DirtyTools"):
+    for name, filename in (("DirtyLib-v1", library), ("DirtyTools", "DirtyTools-27700264.zip")):
         package = work/name
-        with ZipFile(ROOT/f"Releases/{name}-{build}.zip") as archive:
+        with ZipFile(ROOT/"Releases"/filename) as archive:
             archive.extractall(package)
         subprocess.run(["cmd", "/d", "/c", r".\Install.cmd", "-GameDirectory", stage],
                        cwd=package, stdin=subprocess.DEVNULL, check=True)
