@@ -161,7 +161,15 @@ namespace menu {
         s.WindowMinSize = ImVec2(r(200), r(200));
     }
 
-    void SetTab(int tab) { if (tab >= 0 && tab < int(IM_ARRAYSIZE(kTabs))) g_tab = tab; }
+    void SetTab(int tab) {
+        if (tab<0 || tab>=int(IM_ARRAYSIZE(kTabs)) || tab==g_tab) return;
+        // Leaving Creative must disarm destructive tools, including queued brush edits.
+        if (!strcmp(kTabs[g_tab],"Creative")) {
+            creative::BackFromCanvas();
+            rocks::BackFromCanvas();
+        }
+        g_tab=tab;
+    }
 
     static int Pages(int tab, Feature** out, int max) {
         int n = 0;
@@ -372,7 +380,7 @@ namespace menu {
             if (used>0 && used+gap+width<=full) { ImGui::SameLine(0,gap); used+=gap; }
             else used=0;
             ImGui::PushID(tab);
-            if (ui::Button(kTabs[tab],{width,0},tab==g_tab)) g_tab=tab;
+            if (ui::Button(kTabs[tab],{width,0},tab==g_tab)) SetTab(tab);
             ImGui::PopID();
             used+=width;
         }

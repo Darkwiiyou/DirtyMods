@@ -14,6 +14,7 @@
 
 static std::map<std::string,float> saved;
 namespace settings {
+    int I(const char* key,int def) { return int(F(key,float(def))); }
     float F(const char* key,float initial) { return saved.count(key) ? saved.at(key) : initial; }
     float F(const char* key,float initial,float lo,float hi) {
         float value=F(key,initial);

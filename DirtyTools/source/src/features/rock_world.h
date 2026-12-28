@@ -1,5 +1,6 @@
 #pragma once
 #include "rock_geometry.h"
+#include "destroy_brush.h"
 #include "body_attachments.h"
 #include <limits>
 #include <vector>
@@ -174,12 +175,9 @@ struct World {
         size_t held=0;
         std::vector<std::pair<Rock,Pose>> shown;
     };
-    static bool validRadius(double radius) {
-        return std::isfinite(radius) && radius>=1 && radius<=50;
-    }
-    bool scan(Vec3 centre,double radius,Circle& out,size_t show=400) const {
+    bool scan(Vec3 centre,double radius,Circle& out,size_t show=removal::previewLimit) const {
         out.removable.clear(); out.shown.clear(); out.held=0;
-        if (!finite(centre) || !validRadius(radius)) return false;
+        if (!finite(centre) || !removal::validRadius(radius)) return false;
         Span s;
         if (!list(s)) return false;
         for (size_t i=0;i<(s.last-s.first)/stride;++i) {
