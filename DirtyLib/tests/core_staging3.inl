@@ -4,13 +4,10 @@ void checkSelection(uintptr_t base) {
     game::SetOfflineGameImage(base);
     assert(dirtycore::matchesImage(base) && game::Known());
     const auto& b = game::B();
-#if defined(DIRTYLIB_27601761) || defined(DIRTYLIB_27634278) || defined(DIRTYLIB_27678834) || defined(DIRTYLIB_27700264)
-    assert(b.core_only && !strcmp(b.id, expectedRevision) && !strcmp(b.branch, site3::staging5 ? "staging5" : "staging4"));
-    assert(b.position_slot == 31 && b.ground == (steamBuild == 27700264 ? 0x1bb8 : steamBuild == 27678834 ? 0x1b58 : steamBuild == 27634278 ? 0x1c48 : 0x3198) && b.machines == expectedMachines && b.material_stride == expectedStride);
-#else
-    assert(b.core_only && !strcmp(b.id, expectedRevision) && !strcmp(b.branch, "staging3"));
-    assert(b.position_slot == 30 && b.ground == (b.counted_arrays?0x3978:0x39D0) && b.machines == expectedMachines && b.material_stride == expectedStride);
-#endif
+    assert(b.core_only && b.counted_arrays && !strcmp(b.id,expectedRevision));
+    assert(!strcmp(b.branch,site3::staging5 ? "staging5" : "staging3"));
+    assert(b.position_slot==(site3::staging5 ? 31 : 30) && b.ground==(site3::staging5 ? 0x1bb8 : 0x3978));
+    assert(b.machines==expectedMachines && b.material_stride==expectedStride);
     assert(!game::Ready() && !game::FullRuntimeSupported() && !game::SupportsShopProfiles());
     assert(!game::Fn(b.catalogue) && !game::Fn(b.place_at));
     assert(game::ReadShopMembership(nullptr, nullptr, 0) == game::ShopBoardStatus::Unsupported);
@@ -104,9 +101,7 @@ void checkSiteImage(uintptr_t base) {
     const auto nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
     const auto method=*reinterpret_cast<const uintptr_t*>(base+site3::drawSlot);
     assert(method==base+site3::draw || method==nt->OptionalHeader.ImageBase+site3::draw);
-#ifdef DIRTYLIB_27634278
     checkTipperImage(base,nt->OptionalHeader.ImageBase);
-#endif
     assert(!site3::savesMatch(imageCopy));
     check(savesChecks,site3::savesMatch);
     assert(site3::savesMatch(base));
@@ -220,10 +215,8 @@ void checkServices() {
     assert(!api->axis("Test", "rover", "lift", 1));
     assert(DirtyLib_GetSimulationAPI(1)->publish(&spec) == DSIM_UNSUPPORTED);
     assert(!nativeReady && !dirtyvehicles::staging && !runningGearReady && !drops::enabled());
-#if defined(DIRTYLIB_27535554) || defined(DIRTYLIB_27601761) || defined(DIRTYLIB_27634278) || defined(DIRTYLIB_27678834) || defined(DIRTYLIB_27700264)
     stationTest::countedService(api);
     stationLayout=&stationStaging3;
-#endif
     saveTest::exercise();
     saveTest::serviceStatus();
     stationLayout=&stationStaging3;

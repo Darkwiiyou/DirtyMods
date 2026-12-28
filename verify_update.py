@@ -21,8 +21,6 @@ KEEMM4_414 = "654b66434c0940d0836647f8587c039e4a313e0e0385ac08ba9a03b46e0df013"
 KEEMM4_415 = "01bcfcfb88d78cc31d1475c15a22cd53eb5e81f54529a2a7084ea00ee38c3566"
 KEEMM4_416 = "98334f748ca38a4102edb6007fe7d9fcf5e5fb186d70a57c5dd101ed1e802ed9"
 KEEMM4_417 = "90115d0d75cc6f46056d542453b0d03fa08b2d05c9fc9c0cb5353668b6a1c473"
-STAGING5_LOADERS = (KEEMM4_415, KEEMM4_416, KEEMM4_417)
-STAGING4_LOADERS = (KEEMM4_413, KEEMM4_414, *STAGING5_LOADERS)
 KEEMM4_NEW = {
     KEEMM4_417: "4.1.7 release",
     KEEMM4_416: "4.1.6 release",
@@ -32,7 +30,7 @@ KEEMM4_NEW = {
     "6a347e93665b48f16bfae26ba46e0cfb2f7f35e6eaa847acc364a769122e3f79": "4.1.2 release",
     "62f6c7e598644d4ec80fc8b1bbc006fee50a61df194917f8f6a9968bcab6863b": "4.1.2 local",
 }
-OTHER_BUILDS = ("27535554", "27634278")
+OTHER_BUILDS = ("27535554",)
 
 
 def digest(path):
@@ -84,19 +82,14 @@ def compare(current, previous):
     return "\n".join(lines)
 
 
-def check_library(build, work, pinned=None):
-    """Check the new installer separately from each previous release used for upgrades."""
-    suffix = "416" if pinned is not None else "417"
-    archive = RELEASES / f"DirtyLib-v1-{build}-{suffix}.zip"
+def check_library(build, work):
+    """Verify the companion public adapter built from the current sources."""
+    archive = RELEASES / f"DirtyLib-v1-{build}-417.zip"
     folder = work / f"library-{build}"
     payload = inspect_zip(archive, "DirtyLib", folder)
     profile = json.loads((LIB / f"compatibility-{build}.json").read_bytes())
-    if pinned is not None:
-        require(digest(archive) == pinned["sha256"] and payload == pinned["runtime"],
-                f"Previous release package differs for {build}")
-    else:
-        require((folder/"Install-DirtyLib.ps1").read_text() == (LIB/"Install-DirtyLib.ps1").read_text(),
-                f"Unexpected DirtyLib installer for {build}")
+    require((folder/"Install-DirtyLib.ps1").read_text() == (LIB/"Install-DirtyLib.ps1").read_text(),
+            f"Unexpected DirtyLib installer for {build}")
     require(json.loads((folder/"mods/DirtyLib/compatibility.json").read_bytes()) == profile,
             f"Wrong profile for {build}")
     old = json.loads((RELEASES / f"verified-packages-{build}.json").read_bytes())
@@ -136,13 +129,7 @@ def verify(game, build, work):
         print("PASS install", " then ".join(order), flush=True)
     report = {"build": build, "game": files, "runtime": manifests,
               "zip_sha256": {name: digest(path) for name, path in packages.items()}}
-    if build in ("27678834", "27700264"):
-        # The 4.1.7 installer refresh must preserve the previously shipped runtimes.
-        pins = json.loads((RELEASES / "verified-packages-27678834.json").read_bytes())["other_libraries"]
-        libraries = report["other_libraries"] = {}
-        for key in OTHER_BUILDS:
-            libraries[key] = check_library(key, work, pins[key] if build == "27678834" else None)
-            require(libraries[key]["runtime"] == pins[key]["runtime"], f"Changed DirtyLib runtime for {key}")
+    report["other_libraries"] = {key: check_library(key, work) for key in OTHER_BUILDS}
     return report
 
 
@@ -177,8 +164,7 @@ def check_existing_loader(game, report, work, loader, combined, public_game=None
         shutil.copyfile(loader, installed)
         os.utime(installed, (1000000000, 1000000000))
         stamp = installed.stat().st_mtime_ns
-        if ((report["build"] == "27700264" and expected_loader != KEEMM4_417) or (report["build"] == "27678834" and expected_loader not in STAGING5_LOADERS) or
-                (report["build"] == "27634278" and expected_loader not in STAGING4_LOADERS)):
+        if report["build"] == "27700264" and expected_loader != KEEMM4_417:
             blocked = subprocess.run(command, cwd=installer, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             require(blocked.returncode and b"UseBundledLoader" in blocked.stdout and
@@ -234,10 +220,8 @@ def bundle(game, report, work):
     installer = work / "combined installer"
     paths = [ROOT / "Install.cmd", RELEASES / "Install-Both.ps1", manifest,
              RELEASES / f"DirtyLib-v1-{build}.zip", RELEASES / f"DirtyTools-{build}.zip"]
-    if build in ("27678834", "27700264"):
-        suffix = "416" if build == "27678834" else "417"
-        for key in OTHER_BUILDS:
-            paths.extend([RELEASES / f"verified-packages-{key}.json", RELEASES / f"DirtyLib-v1-{key}-{suffix}.zip"])
+    for key in OTHER_BUILDS:
+        paths.extend([RELEASES / f"verified-packages-{key}.json", RELEASES / f"DirtyLib-v1-{key}-417.zip"])
     with ZipFile(output, "w") as archive:
         for path in paths:
             archive.write(path, path.relative_to(ROOT))
@@ -306,7 +290,7 @@ def check_switch(public_game, preview_game, preview, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path)
-    parser.add_argument("build", type=int)
+    parser.add_argument("build", type=int, choices=[27700264], help="Staging package ID. Includes public 27535554.")
     parser.add_argument("--previous", type=Path, help="Earlier successful package report")
     parser.add_argument("--examples", type=Path, default=ROOT.parent / "dirt-town-official-format2/examples")
     parser.add_argument("--fleet", type=Path, help="Directory of installed Format 2 mod profiles")
@@ -314,8 +298,8 @@ def main():
     parser.add_argument("--keemm4-loader", type=Path, action="append", default=[], help="Test 4.1.1 through 4.1.7 version.dll, repeat for each build")
     parser.add_argument("--public-game", type=Path, help="Check a public to staging5 to public upgrade with --bundle")
     args = parser.parse_args()
-    if args.public_game and (not args.bundle or args.build not in (27678834, 27700264)):
-        parser.error("--public-game requires --bundle and staging5 build 27678834 or 27700264")
+    if args.public_game and (not args.bundle):
+        parser.error("--public-game requires --bundle")
     build = str(args.build)
     TEMP.mkdir(exist_ok=True)
     prior = json.loads(args.previous.read_bytes()) if args.previous else None

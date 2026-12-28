@@ -7,6 +7,9 @@
   "pack_sha256": "3827dc4bd9906fdae0b8ac4317e82b9d4ef337016a0ad54e84db0d22aead9cb4",
   "edition": "station",
   "client_contracts": [
+    "format2-tipper-v1",
+    "road-wheels-v1",
+    "vehicle-panel-v1",
     "native-family-dozer-v1",
     "native-family-hauler-v1",
     "native-family-compactor-v1",

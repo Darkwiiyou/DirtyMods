@@ -344,23 +344,9 @@ bool loaderReady() {
         signature[3]=0x98; signature[4]=0x16;
         bucket[3]=0x38;
         constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0xc8,0xe5,0x00,0x00};
-#elif defined(DIRTYLIB_27678834)
-        signature[3]=0x68; signature[4]=0x16;
-        bucket[3]=0x58;
-        constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0xa0,0xe5,0x00,0x00};
-#elif defined(DIRTYLIB_27634278)
-        signature[3]=0x68; signature[4]=0x16;
-        bucket[3]=0x48;
-        constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0x20,0xe6,0x00,0x00};
-#elif defined(DIRTYLIB_27601761)
-        signature[3]=0x68; signature[4]=0x16;
-        bucket[3]=0x48;
-        constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0x58,0x03,0x01,0x00};
 #elif defined(DIRTYLIB_27535554)
         bucket[3]=0x48;
         constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x48,0x8b,0x81,0xd8,0x1b,0x01,0x00};
-#else
-        constexpr unsigned char poolLookup[]={0x57,0x56,0x53,0x4c,0x8b,0x01,0x4c,0x8b,0x49,0x08,0x4d,0x29,0xc1};
 #endif
         static const bool active =
 #ifdef DIRTYLIB_27700264
@@ -368,36 +354,11 @@ bool loaderReady() {
             site3::bytes(moduleBase,0xc2bc70,"\x57\x56\x53\x48\x8b\x81\xc8\xe5\x00\x00") &&
             site3::bytes(moduleBase,0xe71e5a,"\xe8\x21\x90\xfc\xff") &&
             site3::bytes(moduleBase,0x3eb168,"\x4c\x39\x81\xa0\x10\x00\x00") &&
-#elif defined(DIRTYLIB_27678834)
-            site3::bytes(moduleBase,0x1039893,"\xe8\xf8\x8c\xc6\xff") &&
-            site3::bytes(moduleBase,0xca2590,"\x57\x56\x53\x48\x8b\x81\xa0\xe5\x00\x00") &&
-            site3::bytes(moduleBase,0xed621a,"\xe8\x81\xe2\xfe\xff") &&
-            site3::bytes(moduleBase,0x3d1f88,"\x4c\x39\x81\xa0\x10\x00\x00") &&
-#elif defined(DIRTYLIB_27634278)
-            site3::bytes(moduleBase,0x103c612,"\xe8\xb9\xd7\xc5\xff") &&
-            site3::bytes(moduleBase,0xc99dd0,"\x57\x56\x53\x48\x8b\x81\x20\xe6\x00\x00") &&
-            site3::bytes(moduleBase,0xed32aa,"\xe8\x41\x76\xfe\xff") &&
-            site3::bytes(moduleBase,0x3c8c28,"\x4c\x39\x81\xc0\x10\x00\x00") &&
-#elif defined(DIRTYLIB_27601761)
-            site3::bytes(moduleBase,0x1036e78,"\xe8\x73\x68\xc6\xff") &&
-            site3::bytes(moduleBase,0xc9d6f0,"\x57\x56\x53\x48\x8b\x81\x58\x03\x01\x00") &&
-            site3::bytes(moduleBase,0xf01baa,"\xe8\x61\x9a\xfd\xff") &&
-            site3::bytes(moduleBase,0x3c2968,"\x4c\x39\x81\xc0\x10\x00\x00") &&
 #elif defined(DIRTYLIB_27535554)
             site3::bytes(moduleBase,0x10b024f,"\xe8\x1c\xcd\xc5\xff") &&
             site3::bytes(moduleBase,0xd0cf70,"\x57\x56\x53\x48\x8b\x81\xd8\x1b\x01\x00") &&
             site3::bytes(moduleBase,0xf810aa,"\xe8\xd1\xbe\xfd\xff") &&
             site3::bytes(moduleBase,0x3b8e78,"\x4c\x39\x81\xa0\x10\x00\x00") &&
-#elif defined(DIRTYLIB_27397682)
-            site3::bytes(moduleBase,0x10dc5c3,"\xe8\x88\x55\xc4\xff") &&
-            site3::bytes(moduleBase,0xd21b50,"\x48\x8b\x89\x70\x17\x01\x00\xe9\x54\xbf\xfe\xff") &&
-            site3::bytes(moduleBase,0xf901ba,"\xe8\x51\xd8\xfe\xff") &&
-            site3::bytes(moduleBase,0x383908,"\x4c\x39\x81\x40\x10\x00\x00") &&
-#else
-            site3::bytes(moduleBase,0x10f0fc3, "\xe8\xc8\x06\xc4\xff") &&
-            site3::bytes(moduleBase,0xd31690, "\x48\x8b\x89\xd8\x18\x01\x00\xe9\x54\xbd\xfe\xff") &&
-            site3::bytes(moduleBase,0xfa273a, "\xe8\x91\xe1\xfe\xff") &&
-            site3::bytes(moduleBase,0x38d1c8, "\x4c\x39\x81\x40\x10\x00\x00") &&
 #endif
             relay(site3::loaderSpec,signature,9,findLoaderSpec,originalLoaderSpec) &&
             relay(site3::findLoaderEntry,poolLookup,10,findLoader,originalFindLoader) &&

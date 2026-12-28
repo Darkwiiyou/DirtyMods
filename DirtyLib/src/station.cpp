@@ -386,6 +386,8 @@ extern "C" __declspec(dllexport) const DirtyVehicleApi* DirtyLib_GetVehicleAPI(u
 #include "native_families.inl"
 #include "hooklift.inl"
 #include "native_tipper.h"
+#include "native_vehicle_panel.h"
+#include "native_road.h"
 
 extern "C" __declspec(dllexport) const DirtyMachineryApi* DirtyLib_GetMachineryAPI(uint32_t version) {
     using namespace machineryadapter;

@@ -8,18 +8,10 @@ static_assert(offsetof(ShipNode, key) == 0x20 && offsetof(ShipNode, delivery) ==
 
 #ifdef DIRTYLIB_27700264
 #include "station_27700264.inl"
-#elif defined(DIRTYLIB_27678834)
-#include "station_27678834.inl"
-#elif defined(DIRTYLIB_27634278)
-#include "station_27634278.inl"
-#elif defined(DIRTYLIB_27601761)
-#include "station_27601761.inl"
 #elif defined(DIRTYLIB_27535554)
 #include "station_27535554.inl"
-#elif defined(DIRTYLIB_27397682)
-#include "station_27397682.inl"
 #else
-#include "station_27427751.inl"
+#error Select public 27535554 or staging5 27700264
 #endif
 
 bool select(uintptr_t base) {

@@ -30,39 +30,16 @@ function Find-Game {
 if (!$GameDirectory) { $GameDirectory = Find-Game }
 $root = (Resolve-Path -LiteralPath $GameDirectory).Path
 $exe = Join-Path $root 'dirttown.exe'
-$staging3 = 'E9B60553EFF875A45072DB1B701897813184771BE79452BDEAAA447C6CC4C5EF'
-$staging27427751 = '23B81F87B20F689AB21103520D9E616D9DCBD7B0379F2BC5478297323EA14D24'
 $staging27535554 = '9F02CD8C62056B51927AFB3ED1F094F2FFA8D0E5589C74083D604A2231CC906C'
 $staging27700264 = 'E657244CD510D797DBB0F9DCE853051FDBB509ECB1F228BE1060A4D8A7B14DCC'
-$staging27678834 = 'D5D5657287BD2B4AF0D50043383CDAE79B471DFB2A3B7A1C868B30AB93712AE8'
-$staging27634278 = 'D89A27086E3216095316DE691B247A2F03C538CCD04F6EC7AAA48A646BDB8876'
-$staging27601761 = '6161434FDF27273DC8DF018DA12A4FA0EE2C0E48658223E863AA693CC386D0C6'
-$supportedGameHashes = @(
-    $staging27700264
-    $staging27678834
-    $staging27634278
-    $staging27601761
-    $staging27535554
-    $staging27427751
-    $staging3 # 27397682
-    '7591B6BA38A780C349A2E4F73E5A85C415EC5369A78E1AA24FBD988FD9FDC481' # 27345207
-    '8555122314AB4B2A00A3540532561A20BFD71C6757A611952CDB72A008F2FCBD' # 27314317
-    '669F09A3627B38E7CA06119B6F39A6220142EA0DD7D417CF2765D531291C73E1' # 27290801
-    'BDE071012DC9FD1DFF41EBF5CC85C10862AA9F9600DB3478D3D045487915F16F' # 27267753
-    '180D7EC06FF178C2AE2ADBF7DEE3D6D5CFC2D6E60701E0561C5132AE6148423E' # 27236198
-)
+$supportedGameHashes = @($staging27700264,$staging27535554)
 $gameHash = (Get-FileHash -LiteralPath $exe).Hash
 if ($gameHash -notin $supportedGameHashes) {
-    throw 'This DirtyTools release supports Steam builds 27700264 and 27678834 (staging5), 27634278 and 27601761 (staging4), 27535554 (public), 27427751 and 27397682 (staging3), 27345207 (staging2), 27314317, 27290801, 27267753 and 27236198. The game executable differs.'
+    throw 'DirtyTools supports only public 27535554 and staging5 27700264.'
 }
 $packs = @{
     $staging27700264 = 'C6FF13CA1D48CE50D30B71AFB6C901F40A5A18F630BBD5F2052F2ECD213D3828'
-    $staging27678834 = 'F8F09D17848088878F125DA20A7A52FBAB344E3AD11A5258FA9A542F7AB6E13D'
-    $staging27634278 = 'CAC0A4744A4045A0402D373859F042172F236F2F49F826000E4D6B6BB28B6782'
-    $staging27601761 = '4E3F0D8235B2EDABFF4428042EFAD3DDB6E0B2B81A841D96B35F87382FA3458C'
     $staging27535554 = '3827DC4BD9906FDAE0B8AC4317E82B9D4EF337016A0AD54E84DB0D22AEAD9CB4'
-    $staging27427751 = '6D9C05540D34D9BBA3D0C088329ADD2EF46FF1CF2B46156CF885AABAC5C58A8C'
-    $staging3 = '33A5D5340F536EB57015924880B116720E0B58479EEE9BE055BA4EAD196287B3'
 }
 if ($packs.ContainsKey($gameHash)) {
     $pack = Join-Path $root 'data.pack'
@@ -166,6 +143,7 @@ $priorModHash += '3F858429A238B4049274B5EB01F6A313CBBB83BD47F9588ED2AFE9156CFA6F
 $priorModHash += '8BCAE488F9042693707BD9553849F129BF0CF6DBE81CA58AEC4F57D54FDE3E5E' # 27678834 multiplayer test
 $priorModHash += '39D9A718137D6662408F9EDE657F91D91515E159AD7F135E96ED40DA64E0F52D' # 27678834 r1
 $priorModHash += 'BD35578D10E1B6C9147286650F84D88726338F55D65C5B68AA02D7942498DF44' # 27700264 r1
+$priorModHash += '187AE3ADA350AEA187DF1A4A976D6C6B3F7A74A127C45368E7C9DDC3C305400E' # 27700264 r2
 $allowed = @{ $mod = $priorModHash }
 # Loader shipped in the prior 27236198 release.
 $allowed['version.dll'] = @('72EB111691B62A2E910A1581A9376A97FE52A4B1BD280F3134407871773C1793')
@@ -218,22 +196,17 @@ $loaderHash = if ([IO.File]::Exists($loaderPath)) { (Get-FileHash -LiteralPath $
 if ($gameHash -eq $staging27700264 -and $loaderHash -and $loaderHash -ne $keemm4Loader417 -and $loaderHash -ne $manifest.'version.dll') {
     throw 'Build 27700264 requires Keemm4 4.1.7 or the bundled version.dll. For Keemm4 4.1.1 through 4.1.6, close the game and run the combined Install.cmd -UseBundledLoader to back up the loader and switch. Other loaders must be preserved manually.'
 }
-if ($gameHash -eq $staging27678834 -and ($loaderHash -in $keemm4Loader411,$keemm4Loader413,$keemm4Loader414 -or $loaderHash -in $keemm4Loader412)) {
-    throw 'Keemm4 through 4.1.4 disables native mods on staging5. Install Keemm4 4.1.6 first or run the combined Install.cmd -UseBundledLoader to back up version.dll and switch loaders.'
-}
-if ($loaderHash -in $keemm4Loader412 -and $gameHash -eq $staging27634278) { throw 'Keemm4 4.1.2 does not support staging4 build 27634278. Install Keemm4 4.1.3 first or run the combined Install.cmd -UseBundledLoader to back up version.dll and switch loaders.' }
-$keepVersion = if ($loaderHash -eq $keemm4Loader417 -and $gameHash -in $staging27535554,$staging27601761,$staging27634278,$staging27678834,$staging27700264) {
+$keepVersion = if ($loaderHash -eq $keemm4Loader417) {
     '4.1.7'
-} elseif ($loaderHash -in $keemm4Loader415,$keemm4Loader416 -and $gameHash -in $staging27535554,$staging27601761,$staging27634278,$staging27678834) {
+} elseif ($loaderHash -in $keemm4Loader415,$keemm4Loader416) {
     if ($loaderHash -eq $keemm4Loader416) { '4.1.6' } else { '4.1.5' }
-} elseif ($loaderHash -eq $keemm4Loader414 -and $gameHash -in $staging27535554,$staging27601761,$staging27634278) {
+} elseif ($loaderHash -eq $keemm4Loader414) {
     '4.1.4'
-} elseif ($loaderHash -eq $keemm4Loader413 -and $gameHash -in $staging27535554,$staging27601761,$staging27634278) {
+} elseif ($loaderHash -eq $keemm4Loader413) {
     '4.1.3'
-} elseif ($loaderHash -in $keemm4Loader412 -and $gameHash -in $staging27535554,$staging27601761) {
+} elseif ($loaderHash -in $keemm4Loader412) {
     '4.1.2'
 } elseif ($loaderHash -eq $keemm4Loader411) {
-    if ($gameHash -in $staging27601761,$staging27634278) { throw 'Keemm4 4.1.1 disables native mods on staging4. Upgrade to 4.1.3 or close Dirt Town and run the combined Install.cmd -UseBundledLoader to back up version.dll and use the bundled loader.' }
     '4.1.1'
 }
 if ($keepVersion) {

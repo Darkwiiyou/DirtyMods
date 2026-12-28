@@ -75,7 +75,7 @@ inline void exercise() {
     assert(api && api->size==sizeof(*api) && api->version==1 && !DirtyLib_GetTipperAPI(2));
     auto state=[&](){
         DirtyCapability c{sizeof(c)};
-        assert(caps->query(DIRTY_SERVICE_TIPPER_CRADLE,&c) && c.build==27634278);
+        assert(caps->query(DIRTY_SERVICE_TIPPER_CRADLE,&c) && c.build==game::staging3::steamBuild);
         return c.state;
     };
     DirtyTipperCradle spec{sizeof(spec),"fleet","fixture","tray",{0,1,-2},{.05f,.04f,.07f},3};
@@ -134,7 +134,7 @@ inline void exercise() {
     VehicleItem item{};
     copy(item.id,"fixture",7);copy(item.mod,"fleet",5);
     item.definition=uintptr_t(definition.data());
-    vectorAt(registry.data(),0x30,&item,1);
+    vectorAt(registry.data(),stationStaging3.itemsOffset,&item,1);
     dirtyvehicles::fixtureRegistry=registry.data();
     writeAt(first.data(),0,image+site3::vehicleTable);
     writeAt(first.data(),site3::definition,item.definition);
@@ -176,7 +176,7 @@ inline void exercise() {
     assert(ticks==4 && !added);
     copy(item.mod,"other",5);run();copy(item.mod,"fleet",5);
     const VehicleItem duplicate[]={item,item};
-    vectorAt(registry.data(),0x30,duplicate,2);run();vectorAt(registry.data(),0x30,&item,1);
+    vectorAt(registry.data(),stationStaging3.itemsOffset,duplicate,2);run();vectorAt(registry.data(),stationStaging3.itemsOffset,&item,1);
     part(2,"typo",7,upright());run();part(2,"latch",7,upright());
     writeAt(first.data(),site3::bodies+16,size_t(2));run();layoutRows(3);
     writeAt(second.data(),site3::parent,uintptr_t(42));run();writeAt(second.data(),site3::parent,uintptr_t{});
@@ -224,7 +224,7 @@ inline void exercise() {
     assert(api->registerCradle("other",&other)==1);
     copy(item.id,"flat",4);copy(item.mod,"second",6);
     layoutRows(1);part(0,"bed",railId,upright());
-    char channel[0xf8]{};
+    char channel[site3::controlStride]{};
     copy(*reinterpret_cast<GameString*>(channel),"secure",6);
     channel[0x41]=1;
     float toggle=0;
@@ -319,7 +319,7 @@ inline void exercise() {
     std::swap(machines[1],machines[2]);machines[2]=0;roster();
     assert(added==10 && added==removed && freed==removed);
     build=saved;
-    vectorAt(registry.data(),0x30,static_cast<VehicleItem*>(nullptr),0);
+    vectorAt(registry.data(),stationStaging3.itemsOffset,static_cast<VehicleItem*>(nullptr),0);
     writeAt(first.data(),0,uintptr_t{});
     puts("PASS Tipper APIs, guards, switches, solo checks, ownership, recovery, removal, competing carriers and trailer lookup");
 }

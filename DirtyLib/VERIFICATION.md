@@ -1,5 +1,15 @@
 # DirtyLib v1 verification
 
+## Current source for public 27535554 and staging5 27700264
+
+The release supports only these two builds. The game image checks cover the panel and row calls, axle assembly, drivetrain and steering fields, Tipper ownership, pose, joint operations and tailgate. The vehicle fixtures exercise copied and expired display rows, four and five axles, independent walking beams, pivot limits, competing carriers, recovery, release and seat ownership. These are offline checks.
+
+Before release, use a disposable solo site on each branch with a mod that registers these services. Verify the display when changing seats, all ten contacts under drive and braking, reverse steering on a slope, pickup, tailgate, truck recovery, release and save/reload. Check a stock vehicle alongside the registered one.
+
+## Historical results
+
+The following notes apply to their original snapshots only.
+
 ## Staging5 27700264
 
 Revision d92831bb5c11 changes the session, camera, terrain, machinery and control layouts. The offline test compares both file hashes and the mapped Steam image, checks the service signatures and rejects altered copies. Counted cab records now use stride 0x108 and the definition stores controls at 0xd00. The previous staging5 profile retains its 0xf8 stride.
@@ -8,7 +18,7 @@ An isolated 27700264 launch with official Keemm4 4.1.7 loaded DirtyLib and the f
 
 ## Staging5 27678834
 
-Revision b9b1e6c63227 uses a [separate station profile](compatibility-27678834.json). The offline core test checks the paired game files, service selection, code signatures and rejection paths. The session fixtures check the new account, loadout, weather, rain and belt owners, invalid pointers and a counted roster. Both Keemm4 4.1.3 and 4.1.4 logged that native plugins were skipped during isolated launches. Use a disposable solo site before using an existing save. Check ordering, delivery, attachment mounting, seated driving, controls and a save/reload cycle.
+Revision b9b1e6c63227 uses a [separate station profile](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/compatibility-27678834.json). The offline core test checks the paired game files, service selection, code signatures and rejection paths. The session fixtures check the new account, loadout, weather, rain and belt owners, invalid pointers and a counted roster. Both Keemm4 4.1.3 and 4.1.4 logged that native plugins were skipped during isolated launches. Use a disposable solo site before using an existing save. Check ordering, delivery, attachment mounting, seated driving, controls and a save/reload cycle.
 
 The r2 installers support the following official loaders on 27678834, staging4 and public. On 27700264 only 4.1.7 or the bundled loader works. They compare the installed version.dll against the DLL hash.
 
@@ -20,7 +30,7 @@ The r2 installers support the following official loaders on 27678834, staging4 a
 
 ## Staging4 27634278
 
-The December 23 profile uses revision 778e4f870e24. See [the paired game hashes](compatibility-27634278.json). The session fixtures exercise the new pointer owners, account changes, missing accounts and counted rosters. The F8 export still reads wheel load at +0x290. Previous player results apply only to the listed builds.
+The December 23 profile uses revision 778e4f870e24. See [the paired game hashes](https://github.com/Darkwiiyou/DirtyMods/blob/6c2cefa7cd2523a490524805efe49d8e574171e7/DirtyLib/compatibility-27634278.json). The session fixtures exercise the new pointer owners, account changes, missing accounts and counted rosters. The F8 export still reads wheel load at +0x290. Previous player results apply only to the listed builds.
 
 The official [Keemm4 4.1.3 player ZIP](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.3) has SHA-256 3cebef2497420a968b42e604ee873aac3a937982f2cbe7673efa409f65ede2ab. Its version.dll has SHA-256 8644110b2c2bf70017ff7fbdc14aa35725b72333f4fe1a57089bb5d1ddf0a838.
 
@@ -28,9 +38,9 @@ Isolated startup with 4.1.3 on public 27535554 and staging4 27634278 registered 
 
 ### Format 2 Tipper cradles
 
-The December 23 source adds [Tipper cradles](sdk/TIPPER.md) after the packaged preview. The [offline check](tests/core_27634278.cpp) matched the game and pack for build 27634278. It rejected a separate change to each of 25 code locations and six table entries in a copy of the image. Three checks cover the native tailgate test, lock change and physics read.
+The December 23 source adds [Tipper cradles](sdk/TIPPER.md) after the packaged preview. The [offline check](https://github.com/Darkwiiyou/DirtyMods/blob/6c2cefa7cd2523a490524805efe49d8e574171e7/DirtyLib/tests/core_27634278.cpp) matched the game and pack for build 27634278. It rejected a separate change to each of 25 code locations and six table entries in a copy of the image. Three checks cover the native tailgate test, lock change and physics read.
 
-The [vehicle test](tests/tipper_27634278.hpp) uses simulated physics calls. It covers a root body with a switch, a platform with folding and sliding latches, and two folding arms with a switch. None need wheels. It checks latch axes, competing carriers, a trailer ahead of the Tipper in the roster, mod and class conflicts, invalid poses, stale positions, tipping, release, recovery, removal in either order and joint cleanup. The public 27535554 build reports the service as unsupported.
+The [vehicle test](https://github.com/Darkwiiyou/DirtyMods/blob/6c2cefa7cd2523a490524805efe49d8e574171e7/DirtyLib/tests/tipper_27634278.hpp) uses simulated physics calls. It covers a root body with a switch, a platform with folding and sliding latches, and two folding arms with a switch. None need wheels. It checks latch axes, competing carriers, a trailer ahead of the Tipper in the roster, mod and class conflicts, invalid poses, stale positions, tipping, release, recovery, removal in either order and joint cleanup. The public 27535554 package at that time lacked this service.
 
 On December 23, two isolated solo runs used the same Tipper code with extra logging and test controls. The first run caught a brief release at the start of tipping. The test also placed bins too high on the two-axle trucks. The second run used shorter rails on those trucks, placed the bins closer to the bed and allowed 0.65 degrees of movement on the hooklifts. The folded arms moved up to 0.17 degrees during the manual tip, past the old 0.162 degree limit. Each test vehicle set its own limits.
 
@@ -40,7 +50,7 @@ The player locked a Tipper with a cab switch on a second two-axle platform, drov
 
 A third isolated yard checked a loaded bin, two carriers within reach of one bin, towing with a bin attached, recovery and save reload. The 400 kN·m lift stalled with about 13.2 t of gravel. The 650 kN·m test lift reached 55 degrees with the gate locked. The two manual captures before the tailgate change both showed the gate locked, once with the bin attached and once with it released.
 
-The [tailgate tests](tests/tipper_27634278.hpp) cover the original v1 record, control name conflicts, lock and unlock, repeated input, seat and owner changes, missing or invalid input, pickup, release and a trailer ahead of the bin. They use a simulated cab and bin.
+The [tailgate tests](https://github.com/Darkwiiyou/DirtyMods/blob/6c2cefa7cd2523a490524805efe49d8e574171e7/DirtyLib/tests/tipper_27634278.hpp) cover the original v1 record, control name conflicts, lock and unlock, repeated input, seat and owner changes, missing or invalid input, pickup, release and a trailer ahead of the bin. They use a simulated cab and bin.
 
 In the live tailgate test, the manual LVSR recorded a gate press at tick 47461. The driver then extended the arm at ticks 47595 through 47671. At tick 48247 the stock Tipper showed the gate unlocked, the locking lip at -95 degrees and all 13,224 kg still aboard. The cradle had released the bin.
 
@@ -90,17 +100,17 @@ In disposable native runs with revision 8bc760ee0dcf, the SDK applied and repric
 
 ## Steam staging3 27427751 (a6b08be93651)
 
-Run `Build.cmd` for the native tests and `Build.cmd --check-core "<game folder>"` for the [game file checks](tests/core_27427751.cpp). Set `DIRTYLIB_STAGING_BUILD=27397682` only to rebuild the previous profile.
+Run `Build.cmd` for the native tests and `Build.cmd --check-core "<game folder>"` for the [game file checks](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/tests/core_27427751.cpp). Set `DIRTYLIB_STAGING_BUILD=27397682` only to rebuild the previous profile.
 
 The offline suite passed for the new station, vehicle, terrain, material and save layouts. It checks the game and pack hashes, rejects altered code and tests the 376-byte material rows. Gameplay still needs a local drive, a station delivery, a terrain edit and a save and reload. Results below cover older builds.
 
 ## Steam staging3 27397682 (2d4db417ddf2)
 
-Run `Build.cmd --check-core "<game folder>"` from DirtyLib to build the DLL and run the [core test](tests/core_27397682.cpp). It maps the game file as read-only data and checks both SHA-256 hashes. Omit the folder to run just the synthetic checks. Neither path starts Dirt Town.
+Run `Build.cmd --check-core "<game folder>"` from DirtyLib to build the DLL and run the [core test](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/tests/core_27397682.cpp). It maps the game file as read-only data and checks both SHA-256 hashes. Omit the folder to run just the synthetic checks. Neither path starts Dirt Town.
 
-The December 15 UpdateAnalyzer scan matched 52 entries, 67 fields and 19 layout checks. It indexed all five official format 2 examples without conflicts or duplicate IDs. The [station adapter](src/station_27397682.inl) checks its routines after the core checks both files. The [site checks](src/site_27397682.h) then verify the vehicle, contact, hitch, terrain, material and discharge layouts. Only four shared engine calls can run through `game::Fn` on this profile. They read ground height, read a column, write a column and emit material. The offline test changes each checked site and importer instruction in a copy and checks that DirtyLib rejects it.
+The December 15 UpdateAnalyzer scan matched 52 entries, 67 fields and 19 layout checks. It indexed all five official format 2 examples without conflicts or duplicate IDs. The [station adapter](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/src/station_27397682.inl) checks its routines after the core checks both files. The [site checks](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/src/site_27397682.h) then verify the vehicle, contact, hitch, terrain, material and discharge layouts. Only four shared engine calls can run through `game::Fn` on this profile. They read ground height, read a column, write a column and emit material. The offline test changes each checked site and importer instruction in a copy and checks that DirtyLib rejects it.
 
-The board copies 34 stock rows before appending profile items. It reads the item vector at `+0x30`, advances by 112 bytes and writes 32-byte rows. The profile factory copies the mod and item IDs from the registry at `0xFA27BE`. The catalogue uses 72-byte offers with the price at `+0x40`. Shipment lookup uses the tree at `+0x20`, and the reader allocates 88-byte nodes. The [station tests](tests/station_27397682.hpp) check the mapped instructions and reject changes to each checked location.
+The board copies 34 stock rows before appending profile items. It reads the item vector at `+0x30`, advances by 112 bytes and writes 32-byte rows. The profile factory copies the mod and item IDs from the registry at `0xFA27BE`. The catalogue uses 72-byte offers with the price at `+0x40`. Shipment lookup uses the tree at `+0x20`, and the reader allocates 88-byte nodes. The [station tests](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/tests/station_27397682.hpp) check the mapped instructions and reject changes to each checked location.
 
 Local fixtures cover early registration, service states, wrong files, stock prices, updates, duplicate IDs, allocation failure, conflicting shipments, trailer grouping, attachments, profile changes and table replacement. The station fixture also checks 15 fleet IDs and their shipments after separate catalogue and shipment resets. It uses local tables without loading client DLLs. Older station, machine offer, simulation and vehicle instance fixtures also passed.
 
@@ -181,7 +191,7 @@ Keep this ZIP as a test build. Check the cab bindings, preview, vehicle class an
 
 ### Versioned save candidate on December 15
 
-Build 27397682 adds [versioned-save-v1](sdk/DROPS.md#versioned-saves-on-27397682). The [core test](tests/core_27397682.cpp) checks the profile ID copies, station delivery, save writer, vehicle restore and tool restore at seven sites. It rejects an altered byte at each location. The writer checks whether the game delivered the machine and copies the first placement string from the table at `+0x15258` into the record at `+0x20`. The reader calls the factory separately for the vehicle and tool.
+Build 27397682 adds [versioned-save-v1](sdk/DROPS.md#versioned-saves-on-27397682). The [core test](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/tests/core_27397682.cpp) checks the profile ID copies, station delivery, save writer, vehicle restore and tool restore at seven sites. It rejects an altered byte at each location. The writer checks whether the game delivered the machine and copies the first placement string from the table at `+0x15258` into the record at `+0x20`. The reader calls the factory separately for the vehicle and tool.
 
 The [offline test](tests/versioned_save_27397682.hpp) checks two IDs across two replay passes, a failed shipment, a changed file before publication, alias conflicts, missing and swapped folders, a renamed model, damage to both copies, a broken hash list and service status. The tests use disposable files and local station callbacks.
 
@@ -194,7 +204,7 @@ The player passed the solo test on the `versions` site. UpdateAnalyzer accepted 
 
 ### Material transfer candidate on December 15
 
-Build 27397682 adds `material-transfers-v1`. The [core test](tests/core_27397682.cpp) checks 25 locations in the installed game and rejects a change to each one in a copy. The game uses a 48-byte slot at session offset `0x4fc8` and a pending flag at `0x24398`. The GPU sync, owner lookup and removal calls start at `0xf3fcf0`, `0x1221130` and `0x13f7e00`. The game counts loose grains by material at `0x5714`. Its `injected` field at `0x1d068` tracks signed changes. Removal subtracts about 0.00125 cubic metres per grain. The outlet records `ejected` volume separately at `0x1d098`.
+Build 27397682 adds `material-transfers-v1`. The [core test](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/tests/core_27397682.cpp) checks 25 locations in the installed game and rejects a change to each one in a copy. The game uses a 48-byte slot at session offset `0x4fc8` and a pending flag at `0x24398`. The GPU sync, owner lookup and removal calls start at `0xf3fcf0`, `0x1221130` and `0x13f7e00`. The game counts loose grains by material at `0x5714`. Its `injected` field at `0x1d068` tracks signed changes. Removal subtracts about 0.00125 cubic metres per grain. The outlet records `ejected` volume separately at `0x1d098`.
 
 The [API test](tests/material_api.cpp) uses local slots and stand-ins for the three game calls. It covers idle and pending GPU work, changed records, owned grains, malformed storage, low grain counts, zero and negative injected volumes, mixed materials, a failed commit and a removal that failed to clear the slot or lower the count. It checks that a client cannot change the selected grains during commit or replay a prepared batch. The [policy test](tests/materials.cpp) also checks duplicate indices, overlapping boxes, stale batches, repeat calls during commit and partial removal.
 
@@ -212,7 +222,7 @@ The game wrote a save. The player closed the test before checking the asphalt on
 
 ### Model pose and ownership candidate on December 15
 
-Build 27397682 adds `model-pose-v1` and `model-pose-owner-v1` for format 2 draws. The [core test](tests/core_27397682.cpp) checks the draw slot and 17 instruction sites in the read-only game image. It changes each site in a copy and checks that DirtyLib rejects the change. The adapter checks the live slot before it attaches.
+Build 27397682 adds `model-pose-v1` and `model-pose-owner-v1` for format 2 draws. The [core test](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/tests/core_27397682.cpp) checks the draw slot and 17 instruction sites in the read-only game image. It changes each site in a copy and checks that DirtyLib rejects the change. The adapter checks the live slot before it attaches.
 
 The [pose test](tests/model_pose_27397682.hpp) uses a local draw table and a stand-in for the native renderer. It checks registration, slot and callback conflicts, two machines sharing a mesh, nested callbacks, thread isolation, wheel copies and changes to visible nodes. It also checks that a vector move, hidden parts, other meshes and invalid poses leave unrelated draws intact.
 
@@ -227,7 +237,7 @@ Both pose contracts passed on the twin haulers. The revised test client now uses
 
 ### Machinery physics candidate on December 15
 
-Build 27397682 adds the `machinery-physics-v1` contract. The [offline check](tests/core_27397682.cpp) checks each of 16 machinery instructions against the game and rejects a changed byte at each location. The adapter also needs the site and suspension checks. Running gear keeps its separate factory checks.
+Build 27397682 adds the `machinery-physics-v1` contract. The [offline check](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/tests/core_27397682.cpp) checks each of 16 machinery instructions against the game and rejects a changed byte at each location. The adapter also needs the site and suspension checks. Running gear keeps its separate factory checks.
 
 The [vehicle test](tests/vehicle_instances.cpp) covers two rigs of one class, joint cab ownership, control indices, cutting edge queries, expiry, seat and focus changes, stale handles and the solo game thread. It checks two carriers, rotated inertia, repeated loads, unloading, unequal wheel rates and a failed second carrier before any write. It substitutes the final mass setter, material query and native step. The [wheel test](tests/machinery.cpp) covers the eight-wheel remap.
 
@@ -243,7 +253,7 @@ The `machinery-physics-v1` gameplay check passed for these vehicles. UpdateAnaly
 
 ### Physics diagnostics candidate on December 15
 
-The 27397682 candidate declares `physics-diagnostics-v1`. The [core test](tests/core_27397682.cpp) checks the wheel layout against the read-only game image and rejects a change at each of seven instruction sites. A failed wheel check leaves other site services alone.
+The 27397682 candidate declares `physics-diagnostics-v1`. The [core test](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/tests/core_27397682.cpp) checks the wheel layout against the read-only game image and rejects a change at each of seven instruction sites. A failed wheel check leaves other site services alone.
 
 The [vehicle fixture](tests/vehicle_instances.cpp) checks the exported diagnostics table with two vehicles, a rotated second body, an airborne wheel, bad data, stale handles and the older 27267753 layout. The [timing fixture](tests/diagnostics.cpp) checks the bounded percentiles and rolling estimate. These tests use local data.
 
@@ -258,7 +268,7 @@ The wheel diagnostics gameplay check passed for these two format 2 vehicles. Upd
 
 ### Vehicle instances candidate on December 15
 
-The new 27397682 manifest declares `vehicle-instances-v1`. This is a separate build from the ZIP above. The [vehicle fixture](tests/vehicle_instances.cpp) tests a blank placement class, duplicate and conflicting registry entries, twin controls, ownership, seat exit, loss of focus, tool links, invalid parents and stale handles. The [core fixture](tests/core_27397682.cpp) checks the tool layout against the game and rejects changed instructions.
+The new 27397682 manifest declares `vehicle-instances-v1`. This is a separate build from the ZIP above. The [vehicle fixture](tests/vehicle_instances.cpp) tests a blank placement class, duplicate and conflicting registry entries, twin controls, ownership, seat exit, loss of focus, tool links, invalid parents and stale handles. The [core fixture](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/tests/core_27397682.cpp) checks the tool layout against the game and rejects changed instructions.
 
 The player tested ZIP SHA-256 `e2333a3ca7e6d4531457da9038f24c6d9e9690048fefdbaca9f755f99dd25382` with the separate ZInstances test client. UpdateAnalyzer accepted the gameplay evidence for `instances` on this ZIP. The release as a whole remains unverified.
 
@@ -299,7 +309,7 @@ Build.cmd also runs station allocation, replacement, late import, native family 
 
 ## Steam staging2 27314317 (4b79ec0bbdee)
 
-Build with `Build.cmd`, then run `python DirtyLib/package_release.py --station-27345207` from the repository root for staging2 build 27345207. Use `--station-27314317` for the prior staging package. The 27345207 station edition enables native dozer/hauler/compactor/hooklift readers and drops in [the build manifest](compatibility-27345207.json); running gear and large-loader bucket helpers remain pending on that build.
+Build with `Build.cmd`, then run `python DirtyLib/package_release.py --station-27345207` from the repository root for staging2 build 27345207. Use `--station-27314317` for the prior staging package. The 27345207 station edition enables native dozer/hauler/compactor/hooklift readers and drops in [the build manifest](https://github.com/Darkwiiyou/DirtyMods/blob/e334daaf4ef8d5de72945a121a69acb9d598fd94/DirtyLib/compatibility-27345207.json); running gear and large-loader bucket helpers remain pending on that build.
 
 The combined [station fixture](tests/station_27314317.py) installs the fleet into a disposable copy and launches the game three times. It checks 15 offers, their shipments, native resources, a saved empty paving truck, the K1M specification readers, and two independent instances each of the DT10, DA-612C and XL Front Loader. The loader test checks four wheel contacts, lift, hold, dump, curl, lowering and driving. The native yard bench exercises the eight contacts, forward drive, service brake, reverse and steering. The two relaunches add the drop-in profile and then the free catalogue. The hooklift unit test separately checks the initial tipper and restoration with and without an existing body.
 

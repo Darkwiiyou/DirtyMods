@@ -23,9 +23,6 @@ bool fileMatches(const std::filesystem::path& file, const BYTE (&expected)[32]) 
     BYTE bytes[32];
     return fileSHA256(file,bytes) && !memcmp(bytes,expected,32);
 }
-bool executableMatches(const BYTE (&expected)[32]) {
-    return fileMatches(executablePath(), expected);
-}
 const char* verifyCore(const std::filesystem::path& exe, const std::filesystem::path& pack) {
     if (!game::Known() || !game::B().core_only)
         return "Staging3 revision or code check failed";
@@ -35,22 +32,11 @@ const char* verifyCore(const std::filesystem::path& exe, const std::filesystem::
         return "data.pack missing or SHA-256 mismatch";
     return nullptr;
 }
-bool exactExecutable() {
-    const BYTE expected[]={0xbd,0xe0,0x71,0x01,0x2d,0xc9,0xfd,0x1d,0xff,0x41,0xeb,0xf5,0xcc,0x85,0xc1,0x08,0x62,0xaa,0x9f,0x96,0x00,0xdb,0x34,0x78,0xd3,0xd0,0x45,0x48,0x79,0x15,0xf1,0x6f};
-    return executableMatches(expected);
-}
-bool stationExecutable() {
-    const BYTE stationOnlyHash[]={0x66,0x9f,0x09,0xa3,0x62,0x7b,0x38,0xe7,0xca,0x06,0x11,0x9b,0x6f,0x39,0xa6,0x22,0x01,0x42,0xea,0x0d,0xd7,0xd4,0x17,0xcf,0x27,0x65,0xd5,0x31,0x29,0x1c,0x73,0xe1};
-    return executableMatches(stationOnlyHash);
-}
-bool staging14317Executable() {
-    const BYTE staging14317Hash[]={0x85,0x55,0x12,0x23,0x14,0xab,0x4b,0x2a,0x00,0xa3,0x54,0x05,0x32,0x56,0x1a,0x20,0xbf,0xd7,0x1c,0x67,0x57,0xa6,0x11,0x95,0x2c,0xdb,0x72,0xa0,0x08,0xf2,0xfc,0xbd};
-    return executableMatches(staging14317Hash);
-}
-bool latestExecutable() {
-    const BYTE latestHash[]={0x75,0x91,0xb6,0xba,0x38,0xa7,0x80,0xc3,0x49,0xa2,0xe4,0xf7,0x3e,0x5a,0x85,0xc4,0x15,0xec,0x53,0x69,0xa7,0x8e,0x1a,0xa2,0x4f,0xbd,0x98,0x8f,0xd9,0xfd,0xc4,0x81};
-    return executableMatches(latestHash);
-}
+// Legacy provider probes remain false for older SDK registration paths.
+constexpr bool exactExecutable(){return false;}
+constexpr bool stationExecutable(){return false;}
+constexpr bool staging14317Executable(){return false;}
+constexpr bool latestExecutable(){return false;}
 // DirtyTools restores a temporary Free toggle by old buffer and index.
 // Defer writes while that table is zeroed. A configured free profile stays writable.
 bool transientFree(const Vector<Offer>* table,bool startupFree) {
@@ -183,35 +169,9 @@ DWORD WINAPI start(void*) {
                 if(!ready) Log("Unable to signal vehicle drop readiness to installers");
             }
         }
-    } else if(allocate && release){
-        if(buildMatch(station67753) && exactExecutable()){
-            stationLayout=&station67753;
-            nativeReady=true;
-        }else if(buildMatch(station45207) && latestExecutable()){
-            stationLayout=&station45207;
-            dirtyvehicles::staging=true;
-            drops::active=setting("DirtyLib","VehicleDrops",1)==1;
-            if(drops::enabled()) {
-                // Only this running process can attest that it selected the drop adapter.
-                // Keep the event alive for the lifetime of the game, including site changes.
-                auto name=L"Local\\DirtyLib.VehicleDrops.v1."+std::to_wstring(GetCurrentProcessId());
-                static HANDLE ready=CreateEventW(nullptr,TRUE,TRUE,name.c_str());
-                if(!ready) Log("Unable to signal vehicle drop readiness to installers");
-            }
-        }else if(buildMatch(station14317) && staging14317Executable()){
-            stationLayout=&station14317;
-            dirtyvehicles::staging=true;
-            drops::active=setting("DirtyLib","VehicleDrops",1)==1;
-            if(drops::enabled()) {
-                auto name=L"Local\\DirtyLib.VehicleDrops.v1."+std::to_wstring(GetCurrentProcessId());
-                static HANDLE ready14317=CreateEventW(nullptr,TRUE,TRUE,name.c_str());
-                if(!ready14317) Log("Unable to signal vehicle drop readiness to installers");
-            }
-            runningGearReady=true;
-        }else if(buildMatch(station90801) && stationExecutable()){
-            stationLayout=&station90801;
-            runningGearReady=true;
-        }
+    } else {
+        Log("Unsupported game image. Select the matching DirtyLib package for public 27535554 or staging5 27700264.");
+        return 0;
     }
     runtimeadapter::initialize();
     if(dirtycore::selected)SetEvent(dirtycore::selected);
@@ -226,10 +186,6 @@ DWORD WINAPI start(void*) {
             stationLayout ? "selected" : "disabled (layout or allocator unavailable)");
         if (logFile) fflush(logFile);
     }
-    else if(stationLayout==&station45207)Log("27345207 station selected; running gear unavailable");
-    else if(stationLayout==&station14317)Log("27314317 station, running gear and solo site adapter selected; native post-springs unavailable");
-    else if(stationLayout==&station90801)Log("27290801 station and running gear ready; general simulation unavailable");
-    else if(logFile){fprintf(logFile,"27267753 station and vehicle adapter: %s\n",nativeReady?"ready":"disabled"); fflush(logFile);}
     for(;;) {
         DWORD thread{}; EnumWindows(gameWindow,reinterpret_cast<LPARAM>(&thread));
         if(thread && (windowHook=SetWindowsHookExW(WH_GETMESSAGE,onMessage,nullptr,thread))) {

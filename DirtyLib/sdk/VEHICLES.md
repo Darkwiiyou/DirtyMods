@@ -1,8 +1,8 @@
 # Per-instance vehicles
 
-On staging4 build 27634278, `attachment` also recognizes the stock Tipper. To find the Tipper on a [registered cradle](TIPPER.md) even when the carrier has other children, call `dirtyTipper()->carried(carrier)` after checking that `dirtyTipper()` returned a table.
+On public 27535554 and staging5 27700264, `attachment` also recognizes the stock Tipper. To find the Tipper on a [registered cradle](TIPPER.md) even when the carrier has other children, call `dirtyTipper()->carried(carrier)` after checking that `dirtyTipper()` returned a table.
 
-Build 27397682 provides the optional `vehicle-instances-v1` table in a local solo site. See the [staging3 service table](CAPABILITIES.md).
+Both supported builds provide the optional `vehicle-instances-v1` table in a local solo site. See the [service table](CAPABILITIES.md).
 
 - For a direct site placement with an empty class, DirtyLib looks up the exact format 2 definition in the game registry. It requires one matching definition and one matching item ID. A name alone never grants access. If the definition changes or loses its registration, discard the old handle and enumerate again.
 - Read format 2 poses, wheel load and contact by handle. Call `attachment(handle,0)` for the carrier and `attachment(handle,1)` for its first child. The lookup covers format 2 implements, native loader buckets, tools and trailers. A native tool can report its parent without providing a format 2 pose.

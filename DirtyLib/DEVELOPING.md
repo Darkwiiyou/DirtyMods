@@ -1,5 +1,7 @@
 # Developing a DirtyLib client
 
+**Supported games for this release** are public 27535554 and staging5 27700264 only. Earlier build numbers below identify the original SDK examples. Check [current capabilities](sdk/CAPABILITIES.md) before using a service. See [display rows](sdk/VEHICLE_PANEL.md), [road wheels](sdk/ROAD.md) and [Tipper controls](sdk/TIPPER.md) for the new solo vehicle APIs.
+
 [Controller input and rumble](sdk/CONTROLLERS.md) exposes four XInput slots, raw and normalized controls and timed two-motor pulses. The optional example turns wheel-load changes into feedback. Existing clients keep their current ABI.
 
 The [Native Simulation SDK](sdk/SIMULATION.md) combines machine registration and per-instance soil observations on 27314317. See the [compiled example](sdk/simulation_example.cpp), [profile inspector](sdk/SIMULATION_PROFILES.md) and [cab controller](sdk/SIMULATION_CONTROLLERS.md).

@@ -77,9 +77,8 @@ bool GroundHeight(double,double,float&){return false;}
 uintptr_t Fn(const Code& c){return materialGrid&&(&c==&B().cell_at||&c==&B().put_cell)?1:0;}
 }
 
-#ifdef DIRTYLIB_27634278
-#include "tipper_27634278.hpp"
-#endif
+#include "tipper.hpp"
+#include "road.hpp"
 
 int main(){
     auto api=DirtyLib_GetVehicleAPI(1);
@@ -711,6 +710,9 @@ int main(){
     assert(diagnostics->timing(DPROF_PAYLOAD,&timing)&&timing.calls>=8);
     puts("PASS staging3 machinery: cab, contacts, ownership, preflight, rotated inertia, split suspension, twins and expiry");
 
+    seatIndex=0;tick(107);
+    panelTest::exercise();roadTest::exercise();
+    seatIndex=1;
     // Native trailer and hauler have no format 2 definition. Only a trailer
     // can supply the parent field. A detached or foreign child must not match.
     ++walker;tick(108);
@@ -737,12 +739,8 @@ int main(){
             assert(!api->attachment(a,1) && !api->attachment(b,0));
         }
     }
-#ifdef DIRTYLIB_27634278
     tipperTest::exercise();
     a=api->atSlot(0);
-#else
-    assert(state(DIRTY_SERVICE_TIPPER_CRADLE)==DIRTY_CAP_UNSUPPORTED);
-#endif
     tick(1);assert(!api->position(a,&position)&&api->atSlot(0)!=a);
     walker=machines[0];assert(!api->atSlot(0));
     siteMemory[9]=1;assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_SOLO_SITE);

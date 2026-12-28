@@ -58,4 +58,5 @@ constexpr uintptr_t dropsChecks[]={0x4944a0,0x4944b7,0x498775,0x583804,0x583849,
 constexpr uintptr_t trailerChecks[]={0xf7d9e9,0xf7d9f4,0xf7da10,0xf7da24,0x10afaa8,0x10afab9};
 constexpr uintptr_t volume=0x1e07180,expectedMachines=0x15760,expectedStride=0x178;
 #include "trailers_27427751.hpp"
+#include "vehicle_services.hpp"
 #include "core_staging3.inl"

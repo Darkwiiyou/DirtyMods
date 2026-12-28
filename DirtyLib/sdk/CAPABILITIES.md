@@ -29,17 +29,19 @@ Iterate services 1 through `lastService` to build a diagnostics view. A zero ret
 | DISABLED | The player has left an optional service off. |
 | UNSUPPORTED | Do not call this operation on the selected build. |
 
-## Steam staging4 27634278
+## Vehicle services on public 27535554 and staging5 27700264
+
+[Road wheels](ROAD.md) use `DIRTY_SERVICE_ROAD_WHEELS` (30). Register before delivery or load. [Custom display rows](VEHICLE_PANEL.md) use `DIRTY_SERVICE_VEHICLE_PANEL` (32). Publish from the game message thread while seated. Both services start on first use. Controller input keeps ID 28 and ID 29 is reserved.
 
 [Format 2 Tipper cradles](TIPPER.md) use `DIRTY_SERVICE_TIPPER_CRADLE` and `DirtyLib_GetTipperAPI(1)`. Register on a startup worker in `REGISTER` or `READY`. The first registration checks the game code and starts the service. A conflict leaves new pickups off. Only a local solo site can use the service. No wheel registration is required. Set [tailgateControl](TIPPER.md#operate-the-stock-tailgate) to add a separate button for the attached Tipper's gate.
 
-## Steam staging3 27535554, 27427751 and 27397682
+## Shared services
 
 DirtyLib reports the selected build after it verifies the executable and data pack. A failed file check leaves the build at zero. Settings and timing work locally. Actions and the station wait for the game message thread. The station also needs matching code and an available allocator. Use `offerState` to check each request.
 
 DirtyLib checks the site layout before enabling gameplay. If the check fails, the station can still work. Query each provider and check its return value.
 
-| Service | Staging3 services |
+| Service | Behavior |
 | --- | --- |
 | Native machines | Dozer, hauler, compactor, large loader with bucket, hooklift with initial cargo, and trailers with a matching spec. Each offer needs its own profile item. |
 | Running gear | Register eight wheel stations for a matching vehicle, mod, root and body list. Stock vehicles keep their own settings. |
@@ -56,7 +58,7 @@ DirtyLib checks the site layout before enabling gameplay. If the check fails, th
 
 Class-wide axes and save migration stay off. The [simulation SDK](SIMULATION.md) planner reports limits for each route.
 
-## Steam staging2 27314317
+## Historical notes for 27314317 (retired)
 
 The site adapter requires revision `4b79ec0bbdee` and the selected game profile's routine checks. The 27290801 edition retains station and running gear support. The legacy 27267753 native simulation contract stays separate.
 

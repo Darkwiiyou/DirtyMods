@@ -32,20 +32,20 @@ $exe=Join-Path $game 'dirttown.exe'
 $payloadRoot=$PSScriptRoot
 $compatibility='mods/DirtyLib/compatibility.json'
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'package_release.py') -PathType Leaf) {
-    $payloadRoot=Join-Path $PSScriptRoot 'build/package'
-    $manifestName='compatibility.json'
+    $manifestName=$null
     $packageCommand='python package_release.py'
     $gameHash=(Get-FileHash -LiteralPath $exe).Hash
-    foreach ($build in '27700264','27678834','27634278','27601761','27535554','27427751','27397682','27345207','27314317','27290801') {
+    foreach ($build in '27700264','27535554') {
         $name="compatibility-$build.json"
         $stationManifest=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $name) | ConvertFrom-Json
         if ($gameHash -ne $stationManifest.exe_sha256) { continue }
         $payloadRoot=Join-Path $PSScriptRoot "build/package-$build"
         $manifestName=$name
         $packageCommand+=" --station-$build"
-        if ($build -in '27397682','27427751','27700264','27678834','27634278','27601761','27535554') { $packageCommand+=' --game "' + $game + '"' }
+        $packageCommand+=' --game "' + $game + '"'
         break
     }
+    if (!$manifestName) {throw "DirtyLib supports only public 27535554 and staging5 27700264."}
     $staged=Join-Path $payloadRoot $compatibility
     if (!(Test-Path -LiteralPath $staged -PathType Leaf) -or
         !(Test-Path -LiteralPath (Join-Path $payloadRoot 'release.json') -PathType Leaf) -or
@@ -54,6 +54,7 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'package_release.py') -PathT
     }
 }
 $support=Get-Content -Raw -LiteralPath (Join-Path $payloadRoot $compatibility) | ConvertFrom-Json
+if ($support.build -notin '27535554','27700264') {throw "Unsupported DirtyLib package."}
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $support.exe_sha256) {throw "DirtyLib requires the executable for build $($support.build)."}
 if ($support.edition -eq 'station' -and (Get-FileHash -LiteralPath (Join-Path $game 'data.pack')).Hash -ne $support.pack_sha256) {throw "DirtyLib requires the pack for build $($support.build)."}
 if (Get-Process dirttown -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq $exe }) {throw 'Close Dirt Town before installing DirtyLib.'}
@@ -82,36 +83,31 @@ foreach ($file in $manifest.PSObject.Properties) {
         $current = (Get-FileHash -LiteralPath $dst).Hash
         if ($current -eq $file.Value) {continue}
         if ($file.Name -eq 'version.dll') {
-            if ($current -eq $keemm4Loader417 -and $support.build -in '27535554','27601761','27634278','27678834','27700264') {
+            if ($current -eq $keemm4Loader417) {
                 Write-Output "Keeping Keemm4 4.1.7 at $dst."
                 continue
             }
             if ($support.build -eq '27700264') {
                 throw 'Build 27700264 requires Keemm4 4.1.7 or the bundled version.dll. For Keemm4 4.1.1 through 4.1.6, close the game and run the combined Install.cmd -UseBundledLoader to back up the loader and switch. Other loaders must be preserved manually.'
             }
-            if ($current -in $keemm4Loader415,$keemm4Loader416 -and $support.build -in '27535554','27601761','27634278','27678834') {
+            if ($current -in $keemm4Loader415,$keemm4Loader416) {
                 $version = if ($current -eq $keemm4Loader416) { '4.1.6' } else { '4.1.5' }
                 Write-Output "Keeping Keemm4 $version at $dst."
                 continue
             }
-            if ($current -eq $keemm4Loader414 -and $support.build -in '27535554','27601761','27634278') {
+            if ($current -eq $keemm4Loader414) {
                 Write-Output "Keeping Keemm4 4.1.4 at $dst."
                 continue
             }
-            if ($current -eq $keemm4Loader413 -and $support.build -in '27535554','27601761','27634278') {
+            if ($current -eq $keemm4Loader413) {
                 Write-Output "Keeping Keemm4 4.1.3 at $dst."
                 continue
             }
-            if ($support.build -eq '27678834' -and ($current -in $keemm4Loader411,$keemm4Loader413,$keemm4Loader414 -or $current -in $keemm4Loader412)) {
-                throw 'Keemm4 through 4.1.4 disables native mods on staging5. Install Keemm4 4.1.6 first or run the combined Install.cmd -UseBundledLoader to back up version.dll and switch loaders.'
-            }
-            if ($current -in $keemm4Loader412 -and $support.build -eq '27634278') { throw 'Keemm4 4.1.2 does not support staging4 build 27634278. Install Keemm4 4.1.3 first or run the combined Install.cmd -UseBundledLoader to back up version.dll and switch loaders.' }
-            if ($current -in $keemm4Loader412 -and $support.build -in '27535554','27601761') {
+            if ($current -in $keemm4Loader412) {
                 Write-Output "Keeping Keemm4's Dirt Town Mod Loader 4.1.2 at $dst."
                 continue
             }
             if ($current -ne $keemm4Loader411) {throw "Unrecognized loader at $dst (SHA-256 $current). No files were changed."}
-            if ($support.build -in '27601761','27634278') { throw 'Keemm4 4.1.1 disables native mods on staging4. Upgrade to 4.1.3 or close Dirt Town and run the combined Install.cmd -UseBundledLoader to back up version.dll and use the bundled loader.' }
             Write-Output "Keeping Keemm4's Dirt Town Mod Loader 4.1.1 at $dst."
             continue
         }
@@ -141,11 +137,4 @@ try {
     foreach ($job in $pending) { if([IO.File]::Exists($job.stage)){[IO.File]::Delete($job.stage)} }
 }
 Write-Output "DirtyLib verified at $game\mods\DirtyLib\DirtyLib.dll"
-if ($support.build -in '27397682','27427751','27700264','27678834','27634278','27601761','27535554') {
-    Write-Output "Dirt Town $($support.build) ($($support.branch)). Keep both revisions and saved-revisions under mods/DirtyLib with saves that use live imports. See VERIFICATION.md for test limits."
-} elseif ($support.build -eq '27314317') {
-    $drops=Join-Path $game 'mods/DirtyLib/drops'
-    [void][IO.Directory]::CreateDirectory($drops)
-    Write-Output "Staging 27314317. For solo testing, place trusted versioned vehicle folders in $drops with the station closed. See sdk/DROPS.md."
-} elseif ($support.edition -eq 'station') {Write-Output "Build $($support.build) supports station offers, prices and shipment registration. The bundled manifest lists supported vehicle contracts. General terrain editing is unavailable."}
-
+Write-Output "Dirt Town $($support.build) ($($support.branch)). Keep both revisions and saved-revisions under mods/DirtyLib with saves that use live imports. See VERIFICATION.md for test limits."

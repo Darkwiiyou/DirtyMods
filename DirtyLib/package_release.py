@@ -13,11 +13,10 @@ from zipfile import ZipFile, ZIP_DEFLATED
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 LOADER = "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa"
-MARKERS = {"27345207": "latestHash", "27314317": "staging14317Hash", "27290801": "stationOnlyHash", None: "expected"}
-STAGING3 = ("27397682", "27427751", "27535554", "27601761", "27634278", "27678834", "27700264")
+SUPPORTED = ("27535554", "27700264")
 EXPORTS = {"DirtyLib_" + name for name in (
     "GetAPI", "GetControllerAPI", "GetCapabilityAPI", "GetSimulationAPI", "GetVehicleAPI", "GetTerrainAPI", "GetMaterialAPI", "GetMachineryAPI",
-    "GetRuntimeAPI", "GetObservedRuntimeAPI", "GetOutletAPI", "GetWheelOwnerV1", "RegisterMachineOfferV1", "GetTipperAPI",
+    "GetRuntimeAPI", "GetObservedRuntimeAPI", "GetOutletAPI", "GetWheelOwnerV1", "RegisterMachineOfferV1", "GetTipperAPI", "GetVehiclePanelAPI", "GetRoadAPI",
     "RegisterLargeLoaderV1", "RegisterHaulerV1", "RegisterHookliftV1", "RegisterTrailerOfferV1",
     "GetDiagnosticsAPI", "NativeFamilyVariantV1", "RequestDeliveryV1",
     "RegisterNativeFamilyV1", "DropStatusV1", "GetActionAPI", "RegisterModelPose", "ModelPoseOwner",
@@ -27,20 +26,17 @@ EXPORTS = {"DirtyLib_" + name for name in (
 def validate_target(source, station, support):
     if support["abi"] != 1 or (station and support["build"] != station):
         raise ValueError("Wrong DirtyLib ABI or build")
-    if station in STAGING3:
+    if station in SUPPORTED:
         header = (source/f"shared/staging_{station}.h").read_text()
         if (f'steamBuild = {station};' not in header or f'b.id = "{support["revision"]}";' not in header
                 or f'b.branch = "{support["branch"]}";' not in header or support["edition"] != "station"):
-            raise ValueError("Staging3 profile and compatibility manifest disagree")
+            raise ValueError("DirtyLib profile and compatibility manifest disagree")
         for key, field in (("exe_sha256", "exeHash"), ("pack_sha256", "packHash")):
             match = re.search(rf"\b{field}\[32\]\s*=\s*\{{([^}}]+)\}};", header)
             if not match or bytes(int(v, 16) for v in match[1].split(",")).hex() != support[key]:
-                raise ValueError(f"Staging3 profile and manifest disagree on {key}")
+                raise ValueError(f"DirtyLib profile and manifest disagree on {key}")
     else:
-        marker = "const BYTE " + MARKERS[station] + "[]={"
-        native = (source/"src/runtime.h").read_text().split(marker, 1)[1].split("};", 1)[0]
-        if bytes(int(v, 16) for v in native.split(",")).hex() != support["exe_sha256"]:
-            raise ValueError("Adapter and compatibility manifest disagree")
+        raise ValueError("Unsupported DirtyLib build")
 
 
 def package(source, station, loader, game, output_dir=ROOT/"Releases"):
@@ -66,7 +62,7 @@ def package(source, station, loader, game, output_dir=ROOT/"Releases"):
     if hashlib.sha256(loader.read_bytes()).hexdigest() != LOADER:
         raise ValueError("The shared version.dll differs from the reviewed loader")
     command = ["cmd", "/d", "/c", r".\Build.cmd"]
-    if station in STAGING3:
+    if station in SUPPORTED:
         command += ["--check-core", str(game.resolve(strict=True))]
     subprocess.run(command, cwd=source, check=True, env=dict(os.environ, DIRTYLIB_STAGING_BUILD=build))
     report = source/"build/exports.txt"
@@ -105,14 +101,14 @@ def package(source, station, loader, game, output_dir=ROOT/"Releases"):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    targets = parser.add_mutually_exclusive_group()
-    parser.add_argument("--game", type=Path, help="Game folder for the staging3 offline checks")
+    targets = parser.add_mutually_exclusive_group(required=True)
+    parser.add_argument("--game", type=Path, help="Game folder for the offline checks")
     parser.add_argument("--loader", type=Path, help="Reviewed version.dll, defaults to DirtyTools or the selected game")
-    for number in ("27290801", "27314317", "27345207", *STAGING3):
+    for number in SUPPORTED:
         targets.add_argument("--station-"+number, dest="station", action="store_const", const=number)
     parser.add_argument("--output-dir", type=Path, default=ROOT/"Releases", help="Write a standalone ZIP without replacing pinned release archives")
     args = parser.parse_args()
-    if args.station in STAGING3 and not args.game:
+    if args.station in SUPPORTED and not args.game:
         parser.error(f"--station-{args.station} requires --game <folder>")
     loader = args.loader or ROOT/"DirtyTools/version.dll"
     if not args.loader and not loader.is_file() and args.game:

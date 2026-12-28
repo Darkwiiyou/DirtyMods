@@ -17,9 +17,7 @@ payload.parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(here / "source/build/DirtyTools.dll", payload)
 names = ["Install.cmd", "Install-DirtyTools.ps1", "README.txt", "version.dll",
          "LICENSE-imgui.txt", "LICENSE-trainer.txt", "mods/DirtyTools/DirtyTools.dll",
-         "source/tests/staging-27535554.md", "source/tests/staging-27601761.md",
-         "source/tests/staging-27634278.md", "source/tests/staging-27678834.md",
-         "source/tests/staging-27700264.md"]
+         "source/tests/staging-27535554.md", "source/tests/staging-27700264.md"]
 for profile in ("expanded", "free", "expanded-free"):
     names.append(f"mods/DirtyTools/catalogues/{profile}.toml")
 hashes = {name: hashlib.sha256((here / name).read_bytes()).hexdigest()

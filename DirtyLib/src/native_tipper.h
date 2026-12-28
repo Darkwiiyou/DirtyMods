@@ -1,12 +1,9 @@
 #pragma once
 #include "tipper.h"
-#ifdef DIRTYLIB_27634278
-#include "tipper_27634278.h"
-#endif
+#include "tipper_layout.h"
 
 namespace dirtytipper {
 inline Registry registry;
-#ifdef DIRTYLIB_27634278
 inline bool supported() {
     return dirtycore::candidate && runtimeadapter::initialized && !dirtycore::failure &&
            dirtyvehicles::currentProfile() && dirtyvehicles::staging && game::staging3::siteEnabled;
@@ -231,7 +228,7 @@ inline bool install() {
     // Install the step last. Nothing can attach before all cleanup paths exist.
     return dirtyrelay::install(image,truckDrop,truckHead,8,dropTruck,removeTruck) &&
            dirtyrelay::install(image,binDrop,binHead,8,dropBin,removeBin) &&
-           dirtyrelay::install(image,placeTruck,placeHead,9,relocate,recover) &&
+           dirtyrelay::install(image,placeTruck,placeHead,site3::dec26?8:9,relocate,recover) &&
            dirtyrelay::install(image,physicsTick,tickHead,8,step,advance);
 }
 inline DirtyVehicle carried(DirtyVehicle carrier) {
@@ -248,11 +245,6 @@ inline DirtyVehicle carried(DirtyVehicle carrier) {
     }
     return 0;
 }
-#else
-inline bool supported(){return false;}
-inline DirtyVehicle carried(DirtyVehicle){return 0;}
-#endif
-
 inline int registerCradle(const char* owner,const DirtyTipperCradle* spec) {
     // Earlier v1 clients end at guards. Never read past their record.
     constexpr auto originalSize=offsetof(DirtyTipperCradle,tailgateControl);
@@ -262,9 +254,7 @@ inline int registerCradle(const char* owner,const DirtyTipperCradle* spec) {
     std::memcpy(&request,spec,spec->size);
     request.size=sizeof(request);
     if(!valid(request))return -1;
-#ifdef DIRTYLIB_27634278
     if(dirtycore::awaitSite() && supported())return registry.add(owner,request,install);
-#endif
     return 0;
 }
 }

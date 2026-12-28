@@ -33,6 +33,7 @@ constexpr uintptr_t hookliftReader=0x371030;
 constexpr size_t gearTune=0xd60;
 constexpr unsigned char profileStack=0xe8;
 constexpr uintptr_t vehicleTable=0x1f3f870, step=0x211f60;
+constexpr uintptr_t tipperTable=0x1f43060;
 constexpr uintptr_t bucketTable=0x1f3ee90, toolTable=0x1f40140, trailerTable=0x1f42590;
 constexpr size_t parent=0x1050;
 constexpr size_t definition=0x1d70, bodies=0x1d80, contacts=0xf80, controls=0xd00;

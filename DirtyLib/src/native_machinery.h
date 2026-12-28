@@ -11,7 +11,7 @@ __declspec(noinline) void finishProfile(char* m,dirtygear::Span<uint32_t>* bodie
     if(uintptr_t(_ReturnAddress())==image+site3::gearFinishReturn)dirtygear::finish(m,bodies);
     else dirtygear::nativeFinish(m,bodies);
 }
-#if defined(DIRTYLIB_27700264) || defined(DIRTYLIB_27678834)
+#ifdef DIRTYLIB_27700264
 // Two pushes, stack allocation and the complete LEA of the body ID array.
 constexpr unsigned char finish[]={0x56,0x53,0x48,0x83,0xec,0x48,0x48,0x8d,0x81,0xc8,0x0f,0,0,0x49,0x89,0xc9};
 constexpr size_t finishBytes=13;
@@ -26,30 +26,10 @@ bool profileGearMatches(uintptr_t base){
        !site3::bytes(base,0x1f717b,"\xe8\x40\xc7\x21\x00") ||
        !site3::bytes(base,0x1f9ee1,"\x49\x8d\x87\x60\x0d\x00\x00\x44") ||
        !site3::bytes(base,0x1f9f10,"\xe8\x7b\x53\x1a\x00"))return false;
-#elif defined(DIRTYLIB_27678834)
-       !site3::bytes(base,0x21806e,"\xe8\xbd\xc2\x1d\x00") ||
-       !site3::bytes(base,0x21a609,"\x49\x8d\x84\x24\x50\x0d\x00\x00") ||
-       !site3::bytes(base,0x21a636,"\xe8\x55\x1f\x17\x00"))return false;
-#elif defined(DIRTYLIB_27634278)
-       !site3::bytes(base,0x211174,"\xe8\xb7\x9e\x1d\x00") ||
-       !site3::bytes(base,0x21337d,"\x49\x8d\x84\x24\x50\x0d\x00\x00") ||
-       !site3::bytes(base,0x2133ab,"\xe8\x20\x0b\x17\x00"))return false;
-#elif defined(DIRTYLIB_27601761)
-       !site3::bytes(base,0x20f6f4,"\xe8\x37\x56\x1d\x00") ||
-       !site3::bytes(base,0x2118fd,"\x49\x8d\x84\x24\x50\x0d\x00\x00") ||
-       !site3::bytes(base,0x21192b,"\xe8\xe0\xc5\x16\x00"))return false;
 #elif defined(DIRTYLIB_27535554)
        !site3::bytes(base,0x218d4b,"\xe8\xa0\xe1\x1b\x00") ||
        !site3::bytes(base,0x21adbe,"\x49\x8d\x85\x60\x0d\x00\x00") ||
        !site3::bytes(base,0x21adea,"\xe8\xd1\x8f\x15\x00"))return false;
-#elif defined(DIRTYLIB_27397682)
-       !site3::bytes(base,0x1f7cad,"\xe8\x3e\x9c\x1a\x00") ||
-       !site3::bytes(base,0x1f945f,"\x48\x8d\x86\x58\x09\x00\x00") ||
-       !site3::bytes(base,0x1f948e,"\xe8\x6d\x43\x14\x00"))return false;
-#else
-       !site3::bytes(base,0x1fa713, "\xe8\xb8\x0c\x1b\x00") ||
-       !site3::bytes(base,0x1fb159, "\x48\x8d\x86\x78\x0a\x00\x00") ||
-       !site3::bytes(base,0x1fb185, "\xe8\x36\xbe\x14\x00"))return false;
 #endif
     return !memcmp(reinterpret_cast<const void*>(base+site3::gearFinish),finish,sizeof(finish)) &&
            !memcmp(reinterpret_cast<const void*>(base+site3::gearAssemble),assemble,sizeof(assemble));

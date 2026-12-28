@@ -8,37 +8,15 @@ pushd "%~dp0"
 if not exist build mkdir build
 rem Source paths otherwise change anonymous symbols when the ZIP is rebuilt elsewhere.
 set "DIRTY_GAME_SRC=shared"
-set "DIRTY_CORE=core_27427751"
-if not defined DIRTYLIB_STAGING_BUILD if exist compatibility-27700264.json set "DIRTYLIB_STAGING_BUILD=27700264"
-if "%DIRTYLIB_STAGING_BUILD%"=="27700264" (
-    set "DIRTY_CORE=core_27700264"
-    set "CL=%CL% /DDIRTYLIB_27700264"
+if not defined DIRTYLIB_STAGING_BUILD (
+    if exist compatibility-27700264.json (set "DIRTYLIB_STAGING_BUILD=27700264") else (set "DIRTYLIB_STAGING_BUILD=27535554")
 )
-if not defined DIRTYLIB_STAGING_BUILD if exist compatibility-27678834.json set "DIRTYLIB_STAGING_BUILD=27678834"
-if "%DIRTYLIB_STAGING_BUILD%"=="27678834" (
-    set "DIRTY_CORE=core_27678834"
-    set "CL=%CL% /DDIRTYLIB_27678834"
+if not "%DIRTYLIB_STAGING_BUILD%"=="27700264" if not "%DIRTYLIB_STAGING_BUILD%"=="27535554" (
+    echo Unsupported build. Choose staging5 27700264 or public 27535554.
+    exit /b 1
 )
-if not defined DIRTYLIB_STAGING_BUILD if exist compatibility-27634278.json set "DIRTYLIB_STAGING_BUILD=27634278"
-if "%DIRTYLIB_STAGING_BUILD%"=="27634278" (
-    set "DIRTY_CORE=core_27634278"
-    set "CL=%CL% /DDIRTYLIB_27634278"
-)
-if not defined DIRTYLIB_STAGING_BUILD if exist compatibility-27601761.json set "DIRTYLIB_STAGING_BUILD=27601761"
-if "%DIRTYLIB_STAGING_BUILD%"=="27601761" (
-    set "DIRTY_CORE=core_27601761"
-    set "CL=%CL% /DDIRTYLIB_27601761"
-)
-if not defined DIRTYLIB_STAGING_BUILD if exist compatibility-27535554.json set "DIRTYLIB_STAGING_BUILD=27535554"
-if "%DIRTYLIB_STAGING_BUILD%"=="27535554" (
-    set "DIRTY_CORE=core_27535554"
-    set "CL=%CL% /DDIRTYLIB_27535554"
-)
-if not defined DIRTYLIB_STAGING_BUILD if not exist compatibility-27427751.json if exist compatibility-27397682.json set "DIRTYLIB_STAGING_BUILD=27397682"
-if "%DIRTYLIB_STAGING_BUILD%"=="27397682" (
-    set "DIRTY_CORE=core_27397682"
-    set "CL=%CL% /DDIRTYLIB_27397682"
-)
+set "DIRTY_CORE=core_%DIRTYLIB_STAGING_BUILD%"
+set "CL=%CL% /DDIRTYLIB_%DIRTYLIB_STAGING_BUILD%"
 set "INCLUDE=%DIRTY_GAME_SRC%;%INCLUDE%"
 cl /nologo /experimental:deterministic /pathmap:"%CD%=DirtyLib" /O2 /MT /EHsc /std:c++17 /DNOMINMAX /c "%DIRTY_GAME_SRC%\game.cpp" "%DIRTY_GAME_SRC%\build.cpp" /Fobuild\ || exit /b 1
 set "DIRTY_ENGINE=build\game.obj build\build.obj"

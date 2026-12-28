@@ -1,6 +1,6 @@
 # Carry a stock Tipper on a Format 2 vehicle
 
-The `format2-tipper-v1` service works on staging4 build 27634278 in a local solo site. Your mod supplies the hook, loading motion, collision shapes and controls. DirtyLib secures an unclaimed stock Tipper once you place it on the cradle. The vehicle can drive, tip, operate the stock tailgate and recover with the bin. Wheel type, axle count and body order do not matter.
+The `format2-tipper-v1` service works on public 27535554 and staging5 27700264 in a local solo site. Your mod supplies the hook, loading motion, collision shapes and controls. DirtyLib secures an unclaimed stock Tipper once you place it on the cradle. The vehicle can drive, tip, operate the stock tailgate and recover with the bin. Wheel type, axle count and body order do not matter.
 
 ## Register a cradle
 
@@ -70,8 +70,8 @@ With the engine running, stow the hook, release the button and press once to unl
 
 The driver must control the carrier and own both machines in local solo play. A press during pickup or release has no effect. After pickup, a seat change or a missing control, the service waits for a neutral reading. A missing or unreadable control leaves the cradle working. Check the DirtyLib log for the carrier and bin slots. In a Ctrl+F8 dump, look under that bin in `state.txt`. The `flatrack` line reports `hooked` for attachment and `locked` for the gate.
 
-## Move a staging3 client to staging4
+## Migrate a staging3 client
 
-Replace the old `DirtyLib_GetRoadAPI` cradle call with `dirtyTipper()` and rebuild the client. Use body names in place of indices. For two folding arms, add a direction guard for each arm with a zero target. Omit the wheel registration. The separate native hooklift offer API still serves whole stock machines.
+Replace the old `DirtyLib_GetRoadAPI` cradle call with `dirtyTipper()` and rebuild the client. Use body names in place of indices. For two folding arms, add a direction guard for each arm with a zero target. Register wheels separately only if the truck needs custom steering or a fifth axle. The separate native hooklift offer API still serves whole stock machines.
 
 Start with the old seat, tolerances and angles. Check where the Tipper rests on the rails and how far the folded arms move when you start and stop tipping. Even one tick past a guard limit releases the joint. Allow for that movement, then check that opening the arm still releases the load before the hook pushes it.
