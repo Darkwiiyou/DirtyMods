@@ -28,6 +28,8 @@ struct RockEditor : Feature {
     long long site=0;
     bool active=false, placing=false, wasDown=false;
     bool brush=false;          // the destroy brush: every boulder in the circle, no selection and no confirmation
+    static constexpr size_t kShowMost=400;     // rocks outlined in the preview; the count is never capped
+    static constexpr size_t kRemoveMost=256;   // removals a frame while the button is held
     float radius=5.f;
     int brushGone=0, brushHeld=0;
     Action pendingAction=Select;
@@ -76,6 +78,9 @@ struct RockEditor : Feature {
     void outline(const earth::View& view,const Rock& rock) {
         Pose matrix;
         if (!world.editorPose(rock,matrix)) return;
+        outline(view,rock,matrix);
+    }
+    void outline(const earth::View& view,const Rock& rock,const Pose& matrix) {
         ImVec2 corners[8];
         bool visible[8];
         for (int i=0;i<8;++i) {
@@ -180,14 +185,10 @@ void RockEditor::brushCanvas(const earth::View& view,Vec3 eye,bool down,bool foc
         ImGui::GetForegroundDrawList()->AddText({mouse.x+11,mouse.y},IM_COL32(255,160,100,255),"Aim at the ground.");
         return;
     }
-    // The boulders in the circle, outlined, and the circle on the ground.
-    std::vector<uint64_t> keys;
-    world.within(hit,radius,keys,400);
-    Span s;
-    if (world.list(s)) for (uint64_t k:keys) {
-        int index; Rock rock;
-        if (world.resolve(k,index,rock)) outline(view,rock);
-    }
+    // One scan a frame: the preview's outlines and count, and what a held button removes, are the same rocks.
+    World::Circle circle;
+    const bool scanned=world.scan(hit,radius,circle,kShowMost);
+    if (scanned) for (auto& [rock,matrix]:circle.shown) outline(view,rock,matrix);
     auto draw=ImGui::GetBackgroundDrawList();
     ImVec2 prev{}; bool visible=false;
     const int n=std::clamp(int(radius*4),32,160);
@@ -199,14 +200,25 @@ void RockEditor::brushCanvas(const earth::View& view,Vec3 eye,bool down,bool foc
         if (visible && next) draw->AddLine(prev,point,IM_COL32(255,90,70,255),2.5f);
         visible=next; prev=point;
     }
-    char label[64];
-    std::snprintf(label,sizeof label,"%zu boulder%s  |  %.1f m",keys.size(),keys.size()==1?"":"s",radius);
-    ImGui::GetForegroundDrawList()->AddText({mouse.x+14,mouse.y+6},IM_COL32(255,255,255,255),label);
-    if (!down) return;
+    auto text=ImGui::GetForegroundDrawList();
+    if (!scanned) {
+        text->AddText({mouse.x+14,mouse.y+6},IM_COL32(255,160,100,255),"Could not read the boulders.");
+        return;
+    }
+    // The count is every rock the brush will remove; held rocks are neither outlined nor counted in it.
+    char label[128];
+    const size_t count=circle.removable.size();
+    int len=std::snprintf(label,sizeof label,"%zu boulder%s to remove  |  %.1f m",count,count==1?"":"s",radius);
+    if (count>circle.shown.size() && len>0 && size_t(len)<sizeof label)
+        len+=std::snprintf(label+len,sizeof label-len,"\n(outlining the first %zu)",circle.shown.size());
+    if (circle.held && len>0 && size_t(len)<sizeof label)
+        std::snprintf(label+len,sizeof label-len,"\n%zu held by a machine, belt or chain: left",circle.held);
+    text->AddText({mouse.x+14,mouse.y+6},IM_COL32(255,255,255,255),label);
+    brushHeld=int(circle.held);
+    if (!down || circle.removable.empty()) return;
     int held=0;
-    const int gone=world.destroyWithin(hit,radius,held);
-    if (gone<0) { std::snprintf(status,sizeof status,"Could not read the boulders."); return; }
-    brushHeld=held;
+    const int gone=world.destroy(circle.removable,kRemoveMost,held);
+    brushHeld+=held;
     if (gone) {
         brushGone+=gone;
         std::snprintf(status,sizeof status,"Deleted %d boulder%s.",gone,gone==1?"":"s");

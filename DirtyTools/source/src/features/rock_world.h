@@ -3,6 +3,7 @@
 #include "body_attachments.h"
 #include <limits>
 #include <vector>
+#include <utility>
 
 namespace rocks {
 // Staging 27212622. Only this prefix of a 0x480-byte site rock is needed.
@@ -164,12 +165,20 @@ struct World {
     const char* fit(const Rock& rock, Pose& matrix, Vec3 target, float yaw, Points& points) const;
     const char* act(uint64_t key,int action,Vec3 target,int& pieces,float yaw=0);
 
-    // The boulders whose middle stands within `radius` of `centre` across the ground (height ignored), up to `most`.
-    bool within(Vec3 centre,double radius,std::vector<uint64_t>& keys,size_t most=4096) const {
-        keys.clear();
+    // One pass over the registry for the destroy brush: every boulder whose middle stands within `radius` of
+    // `centre` across the ground (height ignored), split into the ones the brush may remove and the ones a machine,
+    // belt or chain holds. `removable` holds every free key, uncapped, so the count is the true one; the first `show`
+    // free rocks keep their record and pose for the preview, so drawing it needs no second lookup.
+    struct Circle {
+        std::vector<uint64_t> removable;
+        size_t held=0;
+        std::vector<std::pair<Rock,Pose>> shown;
+    };
+    bool scan(Vec3 centre,double radius,Circle& out,size_t show=400) const {
+        out.removable.clear(); out.shown.clear(); out.held=0;
         Span s;
         if (!list(s)) return false;
-        for (size_t i=0;i<(s.last-s.first)/stride && keys.size()<most;++i) {
+        for (size_t i=0;i<(s.last-s.first)/stride;++i) {
             Rock rock;
             if (!at(s,i,rock)) return false;
             if (!rock.key || rock.body==-1) continue;
@@ -177,18 +186,22 @@ struct World {
             if (!editorPose(rock,matrix)) continue;
             Vec3 c=matrix.center();
             double dx=c.x-centre.x, dz=c.z-centre.z;
-            if (dx*dx+dz*dz<=radius*radius) keys.push_back(rock.key);
+            if (dx*dx+dz*dz>radius*radius) continue;
+            if (held(session,rock.body)) { ++out.held; continue; }
+            out.removable.push_back(rock.key);
+            if (out.shown.size()<show) out.shown.emplace_back(rock,matrix);
         }
         return true;
     }
-    // Destroy every boulder in the circle at once, as Destroy does one: each looked up again by its key, since a
-    // removal moves the others' places in the list. Rocks held by a machine, belt or chain are left.
-    int destroyWithin(Vec3 centre,double radius,int& held_,size_t most=256) {
+    // Remove up to `budget` of the scanned keys, as Destroy removes one. Each is looked up again by its key just
+    // before its removal, since a removal moves the others' places in the list, and its hold is checked again
+    // there, since a machine may have taken it since the scan. Only removals count toward the budget, so rocks
+    // held or gone since the scan never use it up. `held_` counts the ones newly found held.
+    int destroy(const std::vector<uint64_t>& keys,size_t budget,int& held_) {
         held_=0;
-        std::vector<uint64_t> keys;
-        if (!within(centre,radius,keys,most)) return -1;
         int gone=0;
         for (uint64_t key:keys) {
+            if (size_t(gone)>=budget) break;
             int index; Rock rock;
             if (!resolve(key,index,rock)) continue;
             if (held(session,rock.body)) { ++held_; continue; }

@@ -156,6 +156,95 @@ void checkStagingAttachments(const game::Build& build, uintptr_t chainTable, uin
     assert(placement::bodyAttached(address,target,game::Build{}));
 }
 
+// The destroy brush's scan and batched removal, on synthetic rocks: one scan feeds the preview and the removal,
+// held rocks neither count nor use up the removal budget, and a circle bigger than the preview cap still empties.
+namespace brush {
+std::vector<Pose> poses;
+std::vector<char> holding;
+int poseCalls=0;
+void add(double x,double z,bool isHeld) {
+    Slot slot{};
+    slot.rock.body=slot.rock.shape=int(poses.size());
+    slot.rock.key=0x5000+poses.size();
+    slot.rock.half[0]=slot.rock.half[1]=slot.rock.half[2]=0.4f;
+    slots.push_back(slot);
+    Pose p{};
+    for (int i=0;i<3;++i) p.axis[i][i]=1;
+    p.origin[0]=x; p.origin[1]=12; p.origin[2]=z;
+    poses.push_back(p);
+    holding.push_back(isHeld);
+}
+World fresh() {
+    slots.clear(); poses.clear(); holding.clear(); poseCalls=0;
+    World w{};
+    w.registry=reinterpret_cast<uintptr_t>(&registry);
+    w.find=findKey; w.remove=erase;
+    w.pose=[](Pose* out,uintptr_t,int id){ ++poseCalls; *out=poses[id]; return out; };
+    w.held=[](uintptr_t,int id){ return holding[id]!=0; };
+    return w;
+}
+size_t left(bool heldOnes) {
+    size_t n=0;
+    for (auto& slot:slots) if (bool(holding[slot.rock.body])==heldOnes) ++n;
+    return n;
+}
+void run() {
+    const Vec3 centre{0,12,0};
+    {   // a mixed group: free and held rocks in the circle, others outside it
+        World w=fresh();
+        for (int i=0;i<4;++i) add(i*0.8,0.5,false);
+        add(1.0,-1.0,true); add(-1.5,0.0,true);
+        add(9.0,0.0,false); add(0.0,-12.0,false);
+        refresh();
+        World::Circle c;
+        assert(w.scan(centre,5,c));
+        assert(c.removable.size()==4 && c.held==2 && c.shown.size()==4);
+        const int scans=poseCalls;
+        int held=-1;
+        assert(w.destroy(c.removable,256,held)==4 && held==0);
+        assert(poseCalls==scans);                        // the removal looks up no pose: one scan a frame
+        assert(slots.size()==4 && left(true)==2);
+        assert(w.scan(centre,5,c) && c.removable.empty() && c.held==2);
+    }
+    {   // 256 held rocks ahead of one free one: the held ones neither count nor use up the budget
+        World w=fresh();
+        for (int i=0;i<256;++i) add(0.01*i,0,true);
+        add(1.0,1.0,false);
+        refresh();
+        World::Circle c;
+        assert(w.scan(centre,5,c));
+        assert(c.removable.size()==1 && c.held==256);
+        int held=-1;
+        assert(w.destroy(c.removable,256,held)==1 && held==0);
+        assert(slots.size()==256 && left(false)==0);
+    }
+    {   // a rock taken by a machine between the scan and the removal is left, and the budget goes on past it
+        World w=fresh();
+        for (int i=0;i<300;++i) add(0.01*i,0,false);
+        refresh();
+        World::Circle c;
+        assert(w.scan(centre,5,c) && c.removable.size()==300);
+        for (int i=0;i<10;++i) holding[i]=1;
+        int held=-1;
+        assert(w.destroy(c.removable,256,held)==256 && held==10);
+        assert(slots.size()==44 && left(true)==10);
+    }
+    {   // more free rocks than the preview outlines: the count is the true one, and two frames remove them all
+        World w=fresh();
+        for (int i=0;i<401;++i) add(0.01*i,0,false);
+        refresh();
+        World::Circle c;
+        assert(w.scan(centre,5,c,400));
+        assert(c.removable.size()==401 && c.shown.size()==400 && c.held==0);
+        int held=-1;
+        assert(w.destroy(c.removable,256,held)==256);
+        assert(w.scan(centre,5,c,400) && c.removable.size()==145 && c.shown.size()==145);
+        assert(w.destroy(c.removable,256,held)==145 && slots.empty());
+    }
+    std::puts("Destroy brush: mixed group, 256 held plus one free, held after the scan, and a circle past the preview cap passed.");
+}
+}
+
 int main() {
     checkStagingAttachments(kStaging27267753,0x110D0,0x1146C);
     checkStagingAttachments(kStaging27290801,0x110F0,0x1148C);
@@ -213,4 +302,5 @@ int main() {
     w.act(keys[0],Destroy,{},n);assert(slots.size()==1); // stale selection after compaction
     w.act(keys[1],Destroy,{},n);assert(slots.empty());
     std::puts("Rock pair: hull picking, nearest hit, terrain occlusion, held/overlapping protection, slope placement, fragment queue and stable-key destruction passed (native actions simulated).");
+    brush::run();
 }
