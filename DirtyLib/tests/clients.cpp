@@ -1,5 +1,6 @@
 // Run from the staged game folder with both real client DLLs and DirtyLib present.
 #include "../sdk/vehicle_client.hpp"
+#include "../sdk/tipper_client.hpp"
 #include <cassert>
 #include <cstdio>
 #ifdef DIRTYLIB_NATIVE_CLIENT_TEST
@@ -38,6 +39,8 @@ int wmain(int argc,wchar_t** argv) {
     auto api=dirtyLib(); assert(api);
     auto vehicles=dirtyVehicles();
     assert(vehicles && vehicles->enumerate(nullptr,0)==-1 && !vehicles->seat());
+    auto tipper=dirtyTipper();
+    assert(tipper && !tipper->carried(0));
     for(int i=0;i<200 && !api->offerState("MJDT10","dozer_dt10");i++) Sleep(10);
     assert(api->offerState("MJDT10","dozer_dt10")==1);
     assert(api->offerState("MJDT10","dozer")==1);

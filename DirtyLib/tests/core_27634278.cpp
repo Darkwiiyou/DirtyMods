@@ -57,5 +57,30 @@ constexpr uintptr_t savesChecks[]={0xee2836,0x103ffc2,0x10723c4,0x1072695};
 constexpr uintptr_t dropsChecks[]={0x4a5470,0x4a5487,0x4a83c0,0x591d14,0x591d59,0x935ba0,0x935bb5,0x935bcf,0x31884};
 constexpr uintptr_t trailerChecks[]={0xecf7cd,0xecf7d8,0xecf7f6,0xecf80d,0x103be79,0x103be8a};
 constexpr uintptr_t volume=0x1d61490,expectedMachines=0x11870,expectedStride=0x178;
+void checkTipperImage(uintptr_t base,uintptr_t preferred) {
+    namespace t=dirtytipper::layout;
+    const uintptr_t relocated=t::matchesImage(base,base)?base:preferred;
+    assert(t::matchesImage(base,relocated));
+    constexpr uintptr_t anchors[]={
+        t::truckDrop,t::binDrop,t::placeTruck,t::physicsTick,t::physicsWorld,t::bodyPose,
+        t::setBinPose,t::makeJoint,t::addJoint,t::removeJoint,
+        0x359f49,0x359f5b,0x37cdeb,0x37cdfd,0x37dcee,0x37dd0c,0x37dd4f,0x37dd73,
+        0x37ddcb,0x37de10,0x37de59,0x37de6e,0xcb8797,0xcb87b5,0x3599a2
+    };
+    std::vector<unsigned char> copy(imageSize);
+    auto at=uintptr_t(copy.data());
+    memcpy(copy.data(),reinterpret_cast<void*>(base),4096);
+    for(auto r:anchors)memcpy(copy.data()+r,reinterpret_cast<void*>(base+r),32);
+    for(auto slot:t::slots)*reinterpret_cast<uintptr_t*>(at+slot.address)=at+slot.target;
+    assert(t::matchesImage(at,at));
+    auto reject=[&](uintptr_t r){
+        copy[r]^=1;
+        assert(!t::matchesImage(at,at));
+        copy[r]^=1;
+    };
+    for(auto r:anchors)reject(r);
+    for(auto slot:t::slots)reject(slot.address);
+    puts("PASS Tipper cradle, tailgate, physics, ownership and pose fields, rejected modified code and slots");
+}
 #include "trailers_27427751.hpp"
 #include "core_staging3.inl"

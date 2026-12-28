@@ -52,14 +52,19 @@ bool siteReady() {
     return game::OnMainThread() && revisionMatches() && game::Session();
 }
 
-bool currentWorld(World& next) {
+bool localSolo() {
     if(!siteReady()) return false;
     unsigned char network=1, guest=1;
     int player=-1;
+    return game::Read(game::B().networked,network) && !network &&
+           game::Read(game::B().guest,guest) && !guest &&
+           game::Read(game::B().local_player,player) && player==0;
+}
+
+bool currentWorld(World& next) {
     uintptr_t path[2]{};
     char bytes[1024]{};
-    if(!game::Read(game::B().networked,network) || network || !game::Read(game::B().guest,guest) || guest ||
-       !game::Read(game::B().local_player,player) || player!=0 || !game::Read(game::B().creative_tick,next.tick) ||
+    if(!localSolo() || !game::Read(game::B().creative_tick,next.tick) ||
        next.tick<0 || !game::SitePath(path) || !path[0] || path[1]==0 || path[1]>=sizeof(bytes) ||
        !game::CopyIn(path[0],bytes,path[1]) || memchr(bytes,0,path[1])) return false;
     next.session=game::Session();
@@ -89,6 +94,27 @@ bool syncWorld() {
     return true;
 }
 
+// Site placements can omit the class. Resolve only a unique definition and
+// item ID, and reject a placement that names a different class.
+const VehicleItem* uniqueProfile(Vector<VehicleItem> items,uintptr_t definition,char (&type)[81]) {
+    const VehicleItem* found=nullptr;
+    for(auto item=items.begin;item!=items.end;++item){
+        if(item->definition!=definition)continue;
+        if(found)return nullptr;
+        found=item;
+    }
+    if(!found)return nullptr;
+    const auto& id=found->id;
+    char key[33]{};
+    if(!id.data || !id.length || id.length>=sizeof(key) ||
+       !game::CopyIn(uintptr_t(id.data),key,id.length) || strlen(key)!=id.length ||
+       !identifier(key) || (type[0] && strcmp(type,key)))return nullptr;
+    for(auto item=items.begin;item!=items.end;++item)
+        if(item!=found && matches(item->id,key))return nullptr;
+    strcpy_s(type,key);
+    return found;
+}
+
 // Match the exact definition pointer to a registered format-2 vehicle before
 // accessing format-2-only fields; stock machines still offer seat, ID and velocity.
 uintptr_t registeredDefinition(uintptr_t machine,char (&type)[81]) {
@@ -112,24 +138,7 @@ uintptr_t registeredDefinition(uintptr_t machine,char (&type)[81]) {
                 if(item->definition==definition && matches(item->id,type))return definition;
             return 0;
         }
-        const VehicleItem* found=nullptr;
-        for(auto item=items.begin;item!=items.end;++item){
-            if(item->definition!=definition)continue;
-            if(found)return 0;
-            found=item;
-        }
-        if(!found)return 0;
-        // Site placements can omit the class. A name is not an item ID.
-        // Resolve only a unique registered definition and never mask a conflict.
-        const auto& id=found->id;
-        char key[33]{};
-        if(!id.data || !id.length || id.length>=sizeof(key) ||
-           !game::CopyIn(uintptr_t(id.data),key,id.length) || strlen(key)!=id.length ||
-           !identifier(key) || (type[0] && strcmp(type,key)))return 0;
-        for(auto item=items.begin;item!=items.end;++item)
-            if(item!=found && matches(item->id,key))return 0;
-        strcpy_s(type,key);
-        return definition;
+        return uniqueProfile(items,definition,type) ? definition : 0;
     } __except(EXCEPTION_EXECUTE_HANDLER) {}
     return 0;
 }
@@ -208,6 +217,9 @@ uintptr_t attachedTo(const Instance& child) {
     if(!child.definition){
         if(!currentProfile() || !game::ReadAt(child.machine,table))return 0;
         if(table!=image+site3::trailerTable && table!=image+site3::bucketTable &&
+#ifdef DIRTYLIB_27634278
+           table!=image+site3::tipperTable &&
+#endif
            table!=image+site3::toolTable)return 0;
     }
     return game::ReadAt(child.machine+(currentProfile()?site3::parent:0xfc8),parent)?parent:0;

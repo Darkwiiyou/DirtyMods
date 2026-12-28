@@ -16,6 +16,8 @@ int query(uint32_t service,DirtyCapability* out){
         return dirtycontroller::service().available()
             ? result(DIRTY_CAP_READY,"XInput available. Check each slot while focused")
             : result(DIRTY_CAP_UNSUPPORTED,"XInput unavailable");
+    if(service>DIRTY_SERVICE_CONTROLLER && service<DIRTY_SERVICE_TIPPER_CRADLE)
+        return result(DIRTY_CAP_UNSUPPORTED,"Reserved staging3 service");
     if(service==DIRTY_SERVICE_SETTINGS||service==DIRTY_SERVICE_TIMING)
         return result(DIRTY_CAP_READY,"Process-local service");
     if (dirtycore::candidate && dirtycore::failure)
@@ -61,6 +63,13 @@ int query(uint32_t service,DirtyCapability* out){
         if(provider<0)return result(DIRTY_CAP_CONFLICT,"Native family provider could not attach");
         if(provider>0)return result(DIRTY_CAP_READY,"Family dispatcher attached; check individual reader and item registration");
         return result(DIRTY_CAP_REGISTER,"Check registration for the requested family and item");
+    }
+    if(service==DIRTY_SERVICE_TIPPER_CRADLE){
+        if(!dirtytipper::supported())return result(DIRTY_CAP_UNSUPPORTED,"Requires the verified staging4 Tipper adapter");
+        const int state=dirtytipper::registry.provider.load();
+        if(state<0)return result(DIRTY_CAP_CONFLICT,"Tipper adapter could not attach");
+        return state ? result(DIRTY_CAP_READY,"Tipper adapter active. Check each registration")
+                     : result(DIRTY_CAP_REGISTER,"Register a Format 2 cradle to activate solo Tipper handling");
     }
     if(service==DIRTY_SERVICE_RUNNING_GEAR){
         if (!legacy && !runningGearReady)

@@ -11,12 +11,13 @@ std::vector<char> definition(0x1100),control(0xb0),registry(0x50);
 std::array<char,128> body{};
 std::array<float,2> loads{1200,2400};
 std::array<uint8_t,2> contacts{1,0};
-std::array<uintptr_t,2> machines{};
-std::array<double,2> zPosition{};
+std::array<uintptr_t,3> machines{};
+std::array<double,3> zPosition{};
 int seatIndex=1;
+std::array<int,3> machineOwners{};
 uintptr_t walker=44;
 bool placed=false;
-const char* names[]={"first","second"};
+const char* names[]={"first","second","third"};
 template<class T> void writeAt(char* dest,size_t offset,T value){memcpy(dest+offset,&value,sizeof value);}
 template<class T> void vectorAt(char* dest,size_t offset,T* first,size_t n,size_t stride=sizeof(T)){
     if(game::B().counted_arrays){
@@ -60,20 +61,25 @@ bool CopyIn(uintptr_t addr,void* dest,size_t n){
     __except(EXCEPTION_EXECUTE_HANDLER){return false;}
 }
 bool CopyOut(uintptr_t addr,const void* src,size_t n){return CopyIn(uintptr_t(src),reinterpret_cast<void*>(addr),n);}
-size_t MachineCount(){return machines.size();}
-uintptr_t Machine(size_t i){return i<machines.size()?machines[i]:0;}
-bool MachineName(size_t i,char* out,size_t n){return i<2 && !strcpy_s(out,n,names[i]);}
+size_t MachineCount(){return machines[2]?3:2;}
+uintptr_t Machine(size_t i){return i<MachineCount()?machines[i]:0;}
+bool MachineName(size_t i,char* out,size_t n){return i<MachineCount() && !strcpy_s(out,n,names[i]);}
 bool MachineClass(size_t i,char* out,size_t n){
-    if(i>=2)return false;
+    if(i>=MachineCount())return false;
     return !strcpy_s(out,n,placed?"":machines[i]==uintptr_t(replacement.data())?"stock_hauler":"fixture");
 }
-bool MachinePos(size_t i,Vec3& p){if(i>=2)return false;p={0.,2.,zPosition[i]};return true;}
+bool MachinePos(size_t i,Vec3& p){if(i>=MachineCount())return false;p={0.,2.,zPosition[i]};return true;}
 int Seat(){return seatIndex;}
+int Owner(size_t i){return i<machineOwners.size()?machineOwners[i]:-1;}
 bool materialGrid=false;
 bool MapRect(double& x,double& z,double& xx,double& zz){x=z=0;xx=zz=2;return materialGrid;}
 bool GroundHeight(double,double,float&){return false;}
 uintptr_t Fn(const Code& c){return materialGrid&&(&c==&B().cell_at||&c==&B().put_cell)?1:0;}
 }
+
+#ifdef DIRTYLIB_27634278
+#include "tipper_27634278.hpp"
+#endif
 
 int main(){
     auto api=DirtyLib_GetVehicleAPI(1);
@@ -731,6 +737,12 @@ int main(){
             assert(!api->attachment(a,1) && !api->attachment(b,0));
         }
     }
+#ifdef DIRTYLIB_27634278
+    tipperTest::exercise();
+    a=api->atSlot(0);
+#else
+    assert(state(DIRTY_SERVICE_TIPPER_CRADLE)==DIRTY_CAP_UNSUPPORTED);
+#endif
     tick(1);assert(!api->position(a,&position)&&api->atSlot(0)!=a);
     walker=machines[0];assert(!api->atSlot(0));
     siteMemory[9]=1;assert(state(DIRTY_SERVICE_ROSTER)==DIRTY_CAP_SOLO_SITE);

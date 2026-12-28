@@ -29,6 +29,10 @@ Iterate services 1 through `lastService` to build a diagnostics view. A zero ret
 | DISABLED | The player has left an optional service off. |
 | UNSUPPORTED | Do not call this operation on the selected build. |
 
+## Steam staging4 27634278
+
+[Format 2 Tipper cradles](TIPPER.md) use `DIRTY_SERVICE_TIPPER_CRADLE` and `DirtyLib_GetTipperAPI(1)`. Register on a startup worker in `REGISTER` or `READY`. The first registration checks the game code and starts the service. A conflict leaves new pickups off. Only a local solo site can use the service. No wheel registration is required. Set [tailgateControl](TIPPER.md#operate-the-stock-tailgate) to add a separate button for the attached Tipper's gate.
+
 ## Steam staging3 27535554, 27427751 and 27397682
 
 DirtyLib reports the selected build after it verifies the executable and data pack. A failed file check leaves the build at zero. Settings and timing work locally. Actions and the station wait for the game message thread. The station also needs matching code and an available allocator. Use `offerState` to check each request.
