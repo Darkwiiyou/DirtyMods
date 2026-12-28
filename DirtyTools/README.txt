@@ -1,5 +1,10 @@
-Experimental multiplayer build
+DirtyTools r3 for public 27535554 and staging5 27700264
+
+Open F6 > Creative > Trees or Boulders > Destroy brush. Check the targets first. Holding left mouse deletes without confirmation. Back up your saves before editing. Nearby placements can rebuild the block and bring back removed objects.
+
 Staging5 27700264 supports the official Keemm4 4.1.7 loader and the bundled loader. Close Dirt Town and run Install.cmd. If you use Keemm4 4.1.1 through 4.1.6, update to 4.1.7 first or use the combined Install.cmd -UseBundledLoader to back up version.dll and switch. Keemm4 features are unavailable while switched. After returning to public 27535554, use the same combined installer with -RestoreKeemm4.
+
+Experimental multiplayer
 Use a disposable private site. Two-player replication and save/reload still need testing.
 
 1. Install this same DirtyTools build on both PCs and launch the same Dirt Town build through Steam. Host a site and join it normally. Check the role at the top of F6.

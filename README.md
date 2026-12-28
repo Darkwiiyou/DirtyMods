@@ -2,9 +2,9 @@
 
 Two Windows x64 mods for **Dirt Town**. **DirtyTools** adds terrain brushes, Creative tools, flight and shop controls. **DirtyLib** provides shared settings, station listings and vehicle APIs for other mods. You can install either one on its own.
 
-**Current source and next release support only Steam public 27535554 (stable) and staging5 27700264.** We’ve retired staging4 and all earlier game builds. For an older game, use the [matching archived release](https://github.com/Darkwiiyou/DirtyMods/releases).
+**This release supports only Steam public 27535554 (stable) and staging5 27700264.** We’ve retired staging4 and all earlier game builds. For an older game, use the [matching archived release](https://github.com/Darkwiiyou/DirtyMods/releases).
 
-## What’s new in source
+## What’s new in r3
 
 DirtyTools adds [tree and boulder destroy brushes](#creative) under **F6 → Creative**. Both delete in batches without confirmation. Check the preview before holding the mouse button.
 
@@ -16,7 +16,7 @@ Both builds passed offline checks. The new vehicle services still need [in-game 
 
 ## Install
 
-[Download the published 27700264 r2 prerelease](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27700264-r2/DirtyMods-27700264.zip). This download and the repository’s root installer still use the previous release. The new vehicle services and brushes require a source build.
+**[Download DirtyMods r3 for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27700264-r3/DirtyMods-27700264.zip)** · [Individual mods and release notes](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27700264-r3)
 
 1. Close Dirt Town and back up your saves.
 2. Extract the entire ZIP into a fresh folder. Keep `Releases` beside `Install.cmd`.
@@ -77,7 +77,7 @@ Compatible mods can register actions under **F6 → Game → Keys**. Vehicle pac
 
 ## Build from source
 
-See [build, test and packaging instructions](BUILDING.md). To test the new brushes, run `DirtyTools\Install.cmd` from your packaged build. The repository root installer verifies published ZIP hashes.
+See [build, test and packaging instructions](BUILDING.md). To test a local build, run `DirtyTools\Install.cmd` from your packaged build. The repository root installer verifies published ZIP hashes.
 
 ## Credits
 

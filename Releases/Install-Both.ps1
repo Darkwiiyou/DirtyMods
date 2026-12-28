@@ -105,7 +105,7 @@ $installed = $false
 
 # Select the same DirtyTools package in a source checkout and an offline bundle.
 $toolsBuild = '27700264'
-$tag = 'staging-27700264-r2'
+$tag = 'staging-27700264-r3'
 $toolsManifest = Join-Path $PSScriptRoot "verified-packages-$toolsBuild.json"
 $toolsReport = Get-Content -LiteralPath $toolsManifest -Raw | ConvertFrom-Json
 if ($report.build -ne $build -or $toolsReport.build -ne $toolsBuild) {
