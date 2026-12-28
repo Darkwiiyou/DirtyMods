@@ -1,4 +1,4 @@
-#include "../src/features/creative_objects.h"
+#include "../src/features/tree_brush.h"
 #include "../src/staging_27535554.h"
 #include "../src/staging_27634278.h"
 #include "../src/staging_27700264.h"
@@ -133,6 +133,93 @@ const char* playerInterlock(uintptr_t s,int player,int slot) {
 }
 void removeSlot(uintptr_t,size_t i){slots[i]=0;}
 bool attached(uintptr_t,int body){assert(body==37); return !allow;}
+void testTreeBrush() {
+    const auto saved=b;
+    const auto before=site;
+    // Simulate both vector encodings, tree record sizes and native row compaction strategies.
+    static unsigned char forest[420*0x300];
+    for (const auto& profile : {kStaging27535554,kStaging27601761,kStaging27634278,kStaging27678834,kStaging27700264}) {
+        b.tree_stride=profile.tree_stride; b.tree_root=profile.tree_root;
+        b.tree_standing=profile.tree_standing; b.tree_body=profile.tree_body;
+        b.counted_arrays=profile.counted_arrays;
+        b.rock_held.rva=uintptr_t(attached);
+        const auto stride=b.tree_stride;
+        auto start=[&](size_t n) {
+            auto base=uintptr_t(forest);
+            site.trees[0]=base;
+            site.trees[1]=b.counted_arrays?n:base+stride*n;
+            site.trees[2]=b.counted_arrays?420:base+stride*420;
+        };
+        auto plant=[&](int i,game::Vec3 root,int body=-1,int state=1){
+            auto row=forest+i*stride;
+            std::memset(row,0,stride);
+            float scale=1.f;
+            std::memcpy(row+4,&scale,sizeof scale);
+            std::memcpy(row+8,&i,sizeof i);
+            std::memcpy(row+0x1c,&scale,sizeof scale);
+            std::memcpy(row+b.tree_root,&root,sizeof root);
+            row[b.tree_standing]=state==1;
+            row[b.tree_standing+1]=state==2;
+            std::memcpy(row+b.tree_body,&body,sizeof body);
+        };
+        auto remove=+[](uintptr_t session,size_t i){
+            creative::TreeList trees;
+            assert(session==game::Session() && trees.read() && i<trees.count);
+            auto dst=forest+i*trees.stride;
+            if (b.counted_arrays) {
+                std::memmove(dst,forest+(trees.count-1)*trees.stride,trees.stride);
+                --site.trees[1];
+            } else {
+                std::memmove(dst,dst+trees.stride,(trees.count-i-1)*trees.stride);
+                site.trees[1]-=trees.stride;
+            }
+        };
+        b.remove_tree.rva=uintptr_t(remove);
+        start(6);
+        plant(0,{3,60,4}); plant(1,{5.001,0,0}); plant(2,{},37);
+        plant(3,{},-1,0); plant(4,{},-1,2); plant(5,{0,0,1});
+        creative::TreeBrush brush;
+        bool stopped;
+        allow=false;
+        assert(brush.scan({},5) && brush.count==2 && brush.held==1);
+        assert(brush.shown[0].index==5 && brush.shown[1].index==0);
+        for (float bad:{NAN,INFINITY,0.f,50.1f}) {
+            assert(!brush.scan({},bad) && !brush.count && !brush.apply(stopped));
+        }
+        assert(!brush.scan({NAN,0,0},5));
+        site.busy=1;
+        assert(!brush.scan({},5));
+        site.busy=0;
+        assert(brush.scan({},5));
+        site.net=site.guest=1; site.player=1;
+        assert(!brush.apply(stopped) && !brush.scan({},5));
+        site.guest=0; site.player=0;
+        assert(brush.scan({},5)); // host
+        plant(0,{12,0,0}); // row changed after preview
+        plant(5,{0,0,1},37); // taken since preview
+        assert(!brush.apply(stopped) && !stopped);
+        site.net=0;
+        plant(0,{3,60,4}); plant(5,{0,0,1});
+        assert(brush.scan({},5) && brush.apply(stopped)==2 && !stopped);
+        assert(!brush.apply(stopped)); // a preview cannot be reused
+        creative::TreeList list;
+        assert(list.read() && list.count==4);
+        assert(brush.scan({},5) && !brush.count && brush.held==1);
+        assert(brush.scan({},50) && brush.count==1); // outside tree remains
+        allow=true;
+        start(420);
+        for (int i=0;i<420;++i) plant(i,{0,0,0});
+        assert(brush.scan({},1) && brush.count==420 && brush.visible()==400);
+        assert(brush.apply(stopped)==creative::TreeBrush::batch && !stopped);
+        assert(list.read() && list.count==420-creative::TreeBrush::batch);
+        b.remove_tree.rva=uintptr_t(+[](uintptr_t,size_t){}); // native removal did not complete
+        assert(brush.scan({},1) && !brush.apply(stopped) && stopped);
+        site.trees[2]=site.trees[1]-1;
+        assert(!brush.scan({},1) && !brush.count);
+    }
+    b=saved; site=before;
+    std::puts("Tree brush: five profiles, roots, attachments, logs, invalid input, role changes, stale rows and bounded batches passed.");
+}
 void testExistingObjects() {
     site.trees[0]=uintptr_t(grove);
     site.trees[1]=uintptr_t(grove+2);
@@ -391,6 +478,7 @@ int main(){
     b.counted_arrays=false;
     b.class_id_cstr=false;
     site.net=0;
+    testTreeBrush();
     testExistingObjects();
     std::puts("Simulated Creative: scheduled 2x tree, busy site, tick lifecycle, foreign rows, 9 shop items on public, staging4 and staging5, fresh/reused slots, wrong class, refusal and delivery fallback passed.");
 }

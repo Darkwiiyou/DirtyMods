@@ -115,20 +115,18 @@ struct Trees : Feature {
         snprintf(v, sizeof v, "%d", c.felled); ui::Stat("Fallen", v);
         snprintf(v, sizeof v, "%d", c.logs); ui::Stat("Logs", v);
 
-        ui::Sub("Clear the fallen ones");
+        ui::Sub("Fallen trees and logs");
         const bool guest = Guest();
         const int down = c.felled + c.logs;
         ImGui::BeginDisabled(guest || down == 0 || pending);
-        ui::Row("Every tree that is down", ui::ButtonWidth("Clear them all"));
-        if (ui::Button("Clear them all")) {
+        ui::Row("Entire site", ui::ButtonWidth("Clear fallen trees and logs"));
+        if (ui::Button("Clear fallen trees and logs")) {
             pending = true;
             if (game::OnMainThread()) Clear();
         }
         ImGui::EndDisabled();
         if (guest) ui::Hint("The host decides what is on the site in multiplayer.");
-        else ui::Hint("Takes every tree that has gone over off the site at once: knocked down, pushed over, run into, "
-                      "felled or cut into logs. Standing trees stay. The game takes them away as it does when "
-                      "a machine crushes a log to dust.");
+        else ui::Hint("Removes all fallen trees and logs on this site. Standing trees stay.");
         if (note[0]) ui::Note("%s", note);
     }
 };

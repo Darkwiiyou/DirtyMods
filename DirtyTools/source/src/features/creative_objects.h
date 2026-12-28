@@ -32,9 +32,16 @@ struct TreeList {
     size_t stride=game::B().tree_stride;
     bool read() {
         uintptr_t span[3]{};
-        if (!game::ReadArray(game::B().trees,span,stride) || span[0]>span[1] || span[1]>span[2] ||
+        if (!stride || !game::ReadArray(game::B().trees,span,stride) || span[0]>span[1] || span[1]>span[2] ||
             (!span[0] && span[2]) || (span[1]-span[0])%stride || (span[1]-span[0])/stride>200000) return false;
         first=span[0]; count=(span[1]-span[0])/stride; return true;
+    }
+    bool freeBody(size_t i) const {
+        int body=-1;
+        if (i>=count || !game::ReadAt(first+i*stride+game::B().tree_body,body)) return false;
+        if (body==-1) return true;
+        auto held=placement::bodyAttachmentCheck();
+        return body>=0 && held && !held(game::Session(),body);
     }
     bool at(size_t i,Tree& t,bool& standing) const {
         auto row=first+i*stride;
@@ -91,20 +98,18 @@ inline bool editReady() {
            game::Read(b.creative_busy,busy) && !busy;
 }
 enum class TreeRemoval { Refused, Removed, Unconfirmed };
-inline TreeRemoval eraseTree(const Tree& wanted) {
+inline TreeRemoval eraseAt(TreeList& trees,size_t index) {
     auto remove=reinterpret_cast<void(*)(uintptr_t,size_t)>(game::Fn(game::B().remove_tree));
-    TreeList trees;
-    size_t index;
-    if (!remove || !editReady() || !trees.read() || !trees.locate(wanted,index)) return TreeRemoval::Refused;
-    int body=-1;
-    if (!game::ReadAt(trees.first+index*trees.stride+game::B().tree_body,body)) return TreeRemoval::Refused;
-    if (body!=-1) {
-        auto held=placement::bodyAttachmentCheck();
-        if (!held || held(game::Session(),body)) return TreeRemoval::Refused;
-    }
+    if (!remove || !editReady() || !trees.freeBody(index)) return TreeRemoval::Refused;
     const size_t before=trees.count;
     remove(game::Session(),index);
     return trees.read() && trees.count+1==before ? TreeRemoval::Removed : TreeRemoval::Unconfirmed;
+}
+inline TreeRemoval eraseTree(const Tree& wanted) {
+    TreeList trees;
+    size_t index;
+    if (!trees.read() || !trees.locate(wanted,index)) return TreeRemoval::Refused;
+    return eraseAt(trees,index);
 }
 
 struct Transplant {

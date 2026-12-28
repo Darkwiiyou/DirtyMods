@@ -4,6 +4,8 @@ set "ground_fixture=%~f1"
 cd /d "%~dp0.."
 call tools\vsenv.bat || exit /b 1
 if not exist build mkdir build
+cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX tests\settings_test.cpp src\settings.cpp /Fobuild\ /Fe:build\settings_test.exe || exit /b 1
+build\settings_test.exe || exit /b 1
 cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX tests\multiplayer_test.cpp /Fobuild\multiplayer_test.obj /Fe:build\multiplayer_test.exe || exit /b 1
 build\multiplayer_test.exe || exit /b 1
 cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Ithird_party\imgui tests\earthworks_test.cpp /Fobuild\earthworks_test.obj /Fe:build\earthworks_test.exe || exit /b 1

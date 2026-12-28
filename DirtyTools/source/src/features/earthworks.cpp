@@ -1023,6 +1023,11 @@ struct Earthworks final : Feature {
             say("This site cannot emit the selected loose material.");dragging=false;return;
         }
         const bool blended=mix && secondary!=material;
+        if (blended && (share<1 || share>99)) {
+            say("Choose a second material share from 1 to 99 percent.");
+            dragging=false;
+            return;
+        }
         const auto& second=earth::materials[secondary];
         const int secondId=blended?ids[secondary]:id;
         if(secondId<0 || secondId>=16 || (ledger[1]-ledger[0])/sizeof(double)<=size_t(secondId)) {
@@ -1147,7 +1152,7 @@ struct Earthworks final : Feature {
             changed|=ImGui::Checkbox("Mix two materials",&mix);
             if (mix) {
                 changed|=earth::buttons::Materials("Second material",secondary,nullptr,material);
-                ImGui::SliderInt("Second material by volume",&share,1,99,"%d%%");
+                changed|=ImGui::SliderInt("Second material by volume",&share,1,99,"%d%%",ImGuiSliderFlags_AlwaysClamp);
             }
             ui::Slider("Release height",&height,1,40,"%.1f m");
         }

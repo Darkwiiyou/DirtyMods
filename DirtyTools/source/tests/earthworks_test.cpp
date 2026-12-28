@@ -998,6 +998,12 @@ int main(int argc, char** argv) {
     double emittedLedger[2]{};
     field(0x1D108,uintptr_t(emittedLedger));field(0x1D110,uintptr_t(emittedLedger+2));
     tool.maxTonnes=0.22;
+    for(int invalid:{-1,0,100,150}) {
+        tool.share=invalid; tool.dragging=true;
+        tool.shower(0.1);
+        assert(!tool.dragging && !accepted && !tool.rain.emitted);
+    }
+    tool.share=25; tool.dragging=true;
     for(int i=0;i<300 && tool.dragging;++i) tool.shower(1.0/120);
     assert(!tool.dragging && accepted>90 && std::abs(sandCount-accepted*0.25)<=0.5);
     assert(tool.strokeMass<=tool.maxTonnes && tool.maxTonnes-tool.strokeMass<0.00226);

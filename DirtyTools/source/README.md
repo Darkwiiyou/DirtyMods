@@ -1,10 +1,10 @@
 # DirtyTools
 
-Standalone native mod for Dirt Town on Windows x64, Steam staging. The 27427751 test package retains 27397682, 27345207, 27314317, 27290801, 27267753 and 27236198. Based on veilednet/DirtTownTrainer v1.2 (MIT). Dear ImGui and the native loader sources are included.
+Standalone native mod for Dirt Town on Windows x64. Supports Steam public 27535554 and staging5 27700264. See [installation instructions](../../README.md#install). Based on veilednet/DirtTownTrainer v1.2 (MIT). Dear ImGui and the native loader sources are included.
 
 ## Build and test
 
-Press F6 to open DirtyTools. Earthworks is the first tab, to the left of Money. It contains the terrain brushes without the loose material volume calculator. The Shop page provides live shop controls and the catalogue selector for the next startup. See the [27427751 verification record](tests/staging-27427751.md) for the checks and gameplay coverage.
+Press F6 to open DirtyTools. Earthworks is the first tab, to the left of Money. It contains the terrain brushes without the loose material volume calculator. The Shop page provides live shop controls and the catalogue selector for the next startup. See the [27700264 verification record](tests/staging-27700264.md) and [build instructions](../../BUILDING.md).
 
 For a source build, generate the three shop profiles with `python tools/prepare_shop.py "<game>/data.pack" build/catalogues`. Install the catalogues directory beside the mod DLL. The release package includes these profiles. Catalogue generation checks both the game's shop and shipment files. Existing offers and paint settings are preserved.
 
@@ -32,7 +32,7 @@ Open Earthworks and click Restore to select its mouse brush. Hold the left butto
 
 ## Controls
 
-The tabs are Earthworks, Money, Move, Vehicle, Game and Creative. Game holds Weather, Sky and Blasting. Vehicle holds Machines. Creative merges tree counts and fallen-tree cleanup into Trees, and rock selection and editing into Boulders. World has been removed.
+The tabs are Earthworks, Money, Move, Vehicle, Game and Creative. Game holds Weather, Sky and Blasting. Vehicle holds Machines. Creative merges tree counts and fallen-tree cleanup into Trees, and rock selection and editing into Boulders. Both categories have a Destroy brush for solo players and hosts. See [Creative controls](../../README.md#creative).
 
 
 

@@ -43,10 +43,9 @@ namespace earth {
     void DrawToolControls() {}
 }
 void Log(const char*,...) {}
-namespace mp { void update() {} }  // No peers in the isolated menu fixture.
 namespace game {
-    bool Known() { return true; }
     bool CopyIn(uintptr_t,void*,size_t) { return false; }
+    bool Known() { return true; }
     bool Ready() { return true; }
     bool PreviewMode() { return false; }
     const char* Status() { return "Test site"; }
@@ -55,7 +54,12 @@ namespace game {
     void Update() {}
     uintptr_t Session() { return site; }
 }
+namespace mp {
+    void update() {}
+    const char* status() { return "Test site"; }
+}
 namespace settings {
+    int I(const char*,int def) { return def; }
     float F(const char* key,float def) { return !std::strcmp(key,"menu.scale") ? testScale : def; }
     bool B(const char*,bool def) { return def; }
     void Set(const char*,bool) {}
@@ -241,6 +245,14 @@ static void toolInput() {
 }
 int main() {
     ImGui::CreateContext();
+    for (int tool : {1,2}) {
+        menu::SetTab(5);
+        canvas=tool;
+        menu::SetTab(5);
+        assert(canvas==tool);
+        menu::SetTab(0);
+        assert(!canvas);
+    }
     TestBadge badges[14];
     for (int i=0;i<14;++i) { badges[i].index=i; FeatureRegistrar registration(&badges[i]); }
     auto& io=ImGui::GetIO();

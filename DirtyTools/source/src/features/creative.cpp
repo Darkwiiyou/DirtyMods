@@ -1,7 +1,8 @@
 #include "multiplayer.h"
 #include "creative.h"
 #include "creative_placement.h"
-#include "creative_objects.h"
+#include "tree_brush.h"
+#include "destroy_brush_ui.h"
 #include "placement_ghost.h"
 #include "placement_aim.h"
 #include "rocks.h"
@@ -28,7 +29,7 @@ struct Creative : Feature {
     float scale = 1.f, half = 0.6f;
     uintptr_t session = 0;
     long long site = 0;
-    enum class Action { Place, MovePipe, MoveTree, DeleteTree, DeleteShop };
+    enum class Action { Place, MovePipe, MoveTree, DeleteTree, BrushTrees, DeleteShop };
     Action action=Action::Place;
     mp::Role started=mp::Role::None;
     bool reviewed=false;
@@ -37,6 +38,9 @@ struct Creative : Feature {
     }
     bool released=false, pickedTree=false;
     Tree sourceTree{};
+    TreeBrush treeBrush{};
+    float brushRadius=5.f;
+    int brushGone=0;
     ShopTarget shop{};
     Transplant transplant{};
     HWND editWindow{};
@@ -97,6 +101,17 @@ struct Creative : Feature {
             status=eraseTree(sourceTree)==TreeRemoval::Removed?"Selected tree deleted.":"Deletion unconfirmed. Check the tree and its attachments.";
             pickedTree=false;
             break;
+        case Action::BrushTrees: {
+            bool stopped;
+            const size_t gone=treeBrush.apply(stopped);
+            brushGone+=int(gone);
+            Log("trees: destroy brush removed %zu at X %.1f Z %.1f radius %.1f",gone,destination.x,destination.z,brushRadius);
+            if (stopped) {
+                Reset();
+                ui::Toast("Tree removal unconfirmed. Brush deselected.");
+            } else status=gone ? "" : "Trees changed or unavailable. Aim again.";
+            return;
+        }
         case Action::DeleteShop:
             status=eraseShopItem(shop); shop={};
             break;
@@ -131,7 +146,7 @@ struct Creative : Feature {
         if (pick >= 0 && pick != category) { menu::DeselectTools(); category = pick; }
         DrawPlacement();
         if (!localSite()) return;
-        if (category==0) { ui::Sub("Fallen trees"); trees::DrawTools(); }
+        if (category==0 && action!=Action::BrushTrees) trees::DrawTools();
         if (category==1) { ui::Sub("Existing boulders"); rocks::DrawTools(); }
     }
     void DrawPlacement() {
@@ -156,11 +171,14 @@ struct Creative : Feature {
         if (ui::Button("Pick placement on ground")) start(Action::Place);
         if (!localSite()) return;
         if (category==2 && ui::Button("Move an existing pipe")) start(Action::MovePipe);
-        if (category==0 && ui::Button("Move an existing tree")) start(Action::MoveTree);
-        if (category==0 && ui::Button("Delete an existing tree")) start(Action::DeleteTree);
+        if (category==0) {
+            ui::Sub("Existing trees");
+            if (ui::Button("Move an existing tree")) start(Action::MoveTree);
+            if (ui::Button("Delete an existing tree")) start(Action::DeleteTree);
+            if (ui::Button("Destroy brush")) start(Action::BrushTrees);
+            if (action!=Action::BrushTrees) ui::Hint("Hold to remove standing trees in a circle without confirmation. Fallen trees and logs stay.");
+        }
         if (category==2 && ui::Button("Delete an existing shop item")) start(Action::DeleteShop);
-        if (category==1 && ui::Button("Move an existing boulder") && !rocks::StartMove())
-            ui::Warn("Rock physics unavailable.");
     }
     void start(Action choice) {
         menu::DeselectTools();
@@ -181,13 +199,21 @@ struct Creative : Feature {
                 pipeSize=configured;
         }
         aim.begin();
-        if (action==Action::MoveTree || action==Action::DeleteTree) status="Click the ground at the base of a standing tree.";
+        if (action==Action::BrushTrees) { brushGone=0; treeBrush.count=0; }
+        else if (action==Action::MoveTree || action==Action::DeleteTree) status="Click the ground at the base of a standing tree.";
         else if (action==Action::DeleteShop) status="Click a pipe or attachment to select it.";
         else if (action==Action::MovePipe) status="Click the pipe you want to move.";
         else status="Click to place. Esc to finish.";
     }
 
     void controls() {
+        if (action==Action::BrushTrees) {
+            ui::Sub("Tree destroy brush (Esc to deselect)");
+            if (!removal::controls(brushRadius,brushGone)) { Reset(); return; }
+            if (*status) ImGui::TextUnformatted(status);
+            if (ImGui::Button("Deselect tool (Esc)")) Reset();
+            return;
+        }
         ui::Sub("Selected tool (Esc to deselect)");
         const bool movingPipe=action==Action::MovePipe;
         const bool treeTool=action==Action::MoveTree || action==Action::DeleteTree;
@@ -226,6 +252,29 @@ struct Creative : Feature {
         bool ground=!(hold && aim.valid && (action==Action::Place || movingPipe)) && tp::GroundRay(eye,ray,hit) &&
             hit.x>=x0 && hit.x<x1 && hit.z>=z0 && hit.z<z1;
         const bool click=released && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+        if (action==Action::BrushTrees) {
+            if (ticket || transplant.session || edit.row) return;
+            if (!removal::scroll(brushRadius,io.MouseWheel)) { Reset(); return; }
+            auto draw=ImGui::GetForegroundDrawList();
+            if (!ground || !rocks::finite(hit)) {
+                draw->AddText({mouse.x+11,mouse.y},IM_COL32(255,160,100,255),"Aim at the ground.");
+                return;
+            }
+            removal::ring(view,hit,brushRadius);
+            if (!treeBrush.scan(hit,brushRadius)) {
+                draw->AddText({mouse.x+11,mouse.y},IM_COL32(255,160,100,255),"Tree editing unavailable.");
+                return;
+            }
+            for (size_t i=0;i<treeBrush.visible();++i) {
+                const auto& root=treeBrush.shown[i].tree.root;
+                ImVec2 marker;
+                if (ghost.screen(root,marker)) ghost.draw->AddCircle(marker,6.f,placement::Ghost::edge,12,2.f);
+                ghost.line(root,{root.x,root.y+3.,root.z});
+            }
+            removal::label(mouse,"tree",brushRadius,treeBrush.count,treeBrush.held);
+            if (released && io.MouseDown[0] && treeBrush.count) post(hit);
+            return;
+        }
         if (treeTool) {
             if (pickedTree) {
                 const int treeKind=speciesKind(sourceTree.speciesIndex);

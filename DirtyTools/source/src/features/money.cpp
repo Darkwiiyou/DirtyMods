@@ -5,6 +5,7 @@
 #include "../settings.h"
 #include "imgui.h"
 #include <cstdio>
+#include <cmath>
 
 struct Money : Feature {
     Access access() const override { return Access::Host; }
@@ -25,10 +26,17 @@ struct Money : Feature {
         if (!(amount >= 0 && amount <= kMax)) amount = 100000.0;
         lock = settings::B("money.lock", false);
     }
-    void SaveSettings() override { settings::SetD("money.amount", amount); settings::Set("money.lock", lock); }
+    void SaveSettings() override {
+        if (std::isfinite(amount)) settings::SetD("money.amount", amount);
+        settings::Set("money.lock", lock);
+    }
 
     void Set(double v) {
-        if (!(v >= -kMax)) v = -kMax;
+        if (!std::isfinite(v)) {
+            snprintf(note, sizeof note, "Enter a finite balance. No change made.");
+            return;
+        }
+        if (v < -kMax) v = -kMax;
         if (v > kMax) v = kMax;
         if (game::WriteDouble(game::B().balance, v)) { lockedAt = v; lockedFor = game::Session(); snprintf(note, sizeof note, "balance set to $%.2f", v); }
         else snprintf(note, sizeof note, "not in a site");
