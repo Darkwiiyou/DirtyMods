@@ -87,7 +87,7 @@ struct Weather : Feature {
         hold = settings::B("weather.hold", false);
         rain = settings::F("weather.rain", 0); snow = settings::F("weather.snow", 0); temp = settings::F("weather.temp", 15);
         clockMine = settings::B("clock.mine", false);
-        clock = int(settings::F("clock.mode", 0)); hour = settings::F("clock.hour", 12); dayMin = settings::F("clock.day", 24);
+        clock = settings::I("clock.mode", 0); hour = settings::F("clock.hour", 12); dayMin = settings::F("clock.day", 24);
         if (!Fin(rain, 0, 100) || !Fin(snow, 0, 1) || !Fin(temp, -40, 40)) { hold = false; rain = snow = 0; temp = 15; }
         if (clock < 0 || clock > 2 || !Fin(hour, 0, 24) || !Fin(dayMin, 1, 120)) { clockMine = false; clock = 0; hour = 12; dayMin = 24; }
     }

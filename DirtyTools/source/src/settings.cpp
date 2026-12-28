@@ -3,6 +3,10 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cerrno>
+#include <cmath>
+#include <cfloat>
+#include <climits>
 #include <map>
 #include <string>
 #include <string_view>
@@ -38,9 +42,8 @@ namespace {
 
 namespace settings {
     float F(const char* key, float def) {
-        Load();
-        auto it = g_kv.find(std::string_view(key));
-        return it == g_kv.end() ? def : float(atof(it->second.c_str()));
+        const double v = D(key, def);
+        return v >= -FLT_MAX && v <= FLT_MAX ? float(v) : def;
     }
     float F(const char* key, float def, float lo, float hi) {
         float v = F(key, def);
@@ -49,7 +52,18 @@ namespace settings {
     double D(const char* key, double def) {
         Load();
         auto it = g_kv.find(std::string_view(key));
-        return it == g_kv.end() ? def : atof(it->second.c_str());
+        if (it == g_kv.end()) return def;
+        const char* start = it->second.c_str();
+        char* end = nullptr;
+        errno = 0;
+        const double v = std::strtod(start, &end);
+        if (end == start || errno == ERANGE || !std::isfinite(v)) return def;
+        while (*end == ' ' || *end == '\t') ++end;
+        return *end ? def : v;
+    }
+    int I(const char* key, int def) {
+        const double v = D(key, def);
+        return v >= INT_MIN && v <= INT_MAX && std::trunc(v) == v ? int(v) : def;
     }
     void SetD(const char* key, double v) { char b[40]; snprintf(b, sizeof b, "%.17g", v); Put(key, b); }
     bool B(const char* key, bool def) {

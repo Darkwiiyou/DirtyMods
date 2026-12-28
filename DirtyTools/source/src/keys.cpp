@@ -41,7 +41,7 @@ namespace {
         g_on = settings::F("keys.on", 1) != 0;
         for (Bind& b : g_b) {
             char key[40]; snprintf(key, sizeof key, "key.%s", b.slug);
-            int vk = int(settings::F(key, float(b.def)));
+            int vk = settings::I(key, b.def);
             b.vk = vk >= 0 && vk < 256 ? vk : b.def;
         }
         if (!g_b[keys::Menu].vk) g_b[keys::Menu].vk = g_b[keys::Menu].def;

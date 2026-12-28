@@ -178,12 +178,12 @@ namespace menu {
         return 0;
     }
     static void LoadMenuSettings() {
-        const int layout=int(settings::F("menu.layout",0));
-        const int savedTab=int(settings::F("menu.tab",-1));
+        const int layout=settings::I("menu.layout",0);
+        const int savedTab=settings::I("menu.tab",-1);
         int previous[7]{};
         for (int tab=0;tab<int(IM_ARRAYSIZE(previous));++tab) {
             char key[32]; snprintf(key,sizeof key,"menu.page.%d",tab);
-            previous[tab]=int(settings::F(key,0));
+            previous[tab]=settings::I(key,0);
         }
         g_tab=savedTab<0 ? 0 : savedTab;
         if (layout>=3) {
