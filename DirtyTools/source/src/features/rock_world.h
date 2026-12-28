@@ -2,6 +2,7 @@
 #include "rock_geometry.h"
 #include "body_attachments.h"
 #include <limits>
+#include <vector>
 
 namespace rocks {
 // Staging 27212622. Only this prefix of a 0x480-byte site rock is needed.
@@ -162,6 +163,40 @@ struct World {
     // and the physics setter use these same vertices and this same origin.
     const char* fit(const Rock& rock, Pose& matrix, Vec3 target, float yaw, Points& points) const;
     const char* act(uint64_t key,int action,Vec3 target,int& pieces,float yaw=0);
+
+    // The boulders whose middle stands within `radius` of `centre` across the ground (height ignored), up to `most`.
+    bool within(Vec3 centre,double radius,std::vector<uint64_t>& keys,size_t most=4096) const {
+        keys.clear();
+        Span s;
+        if (!list(s)) return false;
+        for (size_t i=0;i<(s.last-s.first)/stride && keys.size()<most;++i) {
+            Rock rock;
+            if (!at(s,i,rock)) return false;
+            if (!rock.key || rock.body==-1) continue;
+            Pose matrix;
+            if (!editorPose(rock,matrix)) continue;
+            Vec3 c=matrix.center();
+            double dx=c.x-centre.x, dz=c.z-centre.z;
+            if (dx*dx+dz*dz<=radius*radius) keys.push_back(rock.key);
+        }
+        return true;
+    }
+    // Destroy every boulder in the circle at once, as Destroy does one: each looked up again by its key, since a
+    // removal moves the others' places in the list. Rocks held by a machine, belt or chain are left.
+    int destroyWithin(Vec3 centre,double radius,int& held_,size_t most=256) {
+        held_=0;
+        std::vector<uint64_t> keys;
+        if (!within(centre,radius,keys,most)) return -1;
+        int gone=0;
+        for (uint64_t key:keys) {
+            int index; Rock rock;
+            if (!resolve(key,index,rock)) continue;
+            if (held(session,rock.body)) { ++held_; continue; }
+            remove(session,size_t(index));
+            if (find(session,key)<0) ++gone;
+        }
+        return gone;
+    }
 };
 enum Action { Select,Move,Break,Destroy };
 

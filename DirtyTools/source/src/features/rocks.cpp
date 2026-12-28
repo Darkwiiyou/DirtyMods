@@ -10,6 +10,9 @@
 #include "../ui.h"
 #include "../log.h"
 #include <cstdio>
+#include <vector>
+#include <algorithm>
+#include <cmath>
 
 namespace rocks {
 namespace {
@@ -24,6 +27,9 @@ struct RockEditor : Feature {
     uint64_t key=0;
     long long site=0;
     bool active=false, placing=false, wasDown=false;
+    bool brush=false;          // the destroy brush: every boulder in the circle, no selection and no confirmation
+    float radius=5.f;
+    int brushGone=0, brushHeld=0;
     Action pendingAction=Select;
     char status[144]{};
     const char* Name() override { return "Individual rocks"; }
@@ -31,7 +37,7 @@ struct RockEditor : Feature {
     const char* Tab() override { return "Creative"; }
     bool HasPage() override { return false; }
     int Order() override { return 25; }
-    void Reset() override { active=false; placing=false; key=0; wasDown=false; moveOnPick=false; pendingAction=Select; aim.begin(); }
+    void Reset() override { active=false; placing=false; key=0; wasDown=false; moveOnPick=false; brush=false; pendingAction=Select; aim.begin(); }
     void Tick() override {
         if (active && (!menu::Visible() || !localSite() || world.session!=game::Session() || site!=mp::editSite())) Reset();
     }
@@ -39,6 +45,14 @@ struct RockEditor : Feature {
         if (!localSite()) { ui::Hint("Only the host can edit existing rocks."); return; }
         ui::Hint("Click a rock to select it. Move places it on the ground, Break uses the crusher, and Destroy removes it.");
         if (ui::Button("Select a rock") && !start(false)) ui::Warn("Rock physics unavailable.");
+        ui::Hint("Destroy brush: hold the left button to delete every boulder inside the circle at once. No confirmation.");
+        if (ui::Button("Destroy brush") && !startBrush()) ui::Warn("Rock physics unavailable.");
+    }
+    bool startBrush() {
+        if (!start(false)) return false;
+        brush=true; brushGone=0; brushHeld=0;
+        std::snprintf(status,sizeof status,"Hold the left button over the boulders to delete. Wheel adjusts radius.");
+        return true;
     }
     bool start(bool move) {
         menu::DeselectTools();
@@ -76,6 +90,16 @@ struct RockEditor : Feature {
         }
     }
     void controls() {
+        if (brush) {
+            ui::Sub("Boulder destroy brush (Esc to deselect)");
+            ImGui::SliderFloat("Radius (m)",&radius,1.f,50.f,"%.1f");
+            ImGui::TextUnformatted("Hold LMB: deletes every boulder in the circle. Wheel adjusts radius.");
+            ImGui::Text("Deleted this session: %d",brushGone);
+            if (brushHeld) ImGui::Text("Left %d held by a machine, belt or chain.",brushHeld);
+            ImGui::TextUnformatted(status);
+            if (ImGui::Button("Deselect tool (Esc)")) Reset();
+            return;
+        }
         ui::Sub("Selected rock tool (Esc to deselect)");
         if (key) ImGui::Text("Rock %016llX",key);
         if (placing) ImGui::Text("Hold R + move mouse to rotate (%.0f deg). Click to place.",aim.yaw*57.29578f);
@@ -87,6 +111,7 @@ struct RockEditor : Feature {
         ImGui::EndDisabled();
         if (ImGui::Button("Deselect tool (Esc)")) Reset();
     }
+    void brushCanvas(const earth::View& view,Vec3 eye,bool down,bool focused);
     void canvas() {
         auto& io=ImGui::GetIO();
         bool focused=input::GameFocused();
@@ -104,6 +129,7 @@ struct RockEditor : Feature {
             key=0; placing=false;
             std::snprintf(status,sizeof status,"That rock is gone. Select another.");
         }
+        if (brush) { brushCanvas(view,eye,down,focused); return; }
         if (key) outline(view,rock);
 
         if (pendingAction!=Select) {
@@ -144,6 +170,49 @@ struct RockEditor : Feature {
         }
     }
 };
+void RockEditor::brushCanvas(const earth::View& view,Vec3 eye,bool down,bool focused) {
+    if (!focused || !menu::ToolPointer()) return;
+    auto& io=ImGui::GetIO();
+    radius=std::clamp(radius+io.MouseWheel*0.5f,1.f,50.f);
+    const auto mouse=menu::ToolMouse();
+    Vec3 hit{};
+    if (!tp::GroundRay(eye,view.ray(mouse.x,mouse.y),hit)) {
+        ImGui::GetForegroundDrawList()->AddText({mouse.x+11,mouse.y},IM_COL32(255,160,100,255),"Aim at the ground.");
+        return;
+    }
+    // The boulders in the circle, outlined, and the circle on the ground.
+    std::vector<uint64_t> keys;
+    world.within(hit,radius,keys,400);
+    Span s;
+    if (world.list(s)) for (uint64_t k:keys) {
+        int index; Rock rock;
+        if (world.resolve(k,index,rock)) outline(view,rock);
+    }
+    auto draw=ImGui::GetBackgroundDrawList();
+    ImVec2 prev{}; bool visible=false;
+    const int n=std::clamp(int(radius*4),32,160);
+    for (int i=0;i<=n;++i) {
+        const double a=i*6.283185307179586/n, x=hit.x+radius*std::cos(a), z=hit.z+radius*std::sin(a);
+        float y=float(hit.y); ImVec2 point{};
+        if (!game::GroundHeight(x,z,y)) y=float(hit.y);
+        const bool next=view.project({x,y+0.05,z},point.x,point.y);
+        if (visible && next) draw->AddLine(prev,point,IM_COL32(255,90,70,255),2.5f);
+        visible=next; prev=point;
+    }
+    char label[64];
+    std::snprintf(label,sizeof label,"%zu boulder%s  |  %.1f m",keys.size(),keys.size()==1?"":"s",radius);
+    ImGui::GetForegroundDrawList()->AddText({mouse.x+14,mouse.y+6},IM_COL32(255,255,255,255),label);
+    if (!down) return;
+    int held=0;
+    const int gone=world.destroyWithin(hit,radius,held);
+    if (gone<0) { std::snprintf(status,sizeof status,"Could not read the boulders."); return; }
+    brushHeld=held;
+    if (gone) {
+        brushGone+=gone;
+        std::snprintf(status,sizeof status,"Deleted %d boulder%s.",gone,gone==1?"":"s");
+        Log("rocks: destroy brush removed %d at X %.1f Z %.1f radius %.1f",gone,hit.x,hit.z,radius);
+    }
+}
 REGISTER_FEATURE(RockEditor);
 }
 bool StartMove() { return g_feature_RockEditor.start(true); }
