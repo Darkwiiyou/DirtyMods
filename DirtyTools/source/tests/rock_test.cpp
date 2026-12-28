@@ -190,6 +190,25 @@ size_t left(bool heldOnes) {
 }
 void run() {
     const Vec3 centre{0,12,0};
+    {   // Invalid brush input must discard a previous selection before touching physics.
+        World w=fresh();
+        add(1,0,false); add(50,0,false); add(500,500,false); add(0,0,true);
+        refresh();
+        World::Circle c;
+        const double nan=std::numeric_limits<double>::quiet_NaN();
+        const double inf=std::numeric_limits<double>::infinity();
+        for (double r:{nan,inf,-inf,-1.,0.,0.99,50.01}) {
+            assert(w.scan(centre,50,c) && c.removable.size()==2 && c.held==1);
+            const int before=poseCalls;
+            assert(!w.scan(centre,r,c));
+            assert(c.removable.empty() && c.shown.empty() && !c.held && poseCalls==before);
+        }
+        assert(w.scan(centre,1,c) && c.removable.size()==1);
+        for (Vec3 bad:{Vec3{nan,12,0},Vec3{0,inf,0},Vec3{0,12,-inf}}) {
+            assert(!w.scan(bad,5,c) && c.removable.empty() && c.shown.empty() && !c.held);
+        }
+        assert(slots.size()==4);
+    }
     {   // a mixed group: free and held rocks in the circle, others outside it
         World w=fresh();
         for (int i=0;i<4;++i) add(i*0.8,0.5,false);

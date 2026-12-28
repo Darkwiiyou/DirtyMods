@@ -97,7 +97,15 @@ struct RockEditor : Feature {
     void controls() {
         if (brush) {
             ui::Sub("Boulder destroy brush (Esc to deselect)");
-            ImGui::SliderFloat("Radius (m)",&radius,1.f,50.f,"%.1f");
+            // Ctrl-click accepts free text, including NaN. Disarm before any canvas input.
+            float requested=radius;
+            ImGui::SliderFloat("Radius (m)",&requested,1.f,50.f,"%.1f");
+            if (!World::validRadius(requested)) {
+                Reset();
+                ui::Toast("Brush deselected. Enter a radius from 1 to 50 m.");
+                return;
+            }
+            radius=requested;
             ImGui::TextUnformatted("Hold LMB: deletes every boulder in the circle. Wheel adjusts radius.");
             ImGui::Text("Deleted this session: %d",brushGone);
             if (brushHeld) ImGui::Text("Left %d held by a machine, belt or chain.",brushHeld);
@@ -178,10 +186,12 @@ struct RockEditor : Feature {
 void RockEditor::brushCanvas(const earth::View& view,Vec3 eye,bool down,bool focused) {
     if (!focused || !menu::ToolPointer()) return;
     auto& io=ImGui::GetIO();
-    radius=std::clamp(radius+io.MouseWheel*0.5f,1.f,50.f);
+    const float requested=radius+io.MouseWheel*0.5f;
+    if (!std::isfinite(requested)) { Reset(); return; }
+    radius=std::clamp(requested,1.f,50.f);
     const auto mouse=menu::ToolMouse();
     Vec3 hit{};
-    if (!tp::GroundRay(eye,view.ray(mouse.x,mouse.y),hit)) {
+    if (!tp::GroundRay(eye,view.ray(mouse.x,mouse.y),hit) || !finite(hit)) {
         ImGui::GetForegroundDrawList()->AddText({mouse.x+11,mouse.y},IM_COL32(255,160,100,255),"Aim at the ground.");
         return;
     }
