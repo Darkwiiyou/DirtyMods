@@ -2,6 +2,10 @@
 
 Standalone native mod for Dirt Town on Windows x64. Supports Steam public 27535554 and staging5 27700264. See [installation instructions](../../README.md#install). Based on veilednet/DirtTownTrainer v1.2 (MIT). Dear ImGui and the native loader sources are included.
 
+## On foot
+
+In **F6 → Move → On foot**, adjust **Vehicle push strength** from 1× to 10× on solo sites. **Attribute Preset** applies to all visible sliders. Normal resets to 1×, Super sets 3×, and Max uses each slider’s upper limit. Custom combinations leave the preset buttons unselected.
+
 ## Build and test
 
 Press F6 to open DirtyTools. Earthworks is the first tab, to the left of Money. It contains the terrain brushes without the loose material volume calculator. The Shop page provides live shop controls and the catalogue selector for the next startup. See the [27700264 verification record](tests/staging-27700264.md) and [build instructions](../../BUILDING.md).
@@ -26,7 +30,9 @@ Press F3 on foot to fly. WASD accelerates smoothly, and the avatar turns toward 
 
 
 
-Open Earthworks and click Restore to select its mouse brush. Hold the left button and sweep across the affected ground. The wheel changes radius. Before clicking, aim at the terrain to see a translucent preview of each changed column at its restored height. Green rises, amber lowers, and blue marks a layer or column change at essentially the same height. The faint white overlay shows the current surface where the height will change. The menu reports affected columns. Restore copies the loaded site's underlying base columns, including elevation and material layers, into edited surface columns. It skips blocks containing caves or overhangs. A site whose base already incorporates changes can only be restored to that loaded base. Loose grains still in motion may settle again after a pass.
+Open Earthworks and select Restore. Scroll to resize, pause over the ground to preview, then click or drag. Green rises, amber lowers and blue changes layers. The faint white surface shows the old height. Keep the pointer over the terrain while pending blocks finish after release. Leaving the terrain, switching sites or losing focus cancels the queue.
+
+**Loaded base** compares the live surface with the backing terrain array. It avoids procedural generation and leaves changes already baked into the base intact. **Original site** restores older excavations from a snapshot taken as the site loads, before the game applies saved changes. The snapshot lives in RAM until site exit (about 308 MiB for Valley, capped at 512 MiB or one quarter of available physical memory, whichever is less). The tool shows **Original site (cached)** when available. If the game skips the loading checkpoint or lacks memory, **Original site (slow)** uses the game generator and can pause on each new block. Both modes skip columns covered by upper terrain, preserve unchanged soil profiles and verify changed columns and material totals. Loose grains may settle again after a pass.
 
 
 

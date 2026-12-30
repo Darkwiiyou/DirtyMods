@@ -32,6 +32,7 @@ def check(game, work, tools, adapters=False, keemm4=None, controller=None):
         shutil.copyfile(keemm4,loader)
         expected = hashlib.sha256(loader.read_bytes()).hexdigest()
         if expected not in {
+            "f457b26010b018e78f28adaec5754358dc835cce8b1fc2ae4be694bd25ea9303",
             "90115d0d75cc6f46056d542453b0d03fa08b2d05c9fc9c0cb5353668b6a1c473",
             "98334f748ca38a4102edb6007fe7d9fcf5e5fb186d70a57c5dd101ed1e802ed9",
             "01bcfcfb88d78cc31d1475c15a22cd53eb5e81f54529a2a7084ea00ee38c3566",
@@ -118,7 +119,7 @@ if __name__=="__main__":
     parser.add_argument("game",type=Path)
     parser.add_argument("--with-tools",action="store_true")
     parser.add_argument("--adapters",action="store_true",help="require native and machinery registrations")
-    parser.add_argument("--keemm4-loader",type=Path,help="Start with a verified 4.1.2 through 4.1.7 version.dll in the isolated game")
+    parser.add_argument("--keemm4-loader",type=Path,help="Start with a verified 4.1.2 through 4.1.8 version.dll in the isolated game")
     parser.add_argument("--controller-example",type=Path,help="Load the example DLL and check its action without vibrating a pad")
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="station-") as folder:

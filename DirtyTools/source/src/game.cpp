@@ -1,5 +1,6 @@
 #include "game.h"
 #include "features/multiplayer.h"
+#include "features/restore_snapshot.h"
 #include "log.h"
 #include <windows.h>
 #include <tlhelp32.h>
@@ -125,6 +126,19 @@ namespace {
         return 0;
     }
 
+    // The existing Present callback runs here on the loading screen. Check the
+    // profile's stage-6 call and its exact return PC. A later frame would include
+    // saved edits. Never take a snapshot on a timer or at first brush use.
+    bool BeforeSaveOverlay() {
+        const auto stage=game::Fn(game::B().terrain_loading);
+        if (!stage) return false;
+        void* frames[32];
+        const auto n=CaptureStackBackTrace(0,32,frames,nullptr);
+        for (unsigned i=0;i<n;++i)
+            if (reinterpret_cast<uintptr_t>(frames[i])==stage+13) return true;
+        return false;
+    }
+
     bool InStack(uintptr_t p) { return p >= g_stackLo && p < g_stackHi; }
 }
 
@@ -133,12 +147,14 @@ namespace game {
         if (g_session && Sane(g_session)) return;
         ULONGLONG now = GetTickCount64();
         if (g_session) {                               // the site is gone: every feature sees "no site" for a while
+            earth::originalTerrain.clear();
             g_session = 0;                             // before the next one is looked for, so nothing of the old one
             g_lastSearch = now;                        // is carried into it
             snprintf(g_status, sizeof g_status, "no site loaded");
             return;
         }
-        if (now - g_lastSearch < 1000) return;         // stack scan is not free; retry once a second
+        const bool capture=OnMainThread() && Ready() && BeforeSaveOverlay();
+        if (!capture && now - g_lastSearch < 1000) return;         // stack scan is not free; retry once a second
         g_lastSearch = now;
         // a game build the trainer does not know keeps its figures in other places: writing to the known
         // ones could break the site, so the trainer leaves the game alone until it is updated
@@ -152,6 +168,17 @@ namespace game {
         uintptr_t s = Scan();
         if (!s) { snprintf(g_status, sizeof g_status, "no site loaded"); return; }
         g_session = s;
+        if (capture) {
+            MEMORYSTATUSEX mem{sizeof mem};
+            // Limit the copy to 512 MiB and a quarter of available physical memory.
+            const size_t budget=GlobalMemoryStatusEx(&mem)
+                ? (std::min<size_t>)(512ull<<20,mem.ullAvailPhys/4) : 0;
+            const auto start=GetTickCount64();
+            if (earth::originalTerrain.capture(s,budget))
+                Log("Restore: cached %zu original cells before the save overlay in %llu ms.",
+                    earth::originalTerrain.bytes()/sizeof(earth::Cell),GetTickCount64()-start);
+            else Log("Restore: original grid unavailable at site load.");
+        }
         snprintf(g_status, sizeof g_status, "session at stack top - 0x%llX", static_cast<unsigned long long>(g_stackHi - s));
     }
 

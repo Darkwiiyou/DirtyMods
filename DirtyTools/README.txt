@@ -1,8 +1,10 @@
-DirtyTools r3 for public 27535554 and staging5 27700264
+DirtyTools r4 for public 27535554 and staging5 27700264
 
 Open F6 > Creative > Trees or Boulders > Destroy brush. Check the targets first. Holding left mouse deletes without confirmation. Back up your saves before editing. Nearby placements can rebuild the block and bring back removed objects.
 
-Staging5 27700264 supports the official Keemm4 4.1.7 loader and the bundled loader. Close Dirt Town and run Install.cmd. If you use Keemm4 4.1.1 through 4.1.6, update to 4.1.7 first or use the combined Install.cmd -UseBundledLoader to back up version.dll and switch. Keemm4 features are unavailable while switched. After returning to public 27535554, use the same combined installer with -RestoreKeemm4.
+Staging5 27700264 supports the official Keemm4 4.1.7 and 4.1.8 loaders and the bundled loader. Close Dirt Town and run Install.cmd. If you use Keemm4 4.1.1 through 4.1.6, update to 4.1.8 first or use the combined Install.cmd -UseBundledLoader to back up version.dll and switch. Keemm4 features are unavailable while switched. After returning to public 27535554, use the same combined installer with -RestoreKeemm4.
+
+On foot (solo): F6 > Move > On foot > Vehicle push strength. Set 1x for normal force or raise it up to 10x. Use the normal push action while standing near a vehicle. Attribute Preset sets all seven sliders. Normal resets them to 1x, Super sets them to 3x and Max uses each slider’s upper limit.
 
 Experimental multiplayer
 Use a disposable private site. Two-player replication and save/reload still need testing.
@@ -14,7 +16,7 @@ Use a disposable private site. Two-player replication and save/reload still need
 5. The host checks the location and size under Game > Multiplayer and chooses Approve once or Decline within 30 seconds. Deselect the host's brush or placement tool first. Approval means the host attempted the edit. Check the actual result on both screens before continuing. Stop if anything differs.
 6. Uncheck a permission to revoke it. Disconnect removes the player and permissions. Connections are temporary. Pair again after a site change, timeout or disconnect. No ID or grants are saved in settings.
 
-Only staging5 27700264 and public 27535554 are supported. Close Dirt Town and rerun Install.cmd after switching branches. It preserves recognized upgrades and settings, installs the bundled loader if missing and stops for an unknown loader. Public accepts recognized Keemm4 4.1.1 through 4.1.7 loaders.
+Only staging5 27700264 and public 27535554 are supported. Close Dirt Town and rerun Install.cmd after switching branches. It preserves recognized upgrades and settings, installs the bundled loader if missing and stops for an unknown loader. Public accepts recognized Keemm4 4.1.1 through 4.1.8 loaders.
 
 On 27535554 use a disposable site. Two Valley sessions with DirtyLib covered driving after reload, flight, pipe placement and movement, and restoring shop prices after Free purchases.
 
@@ -43,6 +45,8 @@ With DirtyTools open on a site, tilde/backtick toggles the cursor and freelook. 
 Replace terrain material: open Earthworks and click Replace. Choose From material, To material and a radius using the material buttons. All under From material replaces every exposed material in the footprint. Hold the left button outside the menu to replace the exposed material without a mass rate or hold limit. Replace converts the full exposed layer of matching columns within the circle. It preserves layer thickness and ground height, skips buried layers and blocks with caves or overhangs, and leaves loose grains alone. Available in a local game or as host.
 
 Speed HUD: open Game > HUD. Drag Horizontal and Vertical to place the speed strip. Each - or + click moves it one pixel. Red centre marks snap while dragging; right-click either slider to centre that axis. Placement is saved and stays within the screen when its size changes. Bottom left and Top centre reset placement. Turn off Speed HUD to hide the strip.
+
+Restore terrain: choose F6 > Earthworks > Restore. Loaded base is fast and restores edits against the site's loaded terrain. For saved excavations, select Original site. DirtyTools copies the original terrain while the site loads. If the label says Original site (slow), rebuilding uncached terrain can pause the game. Pause the mouse to preview, then click or drag. Keep the cursor over the terrain and the tool active while queued blocks finish after release. Leaving the terrain, losing focus or deselecting cancels unfinished work. Guest requests use Loaded base.
 
 All Earthworks brushes run while you hold the left button. Pile, Circle, Excavate, Rain, Spread, Flatten and Grade use a density measured as tons/s for a 1 m radius circle. Total flow equals that value times radius squared, so changing radius keeps the effect per area steady. Drag the density slider from 1/2x to 2x its starting value, rounded to one decimal. Release to centre the slider. The new density stays set. A small number box and - / + buttons sit on the right. Optional tons per hold sits at the bottom of the options, defaults to -1 for no limit and resets on each fresh hold. Restore, Replace and Compact have no mass controls. Pause for the Restore preview. Selected buttons use the same red underline as the rest of the menu. Circle has a solid circle icon; Rain has a cloud. Active statuses such as Fly sit in the footer. Rain allows up to 32,768 grain attempts per frame, up from 128. Its status distinguishes that DirtyTools budget from a refused game emission. Terrain deposits allow steps up to 256 m, up from 8 m.
 

@@ -21,7 +21,9 @@ KEEMM4_414 = "654b66434c0940d0836647f8587c039e4a313e0e0385ac08ba9a03b46e0df013"
 KEEMM4_415 = "01bcfcfb88d78cc31d1475c15a22cd53eb5e81f54529a2a7084ea00ee38c3566"
 KEEMM4_416 = "98334f748ca38a4102edb6007fe7d9fcf5e5fb186d70a57c5dd101ed1e802ed9"
 KEEMM4_417 = "90115d0d75cc6f46056d542453b0d03fa08b2d05c9fc9c0cb5353668b6a1c473"
+KEEMM4_418 = "f457b26010b018e78f28adaec5754358dc835cce8b1fc2ae4be694bd25ea9303"
 KEEMM4_NEW = {
+    KEEMM4_418: "4.1.8 release",
     KEEMM4_417: "4.1.7 release",
     KEEMM4_416: "4.1.6 release",
     KEEMM4_415: "4.1.5 release",
@@ -84,7 +86,7 @@ def compare(current, previous):
 
 def check_library(build, work):
     """Verify the companion public adapter built from the current sources."""
-    archive = RELEASES / f"DirtyLib-v1-{build}-417.zip"
+    archive = RELEASES / f"DirtyLib-v1-{build}-418.zip"
     folder = work / f"library-{build}"
     payload = inspect_zip(archive, "DirtyLib", folder)
     profile = json.loads((LIB / f"compatibility-{build}.json").read_bytes())
@@ -135,7 +137,7 @@ def verify(game, build, work):
 
 def check_existing_loader(game, report, work, loader, combined, public_game=None):
     expected_loader = digest(loader)
-    require(expected_loader == KEEMM4_411 or expected_loader in KEEMM4_NEW, "Expected a verified Keemm4 loader from 4.1.1 through 4.1.7")
+    require(expected_loader == KEEMM4_411 or expected_loader in KEEMM4_NEW, "Expected a verified Keemm4 loader from 4.1.1 through 4.1.8")
     version = KEEMM4_NEW.get(expected_loader, "4.1.1")
     stage = work / f"existing loader {version} {report['build']}"
     stage.mkdir()
@@ -164,7 +166,7 @@ def check_existing_loader(game, report, work, loader, combined, public_game=None
         shutil.copyfile(loader, installed)
         os.utime(installed, (1000000000, 1000000000))
         stamp = installed.stat().st_mtime_ns
-        if report["build"] == "27700264" and expected_loader != KEEMM4_417:
+        if report["build"] == "27700264" and expected_loader not in (KEEMM4_417, KEEMM4_418):
             blocked = subprocess.run(command, cwd=installer, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             require(blocked.returncode and b"UseBundledLoader" in blocked.stdout and
@@ -221,7 +223,7 @@ def bundle(game, report, work):
     paths = [ROOT / "Install.cmd", RELEASES / "Install-Both.ps1", manifest,
              RELEASES / f"DirtyLib-v1-{build}.zip", RELEASES / f"DirtyTools-{build}.zip"]
     for key in OTHER_BUILDS:
-        paths.extend([RELEASES / f"verified-packages-{key}.json", RELEASES / f"DirtyLib-v1-{key}-417.zip"])
+        paths.extend([RELEASES / f"verified-packages-{key}.json", RELEASES / f"DirtyLib-v1-{key}-418.zip"])
     with ZipFile(output, "w") as archive:
         for path in paths:
             archive.write(path, path.relative_to(ROOT))
@@ -295,7 +297,7 @@ def main():
     parser.add_argument("--examples", type=Path, default=ROOT.parent / "dirt-town-official-format2/examples")
     parser.add_argument("--fleet", type=Path, help="Directory of installed Format 2 mod profiles")
     parser.add_argument("--bundle", action="store_true", help="Test and package the root installer for both mods")
-    parser.add_argument("--keemm4-loader", type=Path, action="append", default=[], help="Test 4.1.1 through 4.1.7 version.dll, repeat for each build")
+    parser.add_argument("--keemm4-loader", type=Path, action="append", default=[], help="Test 4.1.1 through 4.1.8 version.dll, repeat for each build")
     parser.add_argument("--public-game", type=Path, help="Check a public to staging5 to public upgrade with --bundle")
     args = parser.parse_args()
     if args.public_game and (not args.bundle):

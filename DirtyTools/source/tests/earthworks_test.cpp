@@ -279,26 +279,34 @@ void replayAlreadyDug() {
     tool.run(&preview,false);
     assert(preview.valid && preview.columns.empty()); // reproduce prior comparator
     build.recipe_block.rva=0xcb67e0;
+    // The fast path deliberately leaves an excavation baked into the loaded base.
+    tool.run();
+    assert(!writes && !recipeCalls && cells[dug].depth[0]==0.5f);
+    tool.originalSite=true;
+    tool.resetHover();
     assert(!tool.updateRestoreCanvas(false,false,false,0));
+    assert(!recipeCalls && !preview.valid);
+    assert(!tool.updateRestoreCanvas(false,false,false,0.31));
+    assert(!tool.updateRestoreCanvas(false,false,false,0.32));
     assert(writes==0 && recipeCalls==1 && preview.valid && preview.columns.size()==1);
     assert(preview.columns[0].current==10.5 && preview.columns[0].target==12);
     assert(std::strstr(tool.aimed,"Column 528") && std::strstr(tool.aimed,"eligible"));
     cells[dug+2].depth[0]=0.125f;
-    assert(!tool.updateRestoreCanvas(false,false,false,0.01));
+    assert(!tool.updateRestoreCanvas(false,false,false,0.33));
     assert(preview.changed==1); // reuse stationary preview until its refresh
-    assert(!tool.updateRestoreCanvas(false,false,false,0.26));
+    assert(!tool.updateRestoreCanvas(false,false,false,0.58));
     assert(preview.changed==2);
     cells[dug+2]=authored[dug+2];
-    assert(tool.updateRestoreCanvas(true,true,false,0.27)); // fresh scan for click
+    assert(tool.updateRestoreCanvas(true,true,false,0.59)); // fresh scan for click
     assert(!preview.valid && preview.columns.empty());
     assert(writes==1 && std::strstr(tool.lastRestore,"write verified 12.000"));
     assert(!std::memcmp(&untouched,&cells[neighbor],sizeof(Cell)));
     assert(!std::memcmp(&authored[dug],&cells[dug],sizeof(Cell)));
     tool.centre.x+=0.25; cells[dug+2].depth[0]=0.25f;
-    assert(tool.updateRestoreCanvas(true,false,false,0.28)); // drag
+    assert(tool.updateRestoreCanvas(true,false,false,0.60)); // drag
     assert(writes==2 && std::strstr(tool.aimed,"skipped: profile matches"));
     cells[dug].depth[0]=1;
-    assert(tool.updateRestoreCanvas(false,false,true,0.29)); // Enter
+    assert(tool.updateRestoreCanvas(false,false,true,0.61)); // Enter
     assert(writes==3 && recipeCalls==1 && !std::memcmp(&untouched,&cells[neighbor],sizeof(Cell)));
     tool.run(&preview,false);
     assert(preview.valid && preview.columns.empty());
@@ -346,6 +354,83 @@ void testRestoreBlockEviction() {
     assert(tool.originals.size()==128 && tool.originals.contains(0) && !tool.originals.contains(1));
     assert(tool.originalBlock(0,fixture::recipe,0,0) && fixture::recipeCalls==129);
 }
+void testFastRestore() {
+    using namespace fixture;
+    Earthworks tool;
+    reset(tool);
+    side=256;
+    wideCells.resize(side*side);
+    std::vector<Cell> base(wideCells.size());
+    field(build.ground+0x9C,side);field(build.ground+0xA0,side);field(build.ground+0xA4,side/32);
+    field(build.ground+0xe8,uintptr_t(base.data()));
+    field(build.ground+0xf0,uintptr_t(base.data()+base.size()));
+    build.recipe_block.rva=1;
+    tool.mode=4;
+    tool.centre={32,0,32};
+    tool.radius=6;
+    double now=0;
+    for(int i=0;i<60;++i) {
+        tool.centre.x+=.32;
+        tool.updateRestoreCanvas(false,false,false,now+=.016);
+    }
+    assert(!reads && !writes && !recipeCalls);
+    tool.radius=16;
+    tool.centre={32,0,32};
+    for(auto& cell:wideCells) cell.depth[0]=1;
+    ledger=wideCells.size()*.0625;
+    for(int i=0;i<10;++i)tool.updateRestoreCanvas(false,false,false,now+=.016);
+    const auto expected=tool.hover.changed;
+    assert(tool.hover.valid && expected>12000 && !writes && !recipeCalls);
+    // A quick click starts a partial pass. Releasing over another point must
+    // finish exactly the clicked circle without applying the new one.
+    assert(tool.updateRestoreCanvas(true,true,false,now+=.016));
+    assert(!tool.sweep.order.empty() && writes>0 && size_t(writes)<expected);
+    tool.centre={10,0,10};
+    for(int i=0;i<100 && !tool.sweep.order.empty();++i)
+        tool.updateRestoreCanvas(false,false,false,now+=.016);
+    assert(!recipeCalls && tool.sweep.order.empty() && size_t(writes)==expected);
+    assert(wideCells[40*side+40].depth[0]==1 && wideCells[128*side+128].depth[0]==0);
+    assert(ledger==(wideCells.size()-expected)*.0625);
+    tool.centre={32,0,32};
+    tool.updateRestoreCanvas(true,true,false,now+=.016);
+    for(int i=0;i<40;++i) tool.updateRestoreCanvas(true,false,false,now+=.016);
+    assert(size_t(writes)==expected && !recipeCalls);
+    tool.leaveAim(true);
+    assert(tool.sweep.order.empty());
+    // Saved terrain is written into the base before play. Original site must
+    // preserve the pre-overlay profile while bouncing between brush modes.
+    auto& snapshot=earth::originalTerrain;
+    const auto bytes=base.size()*sizeof(Cell);
+    const auto at=uintptr_t(base.data());
+    const auto owner=tool.targetSession;
+    assert(!snapshot.capture(owner,bytes)); // missing capacity
+    field(build.ground+0xf8,at+bytes);
+    assert(!snapshot.capture(owner,bytes-1));
+    assert(snapshot.capture(owner,bytes));
+    assert(!snapshot.match(owner+1,at,side,side,0,0));
+    assert(!snapshot.match(owner,at+32,side,side,0,0));
+    assert(!snapshot.match(owner,at,side,side,8,0));
+    assert(!snapshot.match(owner,at,side/2,side,0,0));
+    for(auto& c:base)c.depth[0]=1;
+    wideCells=base;
+    ledger=base.size()*.0625;
+    writes=0;
+    tool.resetHover();
+    tool.leaveAim(false);
+    tool.originalSite=true;
+    for(int i=0;i<30;++i)tool.updateRestoreCanvas(false,false,false,now+=.016);
+    assert(tool.hover.valid && tool.hover.changed==expected && !recipeCalls);
+    tool.updateRestoreCanvas(true,true,false,now+=.016);
+    for(int i=0;i<100;++i)tool.updateRestoreCanvas(false,false,false,now+=.016);
+    assert(!recipeCalls && tool.sweep.order.empty() && size_t(writes)==expected);
+    assert(ledger==(wideCells.size()-expected)*.0625);
+    assert(wideCells[128*side+128].depth[0]==0 && base[128*side+128].depth[0]==1);
+    snapshot.clear();
+    assert(!snapshot.bytes() && !snapshot.match(owner,at,side,side,0,0));
+    std::puts("Original site: saved excavation, grid identity, allocation limit and ledger passed without generation.");
+    std::puts("Fast Restore: moving hover, 16 m click, release drain, intact site and ledger without recipe calls passed.");
+}
+
 void testLargeRestoreSweep() {
     using namespace fixture;
     Earthworks tool;
@@ -353,7 +438,7 @@ void testLargeRestoreSweep() {
     side=512; wideCells.resize(side*side);
     field(build.ground+0x9C,side);field(build.ground+0xA0,side);field(build.ground+0xA4,side/32);
     authored={};build.recipe_block.rva=1;
-    tool.mode=4;tool.radius=16;
+    tool.mode=4;tool.radius=16;tool.originalSite=true;
     const game::Vec3 path[]={{20,0,25},{20.5,0,25},{34,0,29},{89,0,87},{126,0,100},{123,0,118}};
     double now=0;
     for (const auto& point:path) {
@@ -374,12 +459,12 @@ void testLargeRestoreSweep() {
         tool.centre=point;
         const bool first= &point==path;
         assert(tool.updateRestoreCanvas(true,first,false,now+=0.016));
-        if (!first) assert(recipeCalls-before<=1);
+        assert(recipeCalls-before<=1);
     }
     assert(!tool.sweep.order.empty());
     for (int frame=0;frame<512 && !tool.sweep.order.empty();++frame)
         tool.updateRestoreCanvas(true,false,false,now+=0.016);
-    assert(tool.sweep.order.empty() && tool.draggingLarge);
+    assert(tool.sweep.order.empty() && tool.recheckOnRelease);
     // Edits made between the last work batch and release: only the one
     // inside the final footprint should be picked up by the release pass.
     const auto edited=unsigned(path[0].z*4)*side+unsigned(path[0].x*4);
@@ -387,7 +472,7 @@ void testLargeRestoreSweep() {
     const auto& lastPoint=path[std::size(path)-1];
     const auto finalCell=unsigned(lastPoint.z*4)*side+unsigned(lastPoint.x*4);
     wideCells[finalCell].depth[0]=1; ledger+=0.0625;
-    for (int frame=0;frame<512 && (tool.draggingLarge || !tool.sweep.order.empty());++frame)
+    for (int frame=0;frame<512 && (tool.recheckOnRelease || !tool.sweep.order.empty());++frame)
         tool.updateRestoreCanvas(false,false,false,now+=0.016);
     assert(tool.sweep.order.empty());
     size_t covered=0;
@@ -949,6 +1034,7 @@ int main(int argc, char** argv) {
     testReplace();
     testReplaceAll();
     testMaterialPick();
+    testFastRestore();
     testLargeRestoreSweep();
     testRestorePreviewBudget();
     testRestoreBlockEviction();

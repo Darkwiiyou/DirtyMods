@@ -4,7 +4,7 @@ This source targets **[public 27535554](compatibility-27535554.json)** and **[st
 
 ## Install
 
-Close Dirt Town. Extract the matching ZIP and run `Install.cmd`. Repeat after switching Steam branches. Use Keemm4 4.1.7 or the bundled loader on staging5. Public also accepts recognized 4.1.1 through 4.1.6 loaders. Back up saves and keep the revisions and saved-revisions folders for sites that use imported vehicles.
+Close Dirt Town. Extract the matching ZIP and run `Install.cmd`. Repeat after switching Steam branches. Use Keemm4 4.1.8, 4.1.7 or the bundled loader on staging5. Public also accepts recognized 4.1.1 through 4.1.6 loaders. Back up saves and keep the revisions and saved-revisions folders for sites that use imported vehicles.
 
 ## Develop a mod
 

@@ -66,6 +66,7 @@ $current = if ([IO.File]::Exists($loader)) { (Get-FileHash -LiteralPath $loader)
 $keemm4Loader414 = '654B66434C0940D0836647F8587C039E4A313E0E0385AC08BA9A03B46E0DF013'
 $keemm4Loader415 = '01BCFCFB88D78CC31D1475C15A22CD53EB5E81F54529A2A7084EA00EE38C3566'
 $keemm4Loader416 = '98334F748CA38A4102EDB6007FE7D9FCF5E5FB186D70A57C5DD101ED1E802ED9'
+$keemm4Loader418 = 'F457B26010B018E78F28ADAEC5754358DC835CCE8B1FC2AE4BE694BD25EA9303'
 $keemm4Loader417 = '90115D0D75CC6F46056D542453B0D03FA08B2D05C9FC9C0CB5353668B6A1C473'
 $known = @{
     '4.1.1' = @($keemm4Loader411)
@@ -75,16 +76,17 @@ $known = @{
     '4.1.5' = @($keemm4Loader415)
     '4.1.6' = @($keemm4Loader416)
     '4.1.7' = @($keemm4Loader417)
+    '4.1.8' = @($keemm4Loader418)
 }
 $version = $known.Keys | Where-Object { $current -in $known[$_] }
-$needsSwitch = $version -and $build -eq '27700264' -and $version -ne '4.1.7'
+$needsSwitch = $version -and $build -eq '27700264' -and $version -notin '4.1.7','4.1.8'
 if ($version -and !$needsSwitch -and ($UseBundledLoader -or $RestoreKeemm4)) {
     throw "Keemm4 $version already works on this build. Run Install.cmd without loader switches."
 }
 if ($UseBundledLoader -and $build -eq '27535554') { throw '-UseBundledLoader is only for staging.' }
 if ($RestoreKeemm4 -and $build -ne '27535554') { throw 'Switch to public in Steam before using -RestoreKeemm4.' }
 if ($needsSwitch -and !$UseBundledLoader) {
-    throw "Keemm4 $version does not support this build. Close Dirt Town and install Keemm4 4.1.7 or run Install.cmd -UseBundledLoader to back up version.dll and switch. Keemm4 features will be unavailable."
+    throw "Keemm4 $version does not support this build. Close Dirt Town and install Keemm4 4.1.8 or run Install.cmd -UseBundledLoader to back up version.dll and switch. Keemm4 features will be unavailable."
 }
 if ($RestoreKeemm4 -or ($UseBundledLoader -and $needsSwitch)) {
     $backups = @($known.Keys | Where-Object { [IO.File]::Exists("$loader.keemm4-$_.bak") })
@@ -105,7 +107,7 @@ $installed = $false
 
 # Select the same DirtyTools package in a source checkout and an offline bundle.
 $toolsBuild = '27700264'
-$tag = 'staging-27700264-r3'
+$tag = 'staging-27700264-r4'
 $toolsManifest = Join-Path $PSScriptRoot "verified-packages-$toolsBuild.json"
 $toolsReport = Get-Content -LiteralPath $toolsManifest -Raw | ConvertFrom-Json
 if ($report.build -ne $build -or $toolsReport.build -ne $toolsBuild) {
@@ -114,7 +116,7 @@ if ($report.build -ne $build -or $toolsReport.build -ne $toolsBuild) {
 $library = "DirtyLib-v1-$build.zip"
 $libraryHash = $report.zip_sha256.DirtyLib
 if ($build -ne $toolsBuild) {
-    $library = "DirtyLib-v1-$build-417.zip"
+    $library = "DirtyLib-v1-$build-418.zip"
     $other = $toolsReport.other_libraries.$build
     if (!$other.runtime -or !$other.sha256) { throw "Missing DirtyLib package for $build." }
     $report.runtime.DirtyLib = $other.runtime

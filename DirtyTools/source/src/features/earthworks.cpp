@@ -5,6 +5,7 @@
 #include "earthworks_shape.h"
 #include "earthworks_grade.h"
 #include "restore_sweep.h"
+#include "restore_snapshot.h"
 #include "teleport.h"
 #include "../menu.h"
 #include "../input.h"
@@ -259,6 +260,9 @@ struct Earthworks final : Feature {
     uintptr_t targetSession=0;
     long long siteKey=0;
     game::Vec3 centre{};
+    // The game's backing array already includes any edits baked into the loaded site.
+    // Generating the authored version instead can cost over a second per uncached block.
+    bool originalSite=false;
     RestorePointer restorePointer{};
     struct OriginalBlock { BlockCells cells; uint64_t lastUse; };
     std::map<uint32_t,OriginalBlock> originals;
@@ -270,12 +274,12 @@ struct Earthworks final : Feature {
     std::vector<Tile> restoreTiles;
     earth::RestoreSweep sweep;
     enum class SweepStep { None, Add, Drain };
-    bool sweepHealthy=false, draggingLarge=false, warming=false;
+    bool sweepHealthy=false, recheckOnRelease=false, warming=false;
     size_t sweepRestored=0,batchWrites=0;
     uint64_t recipeBuilds=0;
     double motionAt=-1;
     game::Vec3 motionAnchor{};
-    void cancelSweep() { sweep.clear(); draggingLarge=false; }
+    void cancelSweep() { sweep.clear(); recheckOnRelease=false; }
     char aimed[192]{};
     uint32_t aimedIndex=0;
     char lastRestore[480]{};
@@ -331,11 +335,8 @@ struct Earthworks final : Feature {
     void flow(double dt,double now=0) {
         if (!dragging || !canEdit()) return;
         if (!usesDensity()) {
-            if (mode==4) {
-                resetHover();
-                advanceSweep(true,now);
-                if (!sweepHealthy) dragging=false;
-            } else run();
+            if (mode==4) updateRestoreCanvas(true,false,false,now);
+            else run();
             if (writeFailed) { dragging=false; cancelSweep(); }
             return;
         }
@@ -396,39 +397,48 @@ struct Earthworks final : Feature {
     bool updateRestoreCanvas(bool down,bool click,bool enter,double now) {
         const bool continuing=restorePointer.painting && down && !enter;
         const bool stamp=restorePointer.stamp(down,click,enter,centre);
-        if (stamp && (!continuing || radius<8)) {
-            sweep.endSegment();
-            draggingLarge=false;
-            applyRestore(); // a physical click or Enter always completes immediately
-            if (sweepHealthy && down && radius>=8) {
+        dragging=restorePointer.painting;
+        // Short taps can arrive after button-up. Keep queued coordinates through release
+        // and subsequent presses, but discard them on focus loss or a site/tool change.
+        const bool refresh=continuing && (sweep.lastRadius!=radius || now-sweep.lastFull>=0.25);
+        const bool add=stamp || refresh;
+        // Small overlapping strokes are cheap to recheck as loose soil settles.
+        if (add && (!continuing || radius<=2)) sweep.endSegment();
+        if (add && !continuing && sweep.order.empty()) sweepRestored=0;
+        if (stamp && !continuing && radius<=2 && sweep.order.empty() &&
+            (!originalSite || (hover.valid && centre.x==sampledCentre.x && centre.z==sampledCentre.z && radius==sampledRadius))) {
+            applyRestore();
+            if (sweepHealthy && down) {
                 sweep.lastX=centre.x; sweep.lastZ=centre.z;
                 sweep.lastRadius=radius; sweep.lastFull=now;
             }
+            if (!sweepHealthy) leaveAim(down);
             return true;
         }
-        const bool add=stamp && continuing;
-        if (!down && draggingLarge) {
-            // Recheck the final painted footprint for edits made while dragging.
+        if (!down && recheckOnRelease) {
             const auto x=sweep.lastX,z=sweep.lastZ,r=sweep.lastRadius;
             sweep.endSegment();
             if (r>0) sweep.add(sweep.grid,x,z,r,now);
             sweep.endSegment();
-            draggingLarge=false;
+            recheckOnRelease=false;
         }
         if (add || !sweep.order.empty()) {
-            if (add && !draggingLarge && sweep.order.empty()) sweepRestored=0;
-            draggingLarge|=add;
+            recheckOnRelease|=add && down;
             resetHover();
             advanceSweep(add,now);
+            if (!sweepHealthy) leaveAim(down);
             return true;
         }
+        if (down) return false;
         const double travel=std::hypot(centre.x-sampledCentre.x,centre.z-sampledCentre.z);
         const double interval=travel>=0.125 ? 0.05 : 0.25;
         if (motionAt<0 || std::hypot(centre.x-motionAnchor.x,centre.z-motionAnchor.z)>=0.25) {
             motionAt=now;
             motionAnchor=centre;
         }
-        if (radius>=8 && now-motionAt<0.075 && (warming || !hover.valid || travel>=0.25 || radius!=sampledRadius)) {
+        // Keep the ring responsive while moving. Don't build a terrain recipe for a
+        // passing cursor, even with a small brush crossing several block boundaries.
+        if (now-motionAt<(originalSite && !earth::originalTerrain.bytes() ? 0.30 : 0.075) && (warming || !hover.valid || travel>=0.25 || radius!=sampledRadius)) {
             if (radius!=sampledRadius || travel>=0.25) hover.clear();
             aimed[0]=0;
             say("Pause to preview. Click or drag to restore.");
@@ -497,7 +507,8 @@ struct Earthworks final : Feature {
         if(!apply && (mode!=4 || !preview)) return;
         if (!canEdit() || mode==3) return;
         const auto& m=earth::materials[material];
-        const auto ids=siteMaterials(false);
+        // Restore works with native material IDs and validates their tallies at commit.
+        const auto ids=mode==4 ? MaterialIds{} : siteMaterials(false);
         if (!checkMaterials(ids)) return;
         const bool removing=mode==2;
         const bool leveling=mode==flattenMode || mode==gradeMode;
@@ -542,7 +553,13 @@ struct Earthworks final : Feature {
         auto& tiles=mode==4 ? restoreTiles : brushTiles;
         tiles.clear();
         uintptr_t baseCells[2]{};
-        const bool useRecipe=mode==4 && game::B().recipe_block.rva;
+        const bool hasBase=mode==4 && game::ReadArrayAt(ground+terrain.base_cells,baseCells,sizeof(Cell)) &&
+            baseCells[0] && baseCells[1]>=baseCells[0] && baseCells[1]-baseCells[0]==uint64_t(w)*d*sizeof(Cell);
+        const Cell* snapshot=hasBase && originalSite
+            ? earth::originalTerrain.match(targetSession,baseCells[0],w,d,x0,z0) : nullptr;
+        if (mode==4 && originalSite && !snapshot && earth::originalTerrain.bytes())
+            return say("Original site grid changed. Reload the site to refresh it.");
+        const bool useRecipe=mode==4 && originalSite && !snapshot;
         RecipeBlock build=nullptr;
         int origin[2]{};
         if (mode==4) {
@@ -554,8 +571,7 @@ struct Earthworks final : Feature {
                     return say("Site recipe or block coordinates unavailable.");
             }
         }
-        if (mode==4 && !useRecipe && (!game::ReadArrayAt(ground+terrain.base_cells,baseCells,sizeof(Cell)) || !baseCells[0] || baseCells[1]<baseCells[0] ||
-            baseCells[1]-baseCells[0]!=uint64_t(w)*d*sizeof(Cell))) return say("Original terrain is unavailable for this site.");
+        if (mode==4 && !useRecipe && !hasBase) return say("Original terrain is unavailable for this site.");
         double totalWeight=0;
         const double radiusSquared=double(radius)*radius;
         int left=std::max(0,int(std::floor((centre.x-radius-x0)/dx)));
@@ -576,7 +592,7 @@ struct Earthworks final : Feature {
             right=std::min(left+32,int(w)); bottom=std::min(top+32,int(d));
         } else if (mode==4 && apply && sweep.order.empty()) {
             sweep.grid={w,d,x0,z0,dx,dz};
-        } else if (preview && useRecipe && radius>=8) {
+        } else if (preview && useRecipe) {
             // Building one native recipe block can itself be expensive. Warm only
             // one per frame and publish the count only after the circle is ready.
             for (int bz=top/32;bz<=(bottom-1)/32;++bz) for (int bx=left/32;bx<=(right-1)/32;++bx) {
@@ -617,7 +633,7 @@ struct Earthworks final : Feature {
                 Tile t{}; t.index=uint32_t(z)*w+x; t.local=((z&31)<<5)|(x&31);
                 if (!readCell(get,ground,t.index,t.before)) return say("Could not read the ground surface.");
                 if (mode==4) {
-                    if (!plain && useRecipe) {
+                    if (!plain && game::B().recipe_block.rva) {
                         bool upper;
                         if (!hasUpperLayer(ground,levels,block,t.local,upper)) return say("Could not resolve terrain layers.");
                         plain=!upper;
@@ -627,11 +643,12 @@ struct Earthworks final : Feature {
                         if (!original) original=originalBlock(block,build,origin[0]/32+x/32,origin[1]/32+z/32);
                         if (!original) return say("Could not build original terrain from the site recipe.");
                         t.after=(*original)[t.local];
-                    } else if (!game::ReadAt(baseCells[0]+sizeof(Cell)*t.index,t.after)) return say("Original column unavailable.");
-                    const bool differs=useRecipe ? !sameProfile(t.before,t.after) : std::memcmp(&t.before,&t.after,sizeof(Cell))!=0;
+                    } else if (snapshot) t.after=snapshot[t.index];
+                    else if (!game::ReadAt(baseCells[0]+sizeof(Cell)*t.index,t.after)) return say("Original column unavailable.");
+                    const bool differs=game::B().recipe_block.rva ? !sameProfile(t.before,t.after) : std::memcmp(&t.before,&t.after,sizeof(Cell))!=0;
                     if (t.index==aimedIndex)
                         std::snprintf(aimed,sizeof aimed,"Column %u (%d,%d) | ray %.3f m | current %.3f -> %s %.3f m | %s",
-                            t.index,x,z,centre.y,surface(t.before),useRecipe?"recipe":"base",surface(t.after),
+                            t.index,x,z,centre.y,surface(t.before),useRecipe?"recipe":snapshot?"original":"base",surface(t.after),
                             !plain?"skipped: upper terrain layer":!differs?"skipped: profile matches":"eligible");
                     if (plain && differs) tiles.push_back(t);
                     continue;
@@ -1170,7 +1187,14 @@ struct Earthworks final : Feature {
             if (mode==3 && mix) density=std::lerp(density,earth::materials[secondary].density,share/100.0);
             ui::Dim("%.3f cubic metres/s at %.0f kg/m3",earth::volume(flowRate(),density),density);
         }
-        if (mode==4) ui::Hint("Paint to restore the site base surface and its material layers.");
+        if (mode==4) {
+            static const char* sources[]={"Loaded base","Original site"};
+            const int source=ui::Pick("Restore from",sources,2,originalSite?1:0);
+            if (source>=0 && (source==1)!=originalSite) { originalSite=source==1; changed=true; }
+            ui::Hint(originalSite ? (earth::originalTerrain.bytes() ? "Uses the original site captured before loading saved digs."
+                                      : "Rebuilds original ground. Uncached areas may pause the game.")
+                                  : "Fast. Restores the loaded base. Choose Original site for digs already saved into it.");
+        }
         if (usesDensity()) {
             changed|=earth::buttons::Number("Optional tons per hold (-1 = infinite)",&maxTonnes);
             ui::Hint("Release the button to reset the hold limit.");
@@ -1214,7 +1238,9 @@ void earth::DrawToolControls() {
         if (ImGui::Button("Deselect tool (Esc)")) tool.Reset();
         return;
     }
-    if (tool.mode==4) ImGui::Text("Restore  |  %.1f m",tool.radius);
+    if (tool.mode==4) ImGui::Text("Restore  |  %s  |  %.1f m",
+        tool.originalSite && !tool.requesting()
+            ? (originalTerrain.bytes() ? "Original site (cached)" : "Original site (slow)") : "Loaded base",tool.radius);
     else if (tool.mode==replaceMode) ImGui::Text("Replace %s with %s  |  %.1f m",tool.replaceAll?"All":materials[tool.material].name,materials[tool.replacement].name,tool.radius);
     else ImGui::Text("%s  |  %s  |  %.1f m",brushNames[tool.mode],
         tool.allSelected() ? "All materials" : materials[tool.material].name,tool.radius);
@@ -1264,12 +1290,13 @@ bool earth::DrawBrushCanvas() {
     if (tool.requesting()) {
         tool.radius=std::min(tool.radius,8.f);
         if (clicked) tool.say(mp::send({tool.mode==4 ? mp::Kind::Restore : mp::Kind::Compact,0,hit.x,hit.z,tool.radius,0}));
-    } else if(clicked) tool.beginHold();
-    if(!down) { tool.dragging=false; tool.credit=0; tool.cancelSweep(); }
+    } else if (tool.mode==4) {
+        tool.updateRestoreCanvas(down,clicked,ImGui::IsKeyPressed(ImGuiKey_Enter,false),ImGui::GetTime());
+    } else if (clicked) tool.beginHold();
+    if(!down && tool.mode!=4) { tool.dragging=false; tool.credit=0; }
     auto draw=ImGui::GetBackgroundDrawList();
     if(!tool.requesting() && tool.mode==4) {
         const auto& preview=tool.hover;
-        if (!tool.dragging) tool.updateRestoreCanvas(false,false,false,ImGui::GetTime());
         const auto quad=[&](const GhostColumn& c,double y,ImU32 tint) {
             ImVec2 q[4];
             if(!view.project({c.x,y,c.z},q[0].x,q[0].y) ||
@@ -1312,7 +1339,7 @@ bool earth::DrawBrushCanvas() {
         draw->AddCircle(mid,7,IM_COL32(255,255,255,245),16,2);
         draw->AddText({mid.x+12,mid.y+8},IM_COL32(255,255,255,255),"Landing zone");
     }
-    if (!tool.requesting()) tool.flow(io.DeltaTime,ImGui::GetTime());
+    if (!tool.requesting() && tool.mode!=4) tool.flow(io.DeltaTime,ImGui::GetTime());
     return true;
 }
 #endif

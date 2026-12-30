@@ -29,7 +29,7 @@ $env:DIRTYLIB_STAGING_BUILD = "27700264"
 python package_release.py --station-27700264 --game "D:\SteamLibrary\steamapps\common\Dirt Town"
 ```
 
-For public, use 27535554 in both commands and point `--game` at the matching game folder. The build also checks simulation events, machinery, material transfers and diagnostics. Packaging writes the installable ZIP under `Releases/`. [SDK guide](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/DEVELOPING.md) · [Vehicle SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/VEHICLES.md) · [Terrain SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/TERRAIN.md)
+For public, use 27535554 in both commands and point `--game` at the matching game folder. Pass `--output-dir` with a separate staging folder, then copy its ZIP to `Releases/DirtyLib-v1-27535554-418.zip`. Keep the original public archive for the upgrade test. The build also checks simulation events, machinery, material transfers and diagnostics. Packaging writes the installable ZIP under `Releases/`. [SDK guide](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/DEVELOPING.md) · [Vehicle SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/VEHICLES.md) · [Terrain SDK](https://github.com/Darkwiiyou/DirtyMods/blob/main/DirtyLib/sdk/TERRAIN.md)
 
 </details>
 
@@ -43,6 +43,6 @@ python -B .\verify_update.py "$game" 27700264
 
 Use the new DirtyTools ZIP and both DirtyLib packages for public 27535554 and staging5 27700264. Preserve the previous release archives separately for upgrade checks.
 
-The first pass checks the game files, packages, official profiles, SDK tests and both install orders in a temporary folder. Review the generated report in the sibling temp folder and copy it to Releases. Repeat with `--bundle --public-game "<public game folder>"` to build and test the combined ZIP, rollback and branch switching. Repeat `--keemm4-loader "path/to/version.dll"` for versions 4.1.1 through 4.1.7 to test backup, restoration and rejection of modified copies. Use `--fleet <directory>` to include the test yard's mod profiles. This script never launches Dirt Town.
+The first pass checks the game files, packages, official profiles, SDK tests and both install orders in a temporary folder. Review the generated report in the sibling temp folder and copy it to Releases. Repeat with `--bundle --public-game "<public game folder>"` to build and test the combined ZIP, rollback and branch switching. Repeat `--keemm4-loader "path/to/version.dll"` for versions 4.1.1 through 4.1.8 to test backup, restoration and rejection of modified copies. Use `--fleet <directory>` to include the test yard's mod profiles. This script never launches Dirt Town.
 
 Compare the installed files and the game separately from the ZIPs. Group affected controls, machines and one save and reload in a single yard visit. A change to a document or an offline checker alone needs no drive. A different game build still needs a compatibility review. The strict release report stays tied to the exact tested ZIP.

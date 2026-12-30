@@ -17,7 +17,7 @@ def prepare(source, hauler, work):
     digest = hashlib.sha256((source/"dirttown.exe").read_bytes()).hexdigest()
     # The current DirtyTools package includes both game profiles. DirtyLib
     # uses one DLL per game build, as in the combined release installer.
-    libraries = {"27535554": "DirtyLib-v1-27535554-417.zip",
+    libraries = {"27535554": "DirtyLib-v1-27535554-418.zip",
                  "27700264": "DirtyLib-v1-27700264.zip"}
     for build, library in libraries.items():
         support = json.loads((ROOT/f"DirtyLib/compatibility-{build}.json").read_bytes())

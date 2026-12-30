@@ -4,19 +4,15 @@ Two Windows x64 mods for **Dirt Town**. **DirtyTools** adds terrain brushes, Cre
 
 **This release supports only Steam public 27535554 (stable) and staging5 27700264.** We’ve retired staging4 and all earlier game builds. For an older game, use the [matching archived release](https://github.com/Darkwiiyou/DirtyMods/releases).
 
-## What’s new in r3
+## What’s new in r4
 
-DirtyTools adds [tree and boulder destroy brushes](#creative) under **F6 → Creative**. Both delete in batches without confirmation. Check the preview before holding the mouse button.
-
-DirtyLib adds Goodgui’s [custom vehicle display rows](DirtyLib/sdk/VEHICLE_PANEL.md), [pivot steering and a fifth driven axle](DirtyLib/sdk/ROAD.md), and [stock Tipper cradles and tailgate controls](DirtyLib/sdk/TIPPER.md). Vehicle mods opt in on solo sites. The old asphalt compaction extension is excluded. **Earthworks → Compact** remains available in DirtyTools.
-
-On both supported builds, automated solo tests on Flower Hill verified that each brush selected and removed two objects within 5 m and left a third at 6 m intact. The tests called the brush logic directly. Mouse controls, visible outlines and save persistence still need a player check.
-
-Both builds passed offline checks. The new vehicle services still need [in-game testing](DirtyLib/VERIFICATION.md).
+- **Move → On foot** now has **Vehicle push strength** above **Attribute Preset**. In solo play, Normal resets all seven sliders to 1×, Super sets them to 3×, and Max takes each to its own limit, including 10× push.
+- **Earthworks → Restore** can cache original terrain while the site loads. Use **Original site (cached)** to undo saved excavations. **Loaded base** keeps the terrain that came with your save. Keep the brush over terrain while it finishes a stroke.
+- The combined and individual installers recognize Keemm4’s 4.1.8 loader on both game builds.
 
 ## Install
 
-**[Download DirtyMods r3 for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27700264-r3/DirtyMods-27700264.zip)** · [Individual mods and release notes](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27700264-r3)
+**[Download DirtyMods r4 for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27700264-r4/DirtyMods-27700264.zip)** · [Individual mods and release notes](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27700264-r4)
 
 1. Close Dirt Town and back up your saves.
 2. Extract the entire ZIP into a fresh folder. Keep `Releases` beside `Install.cmd`.
@@ -26,7 +22,7 @@ If auto-detection fails, use Steam → Manage → Browse local files. From the e
 
 ### Already using Keemm4’s loader?
 
-Use [Keemm4 4.1.7](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.7) on staging5. Public also accepts recognized Keemm4 4.1.1 through 4.1.6 loaders. If no loader is present, the installer supplies one.
+Use [Keemm4 4.1.8](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.8) or 4.1.7 on staging5. Public also accepts recognized Keemm4 4.1.1 through 4.1.6 loaders. If no loader is present, the installer supplies one.
 
 <details>
 <summary>Switch loaders, update or uninstall</summary>

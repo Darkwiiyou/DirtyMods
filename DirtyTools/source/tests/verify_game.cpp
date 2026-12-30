@@ -305,6 +305,10 @@ int wmain(int argc, wchar_t** argv) {
             std::puts("Missing Creative tick schedule or station delivery.");
             compatible = false;
         }
+        if (b.terrain_loading.rva && !game::Fn(b.terrain_loading)) {
+            std::puts("Missing original terrain loading checkpoint.");
+            compatible = false;
+        }
         if (b.recipe_block.rva && !game::Fn(b.recipe_block)) {
             std::puts("Missing site recipe block builder.");
             compatible = false;

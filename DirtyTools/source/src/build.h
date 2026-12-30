@@ -69,6 +69,7 @@ namespace game {
         uintptr_t tuning_scan_begin=0xC80, tuning_scan_end=0x1000;
         // AvatarConfig walk, run, jump, swim, rock carrying mass and reach.
         uintptr_t foot_controls[6]{0x0C,0x14,0x28,0x4C,0xFC,0x100};
+        uintptr_t push_force=0;       // avatar.toml [push] force_n, in newtons
         Code grade_surface{};            // live road/pad surface from a stick color
         uintptr_t grade_sticks=0;         // eight point vectors, 32-byte group, 24-byte point
         unsigned creative_pipe_slot = 57;
@@ -86,6 +87,7 @@ namespace game {
         bool player_interlock = false;
         bool indirect_rebuild = false;
         bool indirect_simulation_mode = false; // Site starts with a pointer to the mode byte.
+        Code terrain_loading{}; // loading stage 6, after generation and before applying the save
         uintptr_t rain = 0; // Separate weather object on 27634278.
     };
 

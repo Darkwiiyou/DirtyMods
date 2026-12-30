@@ -85,6 +85,7 @@ bool Matches27535554(const game::Build& b, uintptr_t image, uintptr_t pointerBas
         {"terrain.levels", 0x914A12, b.terrain.levels, 4},
         {"terrain.voxel_pool", 0x914A2E, b.terrain.voxel_pool, 4},
         {"grade_sticks", 0xD2B4F6, b.grade_sticks, 4},
+        {"push.force_n", 0x65ece4, b.push_force, 1},
         {"foot_controls[0]", 0x65EC4C, b.foot_controls[0], 1},
         {"foot_controls[1]", 0x65EC72, b.foot_controls[1], 1},
         {"foot_controls[2]", 0x65ECD1, b.foot_controls[2], 1},

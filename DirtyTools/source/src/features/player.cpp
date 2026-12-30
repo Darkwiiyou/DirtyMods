@@ -1,4 +1,4 @@
-// Player: walk / run speed, jump height and swim speed on foot (avatar.toml values, scaled live).
+// On-foot movement, carrying and pushing (avatar.toml values, scaled live).
 #include "../feature.h"
 #include "multiplayer.h"
 #include "../game.h"
@@ -16,6 +16,9 @@ struct Player : Feature {
     };
     uintptr_t cfg = 0;            // the avatar config the originals came from
     bool applied = false;
+    static constexpr float maxPush=10.f;
+    float push=1.f, originalPush=0.f, writtenPush=0.f;
+    uintptr_t pushOwner=0;
 
     const char* Name() override { return "On foot"; }
     const char* Tab() override { return "Move"; }
@@ -23,16 +26,22 @@ struct Player : Feature {
     bool Badge(char* b, size_t n) override {
         float hi = 0; for (auto& k : knobs) if (k.mult > hi) hi = k.mult;
         bool any = false; for (auto& k : knobs) any |= k.mult != 1;
+        if (!any && pushOwner) {
+            snprintf(b,n,"PUSH x%g",push);
+            return true;
+        }
         if (!any) return false;
         snprintf(b, n, hi > 1 ? "SUPER x%g" : "SLOW WALK", hi);
         return true;
     }
-    void Reset() override { for (auto& k : knobs) k.mult = 1; }
+    void Reset() override { for (auto& k : knobs) k.mult = 1; push=1.f; }
     void LoadSettings() override {
+        push=settings::F("foot.push",1.f,1.f,maxPush);
         const char* keys[] = { "foot.walk", "foot.run", "foot.jump", "foot.swim", "foot.carry", "foot.reach" };
         for (int i = 0; i < 6; ++i) knobs[i].mult = settings::F(keys[i], 1.0f, 0.5f, knobs[i].maximum);
     }
     void SaveSettings() override {
+        settings::Set("foot.push",push);
         const char* keys[] = { "foot.walk", "foot.run", "foot.jump", "foot.swim", "foot.carry", "foot.reach" };
         for (int i = 0; i < 6; ++i) settings::Set(keys[i], knobs[i].mult);
     }
@@ -44,9 +53,36 @@ struct Player : Feature {
         return c;
     }
 
+    void ApplyPush(uintptr_t config, bool restore) {
+        const auto offset=game::B().push_force;
+        if (!offset || config<0x10000 || config%8 || config>UINTPTR_MAX-offset) return;
+        const auto addr=config+offset;
+        if (addr!=pushOwner) pushOwner=0;
+        const bool active=!restore && std::isfinite(push) && push>1.f && push<=maxPush;
+        if (!active && !pushOwner) return;
+        float value;
+        if (!game::ReadAt(addr,value)) return;
+        // Preserve a replacement config or another mod's new base on reset.
+        if (pushOwner && value!=writtenPush) pushOwner=0;
+        if (!active) {
+            if (pushOwner && game::WriteAt(addr,originalPush)) pushOwner=0;
+            return;
+        }
+        if (!pushOwner) {
+            if (!std::isfinite(value) || value<=0.f || value>100000.f) return;
+            originalPush=value;
+        }
+        const float target=originalPush*push;
+        if (value!=target && game::WriteAt(addr,target)) {
+            pushOwner=addr;
+            writtenPush=target;
+        }
+    }
+
     void Apply(bool restore) {
         uintptr_t c = Config();
         if (!c) { cfg = 0; return; }
+        ApplyPush(c,restore || mp::role()!=mp::Role::Solo);
         const auto& offsets=game::B().foot_controls;
         if (c != cfg) {                                       // a new site: read fresh originals; a value that is still
             float v[6];                                       // exactly what we wrote keeps the original noted before
@@ -71,14 +107,30 @@ struct Player : Feature {
     void Tick() override { if (game::Session()) Apply(false); else cfg = 0; }
     void Shutdown() override { if (game::Session()) Apply(true); }
 
+    static float PresetValue(int preset, float maximum) {
+        return preset==2 ? maximum : preset==1 ? 3.f : 1.f;
+    }
+    int SelectedPreset(bool includePush) const {
+        for (int p=0; p<3; ++p) {
+            bool match=!includePush || push==PresetValue(p,maxPush);
+            for (const auto& k : knobs) match &= k.mult==PresetValue(p,k.maximum);
+            if (match) return p;
+        }
+        return -1;
+    }
+    void SetPreset(int preset,bool includePush) {
+        if (preset<0 || preset>2) return;
+        for (auto& k : knobs) k.mult=PresetValue(preset,k.maximum);
+        if (includePush || preset==0) push=PresetValue(preset,maxPush);
+    }
     void Draw() override {
         if (!game::Session()) { ui::Hint("Load into a site to use this."); return; }
         for (auto& k : knobs) ui::Mult(k.label, &k.mult, 0.5f, k.maximum);
-        static const char* presets[] = { "Normal", "Super \xC3\x97" "3" };
-        bool normal = true, super = true;
-        for (auto& k : knobs) { normal &= k.mult == 1; super &= k.mult == 3; }
-        int p = ui::Pick("Preset", presets, 2, normal ? 0 : super ? 1 : -1);
-        if (p >= 0) for (auto& k : knobs) k.mult = p ? 3.0f : 1.0f;
+        const bool includePush=mp::role()==mp::Role::Solo && game::B().push_force;
+        if (includePush) ui::Mult("Vehicle push strength",&push,1.f,maxPush);
+        static const char* presets[] = { "Normal", "Super \xC3\x97" "3", "Max" };
+        SetPreset(ui::Pick("Attribute Preset",presets,3,SelectedPreset(includePush)),includePush);
+        if (!includePush) ui::Hint("Vehicle push strength is available on solo sites.");
     }
 };
 

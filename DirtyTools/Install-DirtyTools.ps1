@@ -144,6 +144,9 @@ $priorModHash += '8BCAE488F9042693707BD9553849F129BF0CF6DBE81CA58AEC4F57D54FDE3E
 $priorModHash += '39D9A718137D6662408F9EDE657F91D91515E159AD7F135E96ED40DA64E0F52D' # 27678834 r1
 $priorModHash += 'BD35578D10E1B6C9147286650F84D88726338F55D65C5B68AA02D7942498DF44' # 27700264 r1
 $priorModHash += '187AE3ADA350AEA187DF1A4A976D6C6B3F7A74A127C45368E7C9DDC3C305400E' # 27700264 r2
+$priorModHash += '94ECD8DF3CD800D3663FC5E5FA160DF95FBA5F5493C5A888F1EB7A547BB78832' # 27700264 r3
+$priorModHash += '44185A24E50A82BC4DFD804D6439331ACE975A85A02F2DFB6F59A8C88914553B' # r4 local Restore test
+$priorModHash += 'DFFEFB1C41E444D3FDE6743810717505F792E4683E0730547E132D44A3E8EBE5' # r4 local push test
 $allowed = @{ $mod = $priorModHash }
 # Loader shipped in the prior 27236198 release.
 $allowed['version.dll'] = @('72EB111691B62A2E910A1581A9376A97FE52A4B1BD280F3134407871773C1793')
@@ -186,6 +189,7 @@ $keemm4Loader413 = '8644110B2C2BF70017FF7FBDC14AA35725B72333F4FE1A57089BB5D1DDF0
 $keemm4Loader414 = '654B66434C0940D0836647F8587C039E4A313E0E0385AC08BA9A03B46E0DF013'
 $keemm4Loader415 = '01BCFCFB88D78CC31D1475C15A22CD53EB5E81F54529A2A7084EA00EE38C3566'
 $keemm4Loader416 = '98334F748CA38A4102EDB6007FE7D9FCF5E5FB186D70A57C5DD101ED1E802ED9'
+$keemm4Loader418 = 'F457B26010B018E78F28ADAEC5754358DC835CCE8B1FC2AE4BE694BD25EA9303'
 $keemm4Loader417 = '90115D0D75CC6F46056D542453B0D03FA08B2D05C9FC9C0CB5353668B6A1C473'
 $keemm4Loader412 = @(
     '6A347E93665B48F16BFAE26BA46E0CFB2F7F35E6EAA847ACC364A769122E3F79' # Official player ZIP
@@ -193,10 +197,12 @@ $keemm4Loader412 = @(
 )
 $loaderPath = Join-Path $root 'version.dll'
 $loaderHash = if ([IO.File]::Exists($loaderPath)) { (Get-FileHash -LiteralPath $loaderPath).Hash }
-if ($gameHash -eq $staging27700264 -and $loaderHash -and $loaderHash -ne $keemm4Loader417 -and $loaderHash -ne $manifest.'version.dll') {
-    throw 'Build 27700264 requires Keemm4 4.1.7 or the bundled version.dll. For Keemm4 4.1.1 through 4.1.6, close the game and run the combined Install.cmd -UseBundledLoader to back up the loader and switch. Other loaders must be preserved manually.'
+if ($gameHash -eq $staging27700264 -and $loaderHash -and $loaderHash -notin $keemm4Loader417,$keemm4Loader418 -and $loaderHash -ne $manifest.'version.dll') {
+    throw 'Build 27700264 requires Keemm4 4.1.7, 4.1.8 or the bundled version.dll. For Keemm4 4.1.1 through 4.1.6, close the game and run the combined Install.cmd -UseBundledLoader to back up the loader and switch. Other loaders must be preserved manually.'
 }
-$keepVersion = if ($loaderHash -eq $keemm4Loader417) {
+$keepVersion = if ($loaderHash -eq $keemm4Loader418) {
+    '4.1.8'
+} elseif ($loaderHash -eq $keemm4Loader417) {
     '4.1.7'
 } elseif ($loaderHash -in $keemm4Loader415,$keemm4Loader416) {
     if ($loaderHash -eq $keemm4Loader416) { '4.1.6' } else { '4.1.5' }

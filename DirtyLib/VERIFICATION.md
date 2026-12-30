@@ -6,6 +6,8 @@ The release supports only these two builds. The game image checks cover the pane
 
 Before release, use a disposable solo site on each branch with a mod that registers these services. Verify the display when changing seats, all ten contacts under drive and braking, reverse steering on a slope, pickup, tailgate, truck recovery, release and save/reload. Check a stock vehicle alongside the registered one.
 
+All three installers preserve [Keemm4 4.1.8](https://github.com/veilednet/DirtTownModLoader/releases/tag/v4.1.8) on either supported build. The official player ZIP has SHA-256 `f5e00478b69eac6ad7258dffeaa717f9bebdfe17af80eda69447a209e312ba56`. Its `version.dll` has SHA-256 `f457b26010b018e78f28adaec5754358dc835cce8b1fc2ae4be694bd25ea9303`.
+
 ## Historical results
 
 The following notes apply to their original snapshots only.
