@@ -1,4 +1,4 @@
-DirtyTools r4 for public 27535554 and staging5 27700264
+DirtyTools r5 for public 27535554 and staging5 27700264
 
 Open F6 > Creative > Trees or Boulders > Destroy brush. Check the targets first. Holding left mouse deletes without confirmation. Back up your saves before editing. Nearby placements can rebuild the block and bring back removed objects.
 
@@ -46,7 +46,12 @@ Replace terrain material: open Earthworks and click Replace. Choose From materia
 
 Speed HUD: open Game > HUD. Drag Horizontal and Vertical to place the speed strip. Each - or + click moves it one pixel. Red centre marks snap while dragging; right-click either slider to centre that axis. Placement is saved and stays within the screen when its size changes. Bottom left and Top centre reset placement. Turn off Speed HUD to hide the strip.
 
-Restore terrain: choose F6 > Earthworks > Restore. Loaded base is fast and restores edits against the site's loaded terrain. For saved excavations, select Original site. DirtyTools copies the original terrain while the site loads. If the label says Original site (slow), rebuilding uncached terrain can pause the game. Pause the mouse to preview, then click or drag. Keep the cursor over the terrain and the tool active while queued blocks finish after release. Leaving the terrain, losing focus or deselecting cancels unfinished work. Guest requests use Loaded base.
+Restore terrain
+Choose F6 > Earthworks > Restore. In solo play, Last save uses the active slot's most recent save or autosave. Before the first save it uses the starting terrain. Wait for Last save or Site start before painting. Choose Original site to undo older digs that are already saved. Original site (slow) can pause the game when the original terrain could not be cached.
+
+Pause to preview, then click or drag. Keep the cursor over terrain while the stroke finishes. Leaving the terrain, losing focus or deselecting cancels unfinished work. Restore changes the live ground only. It leaves vehicles, trees and other objects alone. Multiplayer keeps Loaded base, which can change during play.
+
+DirtyTools reads save files without writing them. Terrain decoding uses Mark Adler's puff.
 
 All Earthworks brushes run while you hold the left button. Pile, Circle, Excavate, Rain, Spread, Flatten and Grade use a density measured as tons/s for a 1 m radius circle. Total flow equals that value times radius squared, so changing radius keeps the effect per area steady. Drag the density slider from 1/2x to 2x its starting value, rounded to one decimal. Release to centre the slider. The new density stays set. A small number box and - / + buttons sit on the right. Optional tons per hold sits at the bottom of the options, defaults to -1 for no limit and resets on each fresh hold. Restore, Replace and Compact have no mass controls. Pause for the Restore preview. Selected buttons use the same red underline as the rest of the menu. Circle has a solid circle icon; Rain has a cloud. Active statuses such as Fly sit in the footer. Rain allows up to 32,768 grain attempts per frame, up from 128. Its status distinguishes that DirtyTools budget from a refused game emission. Terrain deposits allow steps up to 256 m, up from 8 m.
 

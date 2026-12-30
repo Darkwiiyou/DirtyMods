@@ -12,7 +12,7 @@
     },
     "DirtyTools": {
       "version.dll": "daa42c92a4122c9667e5117c0fef137f86ee0aa7651a2917e5440ff536992baa",
-      "mods/DirtyTools/DirtyTools.dll": "663d1e717714fb976ba2ca0ad48183d207418a0bb57f09f20223c726942740df",
+      "mods/DirtyTools/DirtyTools.dll": "3e82be7c2b8c5a3ee155844c5dc2681a743413ca8a3bdf21ad6301ade632b0ab",
       "mods/DirtyTools/catalogues/expanded.toml": "5fd3a10b256baee986dad7f0f80a5625c12c1331ba1051fc4f431cf2dd8483ed",
       "mods/DirtyTools/catalogues/free.toml": "9aadab99a399b0974ae9d439081525d24b84143d195434124b16dc1a2596d2c4",
       "mods/DirtyTools/catalogues/expanded-free.toml": "da08d9ba38041b53e351da3b9356f91d0ca82b60d93c2af1196f84f1182dfa58"
@@ -20,7 +20,7 @@
   },
   "zip_sha256": {
     "DirtyLib": "9921f7692ef8ff286d64de457287ad367d11b0ea4f7adb4689e5a05cb1e020cd",
-    "DirtyTools": "16eb3a53c858f995b44904a1382cce6ada0a8462a1134df1ed2a6072762d0f26"
+    "DirtyTools": "463a57fd48f236beff9369b6f44894df4771aa9d5642ada27079bd94efaafda9"
   },
   "other_libraries": {
     "27535554": {

@@ -88,6 +88,7 @@ namespace game {
         bool indirect_rebuild = false;
         bool indirect_simulation_mode = false; // Site starts with a pointer to the mode byte.
         Code terrain_loading{}; // loading stage 6, after generation and before applying the save
+        uintptr_t save_path = 0; // Active slot filename, including any numbered suffix.
         uintptr_t rain = 0; // Separate weather object on 27634278.
     };
 

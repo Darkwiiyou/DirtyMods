@@ -6,6 +6,7 @@
 #include "earthworks_grade.h"
 #include "restore_sweep.h"
 #include "restore_snapshot.h"
+#include "saved_ground.h"
 #include "teleport.h"
 #include "../menu.h"
 #include "../input.h"
@@ -262,7 +263,45 @@ struct Earthworks final : Feature {
     game::Vec3 centre{};
     // The game's backing array already includes any edits baked into the loaded site.
     // Generating the authored version instead can cost over a second per uncached block.
-    bool originalSite=false;
+    bool originalSite=false, soloRestore=false;
+    earth::SavedGround saved;
+    using SaveState=earth::SavedGround::State;
+    bool lastSave() const { return mode==4 && soloRestore && !originalSite; }
+    const char* sourceLabel() const {
+        if (originalSite) return earth::originalTerrain.bytes() ? "Original site (cached)" : "Original site (slow)";
+        if (!soloRestore) return "Loaded base";
+        switch (saved.status()) {
+        case SaveState::Ready: return "Last save";
+        case SaveState::NewSite: return "Site start (no save)";
+        case SaveState::Waiting: return "Waiting for save";
+        case SaveState::Loading: return "Reading last save";
+        default: return "Last save unavailable";
+        }
+    }
+    void refreshSave() {
+        const auto& b=game::B();
+        uintptr_t name[2]{}, path=0;
+        char map[1024]{}, slot[1024]{};
+        wchar_t wide[1024]{};
+        earth::SavedGround::Grid g{};
+        int origin[2]{};
+        const auto ground=targetSession+b.ground;
+        if (!b.save_path || !game::Read(b.save_path,path) || !path || !game::SitePath(name) ||
+            !name[1] || name[1]>=sizeof map || !game::CopyIn(name[0],map,name[1]) ||
+            !game::ReadAt(ground+b.terrain.width,g.w) || !game::ReadAt(ground+b.terrain.depth,g.d) ||
+            !game::ReadAt(ground+b.terrain.origin,origin)) return saved.clear();
+        g.x=origin[0]; g.z=origin[1];
+        for (size_t i=0;i<sizeof slot;i++) {
+            if (!game::ReadAt(path+i,slot[i])) return saved.clear();
+            if (!slot[i]) break;
+        }
+        if (slot[sizeof slot-1] || !std::string_view(slot).ends_with(".save") ||
+            !MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,slot,-1,wide,1024)) return saved.clear();
+        for (auto& c:wide) if (c==L'/') c=L'\\';
+        if (!wcsstr(wide,L"\\saves\\") || wcsstr(wide,L"\\..\\") || wide[1]!=L':' || wide[2]!=L'\\')
+            return saved.clear();
+        saved.update(wide,map,g);
+    }
     RestorePointer restorePointer{};
     struct OriginalBlock { BlockCells cells; uint64_t lastUse; };
     std::map<uint32_t,OriginalBlock> originals;
@@ -289,13 +328,20 @@ struct Earthworks final : Feature {
     const char* Tab() override {return "Earthworks";}
     int Order() override {return 0;}
     void resetHover() { hover.clear(); sampledAt=-1; motionAt=-1; warming=false; aimed[0]=0; }
-    void Reset() override {pending=false; targetSession=0; canvas=false; dragging=false; pickingMaterial=false; activeGrade=-1; flatHeight=0; rain={}; restorePointer={}; originals.clear(); cancelSweep(); resetHover(); lastRestore[0]=0;}
+    void Reset() override {saved.clear(); soloRestore=false; pending=false; targetSession=0; canvas=false; dragging=false; pickingMaterial=false; activeGrade=-1; flatHeight=0; rain={}; restorePointer={}; originals.clear(); cancelSweep(); resetHover(); lastRestore[0]=0;}
     void Tick() override {
         if (targetSession && (game::Session()!=targetSession || currentSite()!=siteKey)) Reset();
 #ifndef DIRTYTOOLS_TEST
         if (canvas && (!menu::Visible() || mp::role()!=started ||
             (requesting() && !mp::allowed(mp::Kind::Restore)))) Reset();
 #endif
+        if (canvas && lastSave()) {
+            const auto prev=saved.status();
+            const auto revision=saved.version();
+            refreshSave();
+            // Small saves can finish in a single tick without changing status.
+            if (prev!=saved.status() || revision!=saved.version()) stopStroke(restorePointer.wasDown);
+        }
         if (!pending) return;
         pending=false;
         if (mode==4) applyRestore(); else run();
@@ -555,7 +601,11 @@ struct Earthworks final : Feature {
         uintptr_t baseCells[2]{};
         const bool hasBase=mode==4 && game::ReadArrayAt(ground+terrain.base_cells,baseCells,sizeof(Cell)) &&
             baseCells[0] && baseCells[1]>=baseCells[0] && baseCells[1]-baseCells[0]==uint64_t(w)*d*sizeof(Cell);
-        const Cell* snapshot=hasBase && originalSite
+        const bool fromSave=lastSave();
+        if (fromSave && saved.status()!=SaveState::Ready && saved.status()!=SaveState::NewSite)
+            return say(saved.status()!=SaveState::Invalid ? "Waiting for saved terrain. Painting will resume when ready."
+                : "Could not verify this save. Try saving again or choose Original site.");
+        const Cell* snapshot=hasBase && (originalSite || fromSave)
             ? earth::originalTerrain.match(targetSession,baseCells[0],w,d,x0,z0) : nullptr;
         if (mode==4 && originalSite && !snapshot && earth::originalTerrain.bytes())
             return say("Original site grid changed. Reload the site to refresh it.");
@@ -627,6 +677,10 @@ struct Earthworks final : Feature {
                     if (!plainBlock(levels,block,blockPlain)) return say("Could not read the ground block.");
                     lastBlock=block;
                     original=nullptr;
+                    if (fromSave && !saved.block(block,original))
+                        return say("Cannot read this saved terrain block. No edits applied to it.");
+                    if (fromSave && !original && !snapshot)
+                        return say("No saved block or site-start snapshot here. Reload the site.");
                 }
                 bool plain=blockPlain;
                 if (!plain && mode!=4) continue;
@@ -643,12 +697,13 @@ struct Earthworks final : Feature {
                         if (!original) original=originalBlock(block,build,origin[0]/32+x/32,origin[1]/32+z/32);
                         if (!original) return say("Could not build original terrain from the site recipe.");
                         t.after=(*original)[t.local];
-                    } else if (snapshot) t.after=snapshot[t.index];
+                    } else if (fromSave && original) t.after=(*original)[t.local];
+                    else if (snapshot) t.after=snapshot[t.index];
                     else if (!game::ReadAt(baseCells[0]+sizeof(Cell)*t.index,t.after)) return say("Original column unavailable.");
                     const bool differs=game::B().recipe_block.rva ? !sameProfile(t.before,t.after) : std::memcmp(&t.before,&t.after,sizeof(Cell))!=0;
                     if (t.index==aimedIndex)
                         std::snprintf(aimed,sizeof aimed,"Column %u (%d,%d) | ray %.3f m | current %.3f -> %s %.3f m | %s",
-                            t.index,x,z,centre.y,surface(t.before),useRecipe?"recipe":snapshot?"original":"base",surface(t.after),
+                            t.index,x,z,centre.y,surface(t.before),fromSave?"saved":useRecipe?"recipe":snapshot?"original":"base",surface(t.after),
                             !plain?"skipped: upper terrain layer":!differs?"skipped: profile matches":"eligible");
                     if (plain && differs) tiles.push_back(t);
                     continue;
@@ -1009,7 +1064,8 @@ struct Earthworks final : Feature {
         }
         else if (mode==replaceMode && tiles.empty()) say("No matching exposed material inside the brush.");
         else if (mode==replaceMode) std::snprintf(note,sizeof note,"Replaced %s with %s across %zu columns.",replaceAll?"all exposed materials":earth::materials[material].name,earth::materials[replacement].name,count);
-        else if (tiles.empty()) say("No eligible columns differ from the original terrain here.");
+        else if (tiles.empty()) say(lastSave() ? "No editable ground differs from the last save here."
+                                               : "No eligible columns differ from the original terrain here.");
         else if (std::max(rise,cut)<0.001) std::snprintf(note,sizeof note,"Restored %zu columns. Surface height changed by less than 1 mm.",count);
         else std::snprintf(note,sizeof note,"Restored %zu columns. Largest rise %.3f m, cut %.3f m.",count,rise,cut);
         if (mode==4) {
@@ -1098,6 +1154,7 @@ struct Earthworks final : Feature {
         mode=brush;
         targetSession=game::Session(); siteKey=currentSite();
         started=mp::role();
+        soloRestore=started==mp::Role::Solo;
         if (requesting()) {
             if (!mp::allowed(mp::Kind::Restore) || (brush!=4 && brush!=compactMode)) return;
             compactAll=true;
@@ -1188,12 +1245,14 @@ struct Earthworks final : Feature {
             ui::Dim("%.3f cubic metres/s at %.0f kg/m3",earth::volume(flowRate(),density),density);
         }
         if (mode==4) {
-            static const char* sources[]={"Loaded base","Original site"};
+            const bool solo=mp::role()==mp::Role::Solo;
+            const char* sources[]={solo?"Last save":"Loaded base","Original site"};
             const int source=ui::Pick("Restore from",sources,2,originalSite?1:0);
             if (source>=0 && (source==1)!=originalSite) { originalSite=source==1; changed=true; }
             ui::Hint(originalSite ? (earth::originalTerrain.bytes() ? "Uses the original site captured before loading saved digs."
                                       : "Rebuilds original ground. Uncached areas may pause the game.")
-                                  : "Fast. Restores the loaded base. Choose Original site for digs already saved into it.");
+                                  : solo ? "Restores ground from the latest save or autosave. Before the first save, uses site start."
+                                                : "Uses the host's terrain base. This may include recent changes.");
         }
         if (usesDensity()) {
             changed|=earth::buttons::Number("Optional tons per hold (-1 = infinite)",&maxTonnes);
@@ -1239,8 +1298,7 @@ void earth::DrawToolControls() {
         return;
     }
     if (tool.mode==4) ImGui::Text("Restore  |  %s  |  %.1f m",
-        tool.originalSite && !tool.requesting()
-            ? (originalTerrain.bytes() ? "Original site (cached)" : "Original site (slow)") : "Loaded base",tool.radius);
+        tool.requesting() ? "Loaded base" : tool.sourceLabel(),tool.radius);
     else if (tool.mode==replaceMode) ImGui::Text("Replace %s with %s  |  %.1f m",tool.replaceAll?"All":materials[tool.material].name,materials[tool.replacement].name,tool.radius);
     else ImGui::Text("%s  |  %s  |  %.1f m",brushNames[tool.mode],
         tool.allSelected() ? "All materials" : materials[tool.material].name,tool.radius);

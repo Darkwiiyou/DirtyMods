@@ -4,15 +4,15 @@ Two Windows x64 mods for **Dirt Town**. **DirtyTools** adds terrain brushes, Cre
 
 **This release supports only Steam public 27535554 (stable) and staging5 27700264.** We’ve retired staging4 and all earlier game builds. For an older game, use the [matching archived release](https://github.com/Darkwiiyou/DirtyMods/releases).
 
-## What’s new in r4
+## What’s new in r5
 
-- **Move → On foot** now has **Vehicle push strength** above **Attribute Preset**. In solo play, Normal resets all seven sliders to 1×, Super sets them to 3×, and Max takes each to its own limit, including 10× push.
-- **Earthworks → Restore** can cache original terrain while the site loads. Use **Original site (cached)** to undo saved excavations. **Loaded base** keeps the terrain that came with your save. Keep the brush over terrain while it finishes a stroke.
-- The combined and individual installers recognize Keemm4’s 4.1.8 loader on both game builds.
+- **F6 → Earthworks → Restore → Last save** restores the ground under your brush to the active solo slot’s latest save or autosave. Before the first save, it uses the starting terrain.
+- Choose **Original site** to undo digs already in the save. Multiplayer keeps **Loaded base**.
+- If the game is saving, wait for **Last save** to appear before painting again. Restore changes terrain only and leaves vehicles, trees and other objects in place.
 
 ## Install
 
-**[Download DirtyMods r4 for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27700264-r4/DirtyMods-27700264.zip)** · [Individual mods and release notes](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27700264-r4)
+**[Download DirtyMods r5 for Windows x64](https://github.com/Darkwiiyou/DirtyMods/releases/download/staging-27700264-r5/DirtyMods-27700264.zip)** · [Individual mods and release notes](https://github.com/Darkwiiyou/DirtyMods/releases/tag/staging-27700264-r5)
 
 1. Close Dirt Town and back up your saves.
 2. Extract the entire ZIP into a fresh folder. Keep `Releases` beside `Install.cmd`.
@@ -61,7 +61,7 @@ To place an object, choose **Pick placement on ground**, hold **R** and move the
 
 ### Earthworks
 
-Choose a brush, scroll to resize and hold left mouse over the ground. **Pile** and **Circle** deposit material. **Spread** moves it outward. **Excavate** cuts, **Flatten** levels and **Grade** follows grade sticks. **Compact** packs the surface without changing its height. **Rain** drops loose grains, **Replace** swaps exposed material and **Restore** previews the original ground. [Full controls](DirtyTools/README.txt)
+Choose a brush, scroll to resize and hold left mouse over the ground. **Pile** and **Circle** deposit material. **Spread** moves it outward. **Excavate** cuts, **Flatten** levels and **Grade** follows grade sticks. **Compact** packs the surface without changing its height. **Rain** drops loose grains, **Replace** swaps exposed material and **Restore** previews the selected terrain source. [Full controls](DirtyTools/README.txt)
 
 ### Multiplayer
 

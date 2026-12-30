@@ -52,6 +52,7 @@ constexpr game::Build kStaging27535554 = [] {
     b.block_m = 0x3A24;
     b.weather = 0x820;
     b.blast = 0x5BA0;
+    b.save_path = 0x5dc0;
     b.site_path = 0x5D20;
     b.balance = 0x114D0;
     b.total_sales = 0x114E0;

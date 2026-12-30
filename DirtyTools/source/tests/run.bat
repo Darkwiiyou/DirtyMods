@@ -10,7 +10,7 @@ cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX tests\multiplayer_test.cpp /Fobuild\m
 build\multiplayer_test.exe || exit /b 1
 cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Ithird_party\imgui tests\player_test.cpp /Fobuild\player_test.obj /Fe:build\player_test.exe || exit /b 1
 build\player_test.exe || exit /b 1
-cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Ithird_party\imgui tests\earthworks_test.cpp /Fobuild\earthworks_test.obj /Fe:build\earthworks_test.exe || exit /b 1
+cl /nologo /O2 /EHsc /std:c++20 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Ithird_party\imgui tests\earthworks_test.cpp third_party\puff\puff.c /Fobuild\ /Fe:build\earthworks_test.exe || exit /b 1
 if defined ground_fixture (
     build\earthworks_test.exe "%ground_fixture%"
 ) else (

@@ -63,6 +63,7 @@ constexpr game::Build kStaging27700264 = [] {
     b.weather = game::Indirect(0x7c0, 0);
     b.rain = game::Indirect(0x7d0, 0);
     b.blast = 0x3e28;
+    b.save_path = 0x3fb0;
     b.site_path = 0x3f90;
     b.balance = game::Indirect(0xe018, 0x68);
     b.total_sales = game::Indirect(0xe018, 0xb8);

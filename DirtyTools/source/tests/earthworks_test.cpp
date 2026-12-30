@@ -1024,7 +1024,88 @@ static void testSpreadBrush() {
     std::puts("Spread: outward motion, All/one material, exact volume, flags, native/manual tallies and refused-write rollback passed.");
 }
 
+// Synthetic save with a single uncompressed DEFLATE block. No player data.
+void testLastSave() {
+    using namespace fixture;
+    Earthworks tool;
+    reset(tool);
+    tool.mode=4; tool.soloRestore=true;
+    tool.radius=1;
+    build.recipe_block.rva=1;
+    BlockCells base{};
+    const auto address=uintptr_t(base.data());
+    field(build.ground+0xe8,address);
+    field(build.ground+0xf0,address+sizeof base);
+    field(build.ground+0xf8,address+sizeof base);
+    assert(earth::originalTerrain.capture(tool.targetSession,sizeof base));
+    const unsigned aimed=16*32+16;
+    cells[aimed].depth[0]=base[aimed].depth[0]=4;
+    const auto path=std::wstring(L"build\\restore-")+std::to_wstring(GetCurrentProcessId())+L".save";
+    using State=earth::SavedGround::State;
+    uint64_t now=1000;
+    auto refresh=[&]() { tool.saved.update(path,"sample.toml",{32,32,0,0},now); };
+    refresh();
+    assert(tool.saved.status()==State::Waiting);
+    now+=500;
+    refresh();
+    assert(tool.saved.status()==State::NewSite);
+    tool.run();
+    assert(!cells[aimed].depth[0] && writes==1); // A mutable base would do nothing.
+    auto write=[&](float height,int damage=0) {
+        std::vector<uint8_t> data(64+109);
+        auto put=[&](size_t pos,uint32_t n){memcpy(data.data()+pos,&n,4);};
+        auto append=[&](uint32_t n){size_t pos=data.size();data.resize(pos+4);put(pos,n);};
+        memcpy(data.data(),"DIGSAVEG",8); put(8,41); put(20,11);
+        memcpy(data.data()+24,"sample.toml",11);
+        memcpy(data.data()+64,"DIGOVRLY",8); put(72,36); put(76,32);
+        put(80,0x3e800000); put(64+93,32); put(64+105,1);
+        data.insert(data.end(),{6,'g','r','a','v','e','l'});
+        append(1); append(0); append(0);
+        data.insert(data.end(),{1,0,0});
+        append(32768+11);append(32768);
+        data.insert(data.end(),{0x78,1,1,0,128,255,127});
+        BlockCells target{};
+        target[aimed].depth[0]=height;
+        const auto bytes=reinterpret_cast<const uint8_t*>(target.data());
+        uint32_t a=1,b=0;
+        for(size_t i=0;i<sizeof target;i++){a=(a+bytes[i])%65521;b=(b+a)%65521;}
+        data.insert(data.end(),bytes,bytes+sizeof target);
+        append(_byteswap_ulong((b<<16)|a)^(damage==1));
+        put(60,uint32_t(data.size()-64));
+        if(damage==2) data.resize(data.size()-32);
+        data.resize(data.size()+size_t(height)); // distinguish even coarse file times
+        std::ofstream out(path.c_str(),std::ios::binary);
+        out.write(reinterpret_cast<const char*>(data.data()),data.size());
+        assert(out.good());
+    };
+    write(1);refresh();
+    assert(tool.saved.status()==State::Ready);
+    tool.run();
+    assert(cells[aimed].depth[0]==1 && writes==2);
+    // The game's rename-to-backup is visible before the new file arrives.
+    const auto backup=path+L".backup";
+    assert(MoveFileW(path.c_str(),backup.c_str()));
+    now+=1000;
+    refresh();tool.run();
+    assert(writes==2 && !strcmp(tool.sourceLabel(),"Waiting for save"));
+    assert(DeleteFileW(backup.c_str()));
+    write(3);refresh();
+    tool.run();
+    assert(cells[aimed].depth[0]==3 && writes==3);
+    write(5,1);refresh();tool.run();
+    assert(writes==3 && cells[aimed].depth[0]==3);
+    write(6,2);refresh();tool.run();
+    assert(tool.saved.status()==State::Invalid && writes==3);
+    assert(DeleteFileW(path.c_str()));
+    refresh();tool.run();
+    assert(tool.saved.status()==State::Waiting && writes==3);
+    earth::originalTerrain.clear();
+    std::puts("Last save: new slot, mutable base, replacement, corrupt stream, truncation and missing file passed.");
+}
+
+
 int main(int argc, char** argv) {
+    testLastSave();
     testShapingBrushes();
     testSpreadBrush();
     testHeldTerrain();
